@@ -6,7 +6,8 @@
   "scripts": {
     "check": "wxt prepare && tsc --noEmit",
     "build": "wxt zip && wxt zip -b firefox --mv3",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

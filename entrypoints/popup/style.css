@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f3f6f4, #111916);
+  --ink: light-dark(#152922, #ebf6f1);
+  --muted: light-dark(#496058, #adbfba);
+  --line: light-dark(#dce5df, #35483f);
+  --accent: light-dark(#12664e, #89e4bf);
+  --warning: light-dark(#874411, #ffc38e);
+}
+* { box-sizing: border-box }
+body { width: 344px; margin: 0; padding: 18px; background: var(--paper); color: var(--ink); font: 14px/1.55 system-ui, sans-serif }
+header, .row, dl div { display: flex; align-items: center; justify-content: space-between; gap: 9px }
+header { margin-bottom: 17px; font-size: 16px }
+svg, dd { color: var(--accent) }
+small { margin-left: auto; color: var(--muted) }
+section { background: light-dark(white, #1b2823); padding: 15px; border: 1px solid var(--line); border-radius: 14px }
+h1 { font-size: 19px; margin: 0 }
+#status { background: var(--paper); color: var(--muted); border-radius: 20px; padding: 3px 9px; font-size: 12px; font-weight: 650 }
+#status[data-state="ready"] { color: var(--accent) }
+#status:is([data-state="partial"],[data-state="blocked"],[data-state="denied"]), dd[data-ok="false"] { color: var(--warning) }
+p { color: var(--muted); word-break: keep-all; font-size: 13px; margin: 7px 0 0 }
+dl { margin: 13px 0 0; border-top: 1px solid var(--line); padding-top: 6px }
+dl div { padding-top: 6px }
+dt { font: 13px ui-monospace, monospace }
+dd { margin: 0; font-size: 13px; font-weight: 600 }
+.notice { margin: 13px 3px }
+button { width: 100%; border: none; background: var(--accent); color: var(--paper); border-radius: 9px; padding: 10px; font: inherit; font-weight: 650; cursor: pointer }
+button:hover { filter: brightness(1.1) }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
+button:disabled { opacity: .65 }

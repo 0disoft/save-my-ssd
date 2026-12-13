@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>Save My SSD</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+      <rect width="26" height="26" rx="7" fill="currentColor"/>
+      <path d="M5 14h4l2-6 4 11 2-7 1 2h3" stroke="var(--paper)" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <strong>Save My SSD</strong><small id="version"></small>
+  </header>
+  <main>
+    <section aria-live="polite" aria-atomic="true">
+      <div class="row"><h1 id="site">현재 탭</h1><span id="status">확인 중</span></div>
+      <p id="message">사이트를 확인하고 있습니다.</p>
+      <dl id="apis" hidden>
+        <div><dt>IndexedDB</dt><dd id="indexedDB"></dd></div>
+        <div><dt>localStorage</dt><dd id="localStorage"></dd></div>
+        <div><dt>sessionStorage</dt><dd id="sessionStorage"></dd></div>
+      </dl>
+    </section>
+    <p class="notice">이 버전은 저장 횟수·쓰기량 측정과 자동 최적화를 지원하지 않습니다.</p>
+    <button type="button" id="retry">현재 탭 다시 확인</button>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
