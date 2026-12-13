@@ -1,0 +1,17 @@
+{
+  "name": "draftquiet",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "check": "wxt prepare && tsc --noEmit",
+    "build": "wxt zip && wxt zip -b firefox --mv3",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2",
+    "wxt": "^0.21.5"
+  }
+}
