@@ -202,6 +202,10 @@ export function renderHistory() {
     if (!a.count || !ranking.some(r => r.host === host)) return profile.close();
     setText('address', host);
     for (const p of document.querySelectorAll<HTMLElement>('#patterns p')) p.hidden = p.id !== a.pattern;
+    const more = id('morePatterns');
+    more.hidden = a.patterns.length < 2;
+    if (!profile.open || more.hidden) more.removeAttribute('open');
+    more.lastElementChild!.replaceChildren(...a.patterns.slice(1).map(k => Object.assign(element('p'), { textContent: id(k).textContent })));
     setText('activeDays', a.measured + ' / ' + a.count);
     for (const key of ['average', 'middle', 'previous'] as const) {
       setText(key, a[key] == null ? '—' : size(a[key]!));

@@ -3,6 +3,7 @@ import { reasons } from './safety.ts';
 
 export const stores = ['indexedDB', 'localStorage', 'sessionStorage'] as const;
 const fields = ['sets', 'adds', 'deletes', 'clears', 'succeeded', 'failed', 'compared', 'duplicates'] as const;
+export const trafficSum = (s: Snapshot, key: keyof Traffic) => stores.reduce((n,k) => n + s.traffic[k][key], 0);
 export function calls(row: Counts) {
   return row.sets + row.adds + row.deletes + row.clears;
 }
@@ -13,7 +14,7 @@ function counter(n: unknown): n is number {
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
-  if (!data || typeof data !== 'object' || Object.keys(data).length !== 14) return false;
+  if (!data || typeof data !== 'object' || Object.keys(data).length !== (Object.hasOwn(data, 'simulation') ? 15 : 14)) return false;
   const s = data as Snapshot;
   if (typeof s.light !== 'boolean' || (s.light && s.compare)) return false;
   const bg = s.background;
@@ -47,9 +48,20 @@ export function isSnapshot(data: unknown): data is Snapshot {
       ? finished <= calls(row) && row.compared === 0 && s.committed + s.aborted <= calls(row)
       : finished === calls(row) && row.adds === 0;
   });
-  return valid && bg.writes <= stores.reduce((n, k) => n + s[k].sets + s[k].adds, 0) &&
-    bg.bytes <= stores.reduce((n, k) => n + s.traffic[k].bytes, 0) &&
-    bg.idle <= stores.reduce((n, k) => n + s.traffic[k].idle, 0);
+  if (!valid) return false;
+  if (Object.hasOwn(s, 'simulation')) {
+    const v = s.simulation;
+    if (s.light || !Array.isArray(v) || v.length !== 8 || Object.keys(v).length !== 8 ||
+        !Array.from(v).every(n => Number.isSafeInteger(n) && n >= 0)) return false;
+    const sum = (key: keyof Traffic) => trafficSum(s, key);
+    if (v[0] > sum('candidates') || sum('candidates') > v[2] || v[2] > v[4] || v[4] > sum('repeats') ||
+        v[1] > sum('candidateBytes') || sum('candidateBytes') > v[3] || v[3] > v[5] || v[5] > sum('bytes') ||
+        v[6] * 262144 > sum('candidateBytes') || v[7] > Math.min(sum('idle'), sum('repeats')) ||
+        [0,2,4].some(i => !v[i] && v[i+1])) return false;
+  }
+  return bg.writes <= stores.reduce((n, k) => n + s[k].sets + s[k].adds, 0) &&
+    bg.bytes <= trafficSum(s, 'bytes') &&
+    bg.idle <= trafficSum(s, 'idle');
 }
 
 function validTraffic(t: Traffic, row: Counts, db: boolean, elapsed: number) {

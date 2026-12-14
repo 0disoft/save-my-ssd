@@ -35,6 +35,9 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
   assert.match(updated, /8 B/);
   assert.match(updated, /가상 병합 시 감소 후보 0건/);
+  assert.match(updated, /250 ms\s+0\s+0 B/);
+  assert.match(updated, /500 ms\s+0\s+0 B/);
+  assert.match(updated, /1,000 ms\s+0\s+0 B/);
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
@@ -77,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.8.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.9.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },

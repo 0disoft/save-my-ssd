@@ -1,3 +1,4 @@
+import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
 // Disposable profiles only. Sample file length changes, never profile contents.
 import assert from 'node:assert/strict';
@@ -11,10 +12,18 @@ import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
 const seconds = Number(process.env.SMS_SECONDS || 4);
-const tabs = Number(process.env.SMS_TABS || 1);
+let tabs = Number(process.env.SMS_TABS || 1);
+const matrix = process.argv.includes('--matrix');
+if (matrix) assert.ok(seconds <= 60, 'Use a single configuration for long runs');
 const kib = Number(process.env.SMS_KIB || 250);
-assert.ok([1, 3, 10].includes(tabs) && [250, 1024, 4096].includes(kib));
+assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
+const modes = ['off', 'detailed', 'history', 'optimize'];
+assert.ok(!process.env.SMS_MODE || modes.includes(process.env.SMS_MODE));
+assert.ok(!process.env.SMS_ENGINE || ['chrome', 'mozilla'].includes(process.env.SMS_ENGINE));
+assert.ok(process.env.SMS_ENGINE !== 'mozilla' || process.env.SMS_MODE !== 'optimize');
+if (seconds > 60) assert.ok(process.env.SMS_ENGINE && process.env.SMS_MODE,
+  'Choose SMS_ENGINE and SMS_MODE for a single long run');
 const active = 'window[Symbol.for("save-my-ssd.observer.v7")]';
 const snapshot = active + '?.(false)';
 
@@ -29,16 +38,44 @@ async function files(root) {
   return lengths;
 }
 
+// Count the logical size of changed daily rows, not the on-disk extension DB.
+async function historyProbe(run) {
+  assert.equal(await run(`(async () => {
+    window.cost = { changes: 0, bytes: 0, calls: 0 };
+    const rows = new Map();
+    const api = globalThis.browser ?? chrome;
+    api.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      for (const [key, { newValue }] of Object.entries(changes)) {
+        if (!key.startsWith('v1:daily:') || !newValue) continue;
+        cost.changes++;
+        cost.bytes += new TextEncoder().encode(JSON.stringify(newValue)).length;
+        rows.set(key, newValue.calls);
+        cost.calls = [...rows.values()].reduce((a,b) => a+b, 0);
+      }
+    });
+    return api.runtime.sendMessage({type:'history',action:'enable'});
+  })()`), true);
+  return async expected => {
+    for (let i = 0; i < 100; i++) {
+      const data = JSON.parse(await run('JSON.stringify(window.cost)'));
+      if (data.calls === expected) return data;
+      await delay(50);
+    }
+    throw Error('Missing daily history reports');
+  };
+}
+
 async function chrome(t, mode) {
   const profile = await mkdtemp(join(tmpdir(), 'sms-cpu-'));
   t.after(() => rm(profile, { force: true, recursive: true, maxRetries: 5 }));
-  let ctx, page;
+  let ctx, page, history;
   if (mode === 'off') {
     ctx = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true });
     t.after(() => ctx.close());
     page = ctx.pages()[0];
     await setupDraftFixture(page);
-  } else if (tabs > 1) {
+  } else if (tabs > 1 || mode === 'history') {
     // Pregrant only the intercepted origin in a disposable copy to avoid permission dialogs.
     const dir = join(profile, 'fixture-extension');
     await cp(resolve('.output/chrome-mv3'), dir, { recursive: true });
@@ -56,6 +93,11 @@ async function chrome(t, mode) {
     assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
       type: 'set-mode', origin: 'https://chatgpt.com', mode, grants,
     }), {mode: 'detailed', grants: mode === 'optimize' ? [grant(policies[0])] : []}), true);
+    if (mode === 'history') {
+      const options = page;
+      history = await historyProbe(expr => options.evaluate(expr));
+      page = await ctx.newPage();
+    }
     await setupDraftFixture(page);
   } else {
     const popup = await openPopup(t, page => setupDraftFixture(page), undefined, profile);
@@ -91,18 +133,19 @@ async function chrome(t, mode) {
     }, kib);
     await p.locator('div').focus();
   }
-  return { cpu, root: join(profile, 'Default', 'IndexedDB'),
+  return { cpu, history, root: join(profile, 'Default', 'IndexedDB'),
     workers: pages.map(p => ({ read: expr => p.evaluate(expr), type: () => p.keyboard.insertText('한') })) };
 }
 
 async function mozilla(t, mode) {
   const { page, evaluate, send, profile, navigate, origin, setMode, run } = await openFirefox(t, mode !== 'off');
-  if (setMode) assert.equal(await setMode(mode), true);
-  const pages = [page];
-  for (let i = 1; i < tabs; i++) {
+  const history = mode === 'history' ? await historyProbe(run) : undefined;
+  if (setMode) assert.equal(await setMode(history ? 'detailed' : mode), true);
+  const pages = history ? [] : [page];
+  for (let i = pages.length; i < tabs; i++) {
     if (run) await run('browser.tabs.create({url:"' + origin + '/tab-' + i + '"}).then(tab=>tab.id)');
     else await evaluate(page, 'void window.open("' + origin + '/tab-' + i + '")');
-    const child = (await send('browsingContext.getTree')).contexts.find(c => !pages.includes(c.context));
+    const child = (await send('browsingContext.getTree')).contexts.find(c => c.context !== page && !pages.includes(c.context));
     assert.ok(child);
     pages.push(child.context);
   }
@@ -136,14 +179,21 @@ async function mozilla(t, mode) {
   const base = join(profile, 'storage', 'default');
   const dir = (await readdir(base)).find(name => name.startsWith('http+++127.0.0.1+'));
   assert.ok(dir);
-  return { workers, root: join(base, dir, 'idb') };
+  return { workers, history, root: join(base, dir, 'idb') };
 }
 
 async function measure(engine, mode) {
   const cleanup = [];
   let version;
   try {
-    const { workers, root, cpu } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
+    const { workers, root, cpu, history } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
+    let processInfo = await processSample();
+    const workingSets = [];
+    let osBytes = 0, last = 0;
+    function memory(ms = 0) {
+      if (processInfo) workingSets.push([ms, processInfo.workingSet]);
+    }
+    memory();
     const before = await cpu?.();
     let prev = await files(root), growth = 0, events = 0;
     assert.ok(prev.size);
@@ -160,8 +210,19 @@ async function measure(engine, mode) {
     do {
       for (const w of workers) await w.type();
       inputs++;
-      await delay(seconds > 60 ? 10000 : 350);
+      await delay(seconds > 60 && inputs % 3 === 0 ? 9300 : 350);
       await sample();
+      const elapsed = performance.now() - start;
+      if (elapsed - last >= 60000) {
+        last = elapsed;
+        const next = await processSample();
+        const delta = transferDelta(processInfo, next);
+        osBytes = delta == null || osBytes == null ? null : osBytes + delta;
+        processInfo = next;
+        memory(elapsed);
+        console.log(JSON.stringify({ progressSeconds: Math.round(elapsed / 1000), mode, tabs, inputs,
+          workingSet: next?.workingSet, osBytes, growth }));
+      }
     } while (performance.now() - start < seconds * 1000);
     await delay(1500);
     let commits = 0, adjusted = 0;
@@ -179,20 +240,44 @@ async function measure(engine, mode) {
         if (mode === 'optimize' && tabs === 1) assert.ok(s.pilot.confirmed);
       }
     }
+    if (engine === mozilla) assert.equal(commits, inputs * tabs);
+    if (history) for (const w of workers) await w.read(active + '(true).running');
+    const daily = history ? await history(commits + tabs) : null;
     if (tabs > 1 || mode !== 'optimize') assert.equal(adjusted, 0);
     await sample();
     const after = await cpu?.();
     const cpuSeconds = before ? [...before].reduce((sum, [id, time]) => sum + ((after.get(id) ?? time) - time), 0) : null;
-    console.log(JSON.stringify({ version, mode, tabs, kib, elapsedMs: Math.round(performance.now() - start),
-      inputs: inputs * tabs, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds }));
+    const end = await processSample();
+    const delta = transferDelta(processInfo, end);
+    const osWriteTransferBytes = delta == null || osBytes == null ? null : osBytes + delta;
+    processInfo = end;
+    const elapsedMs = Math.round(performance.now() - start);
+    memory(elapsedMs);
+    const trend = memoryTrend(workingSets, elapsedMs);
+    const result = { version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
+      inputs: inputs * tabs, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
+    console.log(JSON.stringify(result));
+    if (seconds === 28800 && process.platform === 'win32') {
+      assert.ok(trend, 'Insufficient hourly samples');
+      assert.equal(trend.sustainedGrowth, false, 'Review increasing hourly browser working sets');
+    }
+    return result;
   } finally { for (const f of cleanup) await f(); }
 }
 
-for (const engine of [chrome, mozilla]) {
-  for (const mode of ['off', 'detailed', 'optimize']) {
-    if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
-    if (engine === mozilla && mode === 'optimize') continue;
-    if (process.env.SMS_MODE && process.env.SMS_MODE !== mode) continue;
-    await measure(engine, mode);
+for (const count of matrix ? [1, 3, 10] : [tabs]) {
+  tabs = count;
+  for (const engine of [chrome, mozilla]) {
+    const runs = {};
+    for (const mode of modes) {
+      if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
+      if (engine === mozilla && mode === 'optimize') continue;
+      if (process.env.SMS_MODE && process.env.SMS_MODE !== mode) continue;
+      runs[mode] = await measure(engine, mode);
+      const reference = mode === 'history' ? 'detailed' : 'off';
+      if (mode !== reference && runs[reference])
+        console.log(JSON.stringify({ engine: engine.name, tabs, mode, reference,
+          comparison: compareRuns(runs[reference], runs[mode]) }));
+    }
   }
 }

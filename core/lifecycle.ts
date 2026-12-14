@@ -48,7 +48,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     if (disable) pause('manual');
     if (end) stop();
     stats.elapsedMs = now() - started;
-    return { ...stats, background: { ...stats.background }, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
+    return { ...stats, ...stats.simulation && { simulation: [...stats.simulation] }, background: { ...stats.background }, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
       localStorage: { ...stats.traffic.localStorage }, sessionStorage: { ...stats.traffic.sessionStorage } },
       indexedDB: { ...stats.indexedDB },
       localStorage: { ...stats.localStorage }, sessionStorage: { ...stats.sessionStorage } };

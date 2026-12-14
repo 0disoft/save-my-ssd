@@ -50,3 +50,11 @@ test('patterns require observed evidence and avoid declaring a single large day 
   assert.equal(pattern(row(0, 30, { equalityUnknown: 20 })), 'uncertain');
   assert.equal(pattern(row(0, 30, { failures: 3, completed: 17 })), 'errors');
 });
+
+test('simultaneous patterns retain independent evidence and stable priority', () => {
+  const rows = [0, 1].map(i => row(i, 300000, { failures: 3, completed: 17, unchanged: 12 }));
+  for (const r of rows) r.item.insight = { idle: 11, repeats: 2 };
+  const result = activity(rows, host, dates);
+  assert.equal(result.pattern, 'errors');
+  assert.deepEqual(result.patterns, ['errors', 'same', 'burst', 'idle']);
+});

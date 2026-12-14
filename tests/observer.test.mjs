@@ -142,6 +142,12 @@ test('rejects malformed, excessive or inconsistent page statistics', () => {
     elapsedMs: 10, traffic: { indexedDB: flow, localStorage: flow, sessionStorage: flow },
     indexedDB: row, localStorage: row, sessionStorage: row };
   assert.ok(isSnapshot(valid));
+  const empty = Array(8).fill(0);
+  assert.ok(isSnapshot({ ...valid, simulation: empty }));
+  for (const simulation of [null, [], Array(8), [...empty, 0], [0,0,0,0,0,0,0,'private'],
+    [1,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,1], [0,0,0,0,0,1,0,0]])
+    assert.equal(isSnapshot({ ...valid, simulation }), false);
+  assert.equal(isSnapshot({ ...valid, light: true, simulation: empty }), false);
   assert.equal(isSnapshot({ ...valid, light: true, compare: true }), false);
   for (const change of [{ reason: 'quota' }, { state: 'paused', reason: '__proto__' },
     { state: 'paused', reason: 'private data' }, { confirmed: true }, { confirmed: 'yes' }, { pending: -1 }, { pending: 1 }]) {

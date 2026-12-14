@@ -41,6 +41,7 @@ for (const engine of [chromium, firefox]) {
       gapMs: 601, candidates: 1, candidateBytes: 10,
     });
     const analysis = classify(stats);
+    assert.deepEqual(stats.simulation, [0,0,2,13,2,13,0,0]);
     assert.equal(analysis.coverage, 100);
     assert.equal(analysis.idle, 1);
     assert.equal(analysis.meanGap, 301);
@@ -143,5 +144,46 @@ for (const engine of [chromium, firefox]) {
     assert.equal(summary.traffic.indexedDB.unknown, 1);
     assert.equal(summary.traffic.indexedDB.bytes, 42);
     assert.doesNotMatch(JSON.stringify(summary), /sensitive|private/);
+    assert.equal(summary.simulation, undefined);
+  });
+}
+
+for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' simulates independent windows without changing stored values', async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await page.goto('https://notes.example/');
+    await page.evaluate(() => {
+      window.clock = 0;
+      Object.defineProperty(performance, 'now', { value: () => clock });
+    });
+    await page.evaluate('(' + observe + ')("notes.example","compare")');
+    const stats = await page.evaluate(() => {
+      const s = localStorage;
+      window.clock = 30000;
+      for (const [i, gap] of [0, 250, 251, 500, 501, 1000, 1001].entries()) {
+        window.clock += gap;
+        const value = 'x'.repeat(i + 1);
+        s.setItem('draft', value);
+        if (s.getItem('draft') !== value) throw Error('delayed write');
+      }
+      for (let i = 0; i < 3; i++) s.setItem('draft', 'xxxxxxx');
+      for (let i = 0; i < 3; i++) {
+        try { s.setItem('fail', { toString() { throw Error(); } }); } catch {}
+      }
+      const read = window[Symbol.for('save-my-ssd.observer.v7')];
+      const before = read(false);
+      s.setItem('big', 'z'.repeat(262144));
+      s.setItem('big', 'last');
+      return [before, read(true)];
+    });
+    assert.ok(stats.every(isSnapshot));
+    assert.deepEqual(stats[0].simulation, [1,1,3,6,5,15,0,6]);
+    assert.deepEqual(stats[1].simulation, [2,262145,4,262150,6,262159,1,7]);
+    assert.deepEqual(classify(stats[1]).patterns, ['errors','same','burst','idle']);
+    assert.equal(stats[1].localStorage.succeeded, 12);
+    assert.equal(await page.evaluate(() => localStorage.getItem('big')), 'last');
   });
 }

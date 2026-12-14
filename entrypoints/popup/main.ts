@@ -49,10 +49,17 @@ function renderMetrics(stats: Snapshot) {
     id('safety').hidden = false;
   }
   const info = classify(stats);
-  setText('pattern', labelText(info.pattern.replaceAll(' ', '-')));
+  setText('pattern', labelText(info.pattern));
   setText('volume', info.exact + info.sampled ? size(info.bytes) : labelText('no-estimate'));
   setText('coverage', labelText('measurements', info.exact, info.sampled, info.unknown));
   setText('simulation', labelText('candidateCount', info.candidates) + ' · ' + size(info.candidateBytes));
+  const v = stats.simulation;
+  id('intervals').hidden = !v;
+  if (v) for (const [i, row] of Array.from(id('bins').children).entries()) {
+    row.children[1]!.textContent = String(v[2*i]);
+    row.children[2]!.textContent = size(v[2*i+1]!);
+  }
+  setText('also', info.patterns.slice(1).map(k => labelText(k)).join(' · '));
   setText('pace', Math.floor(stats.elapsedMs / 1000) + labelText('s-monitored') +
     (info.hourlyBytes === null ? labelText('minute') : labelText('hourly-estimate') + size(info.hourlyBytes)));
   setText('activity', labelText('repetitions', info.idle, info.repeats) +

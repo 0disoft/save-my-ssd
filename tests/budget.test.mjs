@@ -27,8 +27,8 @@ for (const browser of ['chrome', 'firefox']) {
     const command = Buffer.byteLength(control.toString());
     t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
     assert.ok(site <= 50_000);
-    // Allocate 2,250 B of the policy reserve to v1.7 draft accounting in Chrome.
-    assert.ok(total <= 75_000 - (browser === 'chrome' ? 1_500 : 3_750));
+    // v1.9 consumes 1,250 B of the remaining Chrome reserve for simulation and validation.
+    assert.ok(total <= 75_000 - (browser === 'chrome' ? 250 : 3_750));
     assert.ok(command <= 512);
   });
 }

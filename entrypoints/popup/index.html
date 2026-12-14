@@ -41,7 +41,17 @@
           <p id="quality"></p>
           <p id="coverage"></p>
           <p id="background"></p>
+          <p id="also"></p>
           <p id="simulation"></p>
+          <table id="intervals" hidden>
+            <caption data-en="Simulated merges · current tab">가상 병합 · 현재 탭</caption>
+            <thead><tr><th data-en="Interval">간격</th><th data-en="Candidates">후보 건수</th><th data-en="Est. size">추정 요청량</th></tr></thead>
+            <tbody id="bins">
+              <tr><th>250 ms</th><td></td><td></td></tr>
+              <tr><th>500 ms</th><td></td><td></td></tr>
+              <tr><th>1,000 ms</th><td></td><td></td></tr>
+            </tbody>
+          </table>
           <p id="pace"></p>
           <p id="activity"></p>
           <table>
@@ -66,7 +76,7 @@
           <details><summary data-en="How estimates work">집계 기준</summary>
           <p data-en="Completed estimates exclude sessionStorage, known duplicates and unknown sizes. These figures do not measure disk writes.">완료량은 세션 저장소, 확인된 동일 값과 미산출 크기를 제외합니다. 실제 디스크 쓰기량과 다를 수 있습니다.</p>
           <p data-en="Only the main document’s IndexedDB and Web Storage methods are observed. Workers, embedded frames and direct property writes are excluded. Coverage counts submitted values, including samples.">최상위 문서의 IndexedDB와 Web Storage 메서드만 관측합니다. 워커, 하위 프레임, 직접 속성 할당은 제외합니다. 산출률은 제출된 값 중 크기를 직접 계산하거나 추정한 비율입니다.</p>
-          <p data-en="Assumes only the last write to the same target within 300 ms is kept. Unknown sizes are excluded.">같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
+          <p data-en="Assumes only the last write to the same target within each interval is kept. Unknown sizes are excluded. No writes are skipped in this simulation.">같은 대상에 각 간격 이내에 연속 저장할 때 마지막 값만 남긴 가정입니다. 미산출 값은 제외합니다. 실제 저장은 생략하지 않습니다.</p>
           </details>
         </details>
       </div>
@@ -143,11 +153,14 @@
   <script type="module" src="./main.ts"></script>
   <template id="labels">
     <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
-    <span id="text-대용량-연속-저장" data-ko="대용량 연속 저장" data-en="Large burst"></span>
-    <span id="text-연속-저장" data-ko="연속 저장" data-en="Burst"></span>
-    <span id="text-유휴-중-저장" data-ko="유휴 중 저장" data-en="Idle activity"></span>
-    <span id="text-반복-저장" data-ko="반복 저장" data-en="Repeat writes"></span>
-    <span id="text-패턴-미검출" data-ko="패턴 미검출" data-en="No pattern"></span>
+    <span id="text-errors" data-ko="반복 실패" data-en="Repeated failures"></span>
+    <span id="text-same" data-ko="동일 값 재설정" data-en="Identical resets"></span>
+    <span id="text-idle" data-ko="유휴 중 반복 저장" data-en="Idle repeats"></span>
+    <span id="text-burst" data-ko="대용량 연속 저장" data-en="Large burst"></span>
+    <span id="text-series" data-ko="연속 저장" data-en="Burst"></span>
+    <span id="text-inactive" data-ko="유휴 중 저장" data-en="Idle activity"></span>
+    <span id="text-repeat" data-ko="반복 저장" data-en="Repeat writes"></span>
+    <span id="text-none" data-ko="패턴 미검출" data-en="No pattern"></span>
     <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>
     <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Write confirmed after adjustment"></span>
@@ -193,7 +206,7 @@
     <span id="text-pilotTotals" data-ko=" · 대상 저장 {0}회 · 예약 조정 {1}회" data-en=" · Target writes {0} · Adjusted {1}"></span>
     <span id="text-waitingCount" data-ko=" · 대기 {0}건" data-en=" · Pending {0}"></span>
     <span id="text-measurements" data-ko="직접 계산 {0} · 추정 {1} · 미산출 {2}" data-en="Exact {0} · Estimated {1} · Unknown {2}"></span>
-    <span id="text-candidateCount" data-ko="가상 병합 시 감소 후보 {0}건" data-en="Simulated reduction · {0} calls"></span>
+    <span id="text-candidateCount" data-ko="300 ms 가상 병합 시 감소 후보 {0}건" data-en="300 ms simulation · {0} calls"></span>
     <span id="text-repetitions" data-ko="30초 이상 유휴 중 {0}건 · 반복 {1}건" data-en="Idle ≥30s {0} · Repeats {1}"></span>
     <span id="text-backgroundTotals" data-ko="숨긴 탭 요청 {0}건 · 추정 {1} · 이 중 유휴 {2}건" data-en="Hidden tab {0} calls · Est. {1} · Idle {2}"></span>
     <span id="text-idleCount" data-ko="30초 이상 유휴 중 {0}건" data-en="Idle ≥30s {0} calls"></span>

@@ -8,7 +8,10 @@ export type Traffic = {
   bytes: number; completedBytes: number; exact: number; sampled: number; unknown: number; idle: number;
   repeats: number; gapMs: number; candidates: number; candidateBytes: number;
 };
+// Per-tab counters: (calls, bytes) at 250/500/1000 ms, large overwrites, idle repeats.
+export type Simulation = [number, number, number, number, number, number, number, number];
 export type Snapshot = {
+  simulation?: Simulation;
   light: boolean;
   automatic: boolean;
   background: { writes: number; bytes: number; idle: number };

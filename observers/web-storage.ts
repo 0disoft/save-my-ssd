@@ -74,7 +74,8 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
   const set = web('sets');
   if (stats.compare || log.begin) hook(proto, 'setItem', set);
   else replace(proto, 'setItem', target => {
-    const invoke = Function.prototype.call.bind(target);
+    // Bind once per storage area, retaining exact forwarding for other receivers.
+    const putLocal = target.bind(local), putSession = target.bind(session);
     const { localStorage, sessionStorage, traffic, light } = stats;
     return ({
       setItem(this: Storage, key: unknown, value: unknown) {
@@ -85,7 +86,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
         if (!row) return apply(target, this, arguments);
         row.sets++;
         let result;
-        try { result = invoke(this, key, value); }
+        try { result = (row === localStorage ? putLocal : putSession)(key, value); }
         catch (error) {
           row.failed++;
           pause(storageError(error));

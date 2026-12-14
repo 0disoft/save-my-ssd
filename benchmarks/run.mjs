@@ -38,7 +38,7 @@ async function run(engine) {
       }
       workloads.push({ name, runs: 1, storageCalls: stores.reduce((n, k) => n + calls(stats[k]), 0),
         estimatedPayloadBytes: result.bytes, unknownSizes: result.unknown,
-        simulatedCandidates: result.candidates, simulatedCandidateBytes: result.candidateBytes });
+        simulatedIntervals: stats.simulation?.slice(0, 6), simulatedCandidates: result.candidates, simulatedCandidateBytes: result.candidateBytes });
     }
 
     for (const count of [10, 100, 1000]) {

@@ -110,9 +110,10 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
         if (value.charCodeAt(i) >= 128) { bytes = utf8(value, true); break; }
       }
       row.bytes += bytes;
-      row.completedBytes += bytes;
       row.exact++;
-    } else row.completedBytes += measure(row, value, at, true) ?? 0;
+    } else measure(row, value, at, true);
+    // Light Web Storage never compares duplicates and only counts successful calls.
+    row.completedBytes = row.bytes;
   }
 
   function measure(row: Traffic, value: unknown, at: number, web = false) {
@@ -150,6 +151,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
     return hash;
   }
+  const bins = light ? undefined : stats.simulation = [0,0,0,0,0,0,0,0];
   const previous = light ? undefined : new Map<Traffic, Point>();
   if (previous) for (const row of Object.values(stats.traffic)) previous.set(row, { at: 0 });
   function record(row: Traffic, id?: number, at = 0, bytes?: number) {
@@ -159,9 +161,17 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
       const gap = at - prior.at;
       row.repeats++;
       row.gapMs += gap;
-      if (gap <= 300 && prior.bytes !== undefined && bytes !== undefined) {
-        row.candidates++;
-        row.candidateBytes += prior.bytes;
+      if (bins && prior.at - lastInput >= 30000) bins[7]++;
+      if (bins && gap <= 1000 && prior.bytes !== undefined && bytes !== undefined) {
+        bins[4]++; bins[5] += prior.bytes;
+        if (gap <= 500) { bins[2]++; bins[3] += prior.bytes; }
+        if (gap <= 250) { bins[0]++; bins[1] += prior.bytes; }
+        // Keep the historical 300 ms series comparable across versions.
+        if (gap <= 300) {
+          row.candidates++;
+          row.candidateBytes += prior.bytes;
+          if (prior.bytes >= 262144) bins[6]++;
+        }
       }
     }
     prior.id = id;
