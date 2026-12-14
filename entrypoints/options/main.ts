@@ -1,6 +1,7 @@
 import { initializeLanguage, language, t } from '../../ui/i18n';
 import { entries, keyFor, modeFor, savedMode, pauseKey, type Mode } from '../../core/policies';
-import { consent, dailyPrefix, day, recent, validTotals, type Daily } from '../../core/history';
+import { readDaily } from '../../core/daily';
+import { consent, dailyPrefix, day, recent } from '../../core/history';
 import { size } from '../../core/classifier';
 
 const id = (name: string) => document.getElementById(name)!;
@@ -96,17 +97,22 @@ function renderHistory() {
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value)));
   const values = days.map(() => 0);
   let calls = 0, bytes = 0, failures = 0;
+  let sessions = 0, legacy = 0, unfinished = 0, limited = 0;
   for (const key of Object.keys(data).sort().reverse()) {
     if (!enabled.checked || !recent(key)) continue;
     const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
     const host = key.slice(dailyPrefix.length + 11);
     const index = days.indexOf(date);
-    const item = data[key] as Daily;
-    if (index < 0 || !validTotals(item, true)) continue;
+    const item = readDaily(data[key]);
+    if (index < 0 || !item) continue;
     values[index] = values[index]! + item.bytes;
     calls += item.calls;
     bytes += item.bytes;
     failures += item.failures;
+    sessions += item.sessions;
+    legacy += item.legacySessions;
+    unfinished += item.partial + Object.keys(item.open).length;
+    limited += item.detail?.limited ?? 0;
     const row = document.createElement('tr');
     for (const text of [date, host, number(item.calls), size(item.bytes), number(item.unknown), number(item.failures)]) {
       const cell = document.createElement('td');
@@ -116,6 +122,12 @@ function renderHistory() {
     rows.append(row);
   }
   id('empty').hidden = Boolean(rows.childElementCount);
+  id('quality').textContent = [
+    t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
+    unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
+    limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
+    legacy ? t('이전 기록 ' + number(legacy) + '회는 세부 항목 미측정', number(legacy) + ' legacy sessions without detail') : '',
+  ].filter(Boolean).join(' · ');
   id('calls').textContent = number(calls);
   id('bytes').textContent = size(bytes);
   id('failures').textContent = number(failures);

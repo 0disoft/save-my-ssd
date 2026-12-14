@@ -96,6 +96,12 @@ function renderMetrics(stats: Snapshot) {
   }).join(' · ');
   const db = stats.indexedDB;
   const pending = calls(db) - db.succeeded - db.failed;
+  const coverage = info.coverage === null ? t('산출 대상 없음', 'No values submitted') :
+    t('크기 산출률 ', 'Size coverage ') + info.coverage + '%';
+  byId('quality').textContent = [
+    stats.intact ? t('최상위 문서', 'Main document') : t('관측 일부 누락 가능', 'Monitoring incomplete'),
+    coverage, pending ? t('미확정 ' + pending + '건', pending + ' pending') : '',
+  ].filter(Boolean).join(' · ');
   const { localStorage: local, sessionStorage: session } = stats;
   byId('transactions').textContent = t('트랜잭션 완료 ' + stats.committed + ' · 중단 ' + stats.aborted + ' · 미확정 요청 ' + pending,
     'Transactions committed ' + stats.committed + ' · Aborted ' + stats.aborted + ' · Pending requests ' + pending);

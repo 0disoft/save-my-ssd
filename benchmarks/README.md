@@ -1,8 +1,8 @@
 # 합성 벤치마크
 
-## v0.9.0 보고서
+## v0.9.0 이후 보고서
 
-`npm run bench`는 `.output/save-my-ssd-0.9.0-performance.json`에 브라우저와 Node 버전, 가상 주소, 시나리오별 호출 수와 추정 요청량, 가상 병합 후보, 지연·CPU 표본과 목표 충족 여부를 기록합니다. Chrome용 간격 조정은 꺼져 있습니다. 실제 대화나 프로필을 사용하지 않습니다.
+`npm run bench`는 `.output/save-my-ssd-<버전>-performance.json`에 브라우저와 Node 버전, 가상 주소, 시나리오별 호출 수와 추정 요청량, 가상 병합 후보, 지연·CPU 표본과 목표 충족 여부를 기록합니다. Chrome용 간격 조정은 꺼져 있습니다. 실제 대화나 프로필을 사용하지 않습니다.
 
 파일 I/O, SSD 물리 쓰기와 Firefox CPU는 측정하지 않아 null입니다. 0으로 해석하지 마세요. 사이트별 과거 실측과 감소 목표를 달성하지 못한 사례는 [저장 조사](../STORAGE.md)와 [ChatGPT 실험](chatgpt-v0.4.md)에서 따로 확인할 수 있습니다.
 

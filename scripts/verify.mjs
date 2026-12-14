@@ -7,7 +7,7 @@ import { base, sources } from './sources.mjs';
 // This entry point deliberately uses only Node builtins, before npm ci.
 const cwd = mkdtempSync(join(tmpdir(), 'sms-verify-'));
 const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {
-  cwd, stdio: 'inherit', windowsHide: true,
+  cwd, stdio: 'inherit', windowsHide: true, env: { ...process.env, SMS_NAVIGATIONS: '100' },
 });
 try {
   for (const [name, bytes] of sources()) {

@@ -12,7 +12,9 @@ export function classify(stats: Snapshot) {
   const exact = sum('exact');
   const sampled = sum('sampled');
   const unknown = sum('unknown');
+  const submitted = exact + sampled + unknown;
   return {
+    coverage: submitted ? Math.floor(100 * (exact + sampled) / submitted) : null,
     bytes, repeats, candidates, candidateBytes, idle, exact, sampled, unknown,
     meanGap: repeats ? Math.round(sum('gapMs') / repeats) : null,
     // Avoid extrapolating a very short burst into an hourly estimate.

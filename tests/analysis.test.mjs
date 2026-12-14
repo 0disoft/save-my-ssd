@@ -41,6 +41,7 @@ for (const engine of [chromium, firefox]) {
       gapMs: 601, candidates: 1, candidateBytes: 10,
     });
     const analysis = classify(stats);
+    assert.equal(analysis.coverage, 100);
     assert.equal(analysis.idle, 1);
     assert.equal(analysis.meanGap, 301);
     assert.equal(analysis.hourlyBytes, 8208 * 60);
@@ -76,6 +77,7 @@ for (const engine of [chromium, firefox]) {
     });
     assert.deepEqual(effects, [1, 0]);
     const end = await run('stop');
+    assert.equal(classify(end).coverage, 71);
     assert.ok(isSnapshot(end));
     assert.deepEqual(end.traffic.indexedDB, {
       bytes: 1524, exact: 4, sampled: 1, unknown: 2, idle: 0, repeats: 0,

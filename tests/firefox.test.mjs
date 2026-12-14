@@ -10,8 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { firefox } from 'playwright';
 
+const rounds = Number(process.env.SMS_NAVIGATIONS || 4);
+
 // WebDriver BiDi installs the packaged extension in a disposable Firefox profile.
-test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout: 45000 }, async t => {
+test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout: 45000 + rounds * 4000 }, async t => {
   const profile = await mkdtemp(join(tmpdir(), 'sms-ff-'));
   const uuid = randomUUID();
   const id = 'save-my-ssd@save-my-ssd.local';
@@ -96,11 +98,30 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   for (let i = 0; i < 50 && !await evaluate(page, active); i++) await delay(50);
   assert.equal(await evaluate(page, active), true);
   assert.equal(await evaluate(page, 'localStorage.setItem("test","abc"); window[Symbol.for("save-my-ssd.observer.v6")](true).localStorage.sets'), 1);
+  for (let i = 0; i < rounds; i++) {
+    if (i % 2) await send('browsingContext.reload', { context: page, wait: 'complete' });
+    else await navigate(page, origin + '/doc-' + i);
+    for (let n = 0; n < 80 && !await run(active); n++) await delay(25);
+    assert.equal(await run(active), true);
+    await run('localStorage.setItem("test","abc")');
+  }
   await navigate(page, options);
+  await run('browser.tabs.create({url:"' + origin + '/close"}).then(tab => tab.id)');
+  const child = (await send('browsingContext.getTree')).contexts.find(c => c.context !== page).context;
+  for (let i = 0; i < 80 && !await evaluate(child, active); i++) await delay(25);
+  assert.equal(await evaluate(child, active), true);
+  await evaluate(child, 'localStorage.setItem("test","abc")');
+  await send('browsingContext.close', { context: child, promptUnload: true });
+  const expected = rounds + 2;
   assert.equal(await setMode('off'), true);
   const calls = 'browser.storage.local.get(null).then(data => Object.entries(data).find(([k]) => k.startsWith("daily:"))?.[1].calls)';
-  for (let i = 0; i < 30 && !await run(calls); i++) await delay(50);
-  assert.equal(await run(calls), 1);
+  for (let i = 0; i < 30 && (await run(calls)) !== expected; i++) await delay(50);
+  const row = await run('browser.storage.local.get(null).then(d => JSON.stringify(Object.entries(d).find(([k]) => k.startsWith("daily:"))?.[1]))');
+  const daily = JSON.parse(row);
+  t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
+  assert.equal(daily.sessions, expected);
+  assert.equal(daily.calls, expected);
+  assert.equal(daily.detail.localStorage, expected);
   assert.equal(await run('browser.permissions.contains({origins:["http://127.0.0.1/*"]})'), false);
   await navigate(page, origin + '/off');
   assert.equal(await evaluate(page, active), false);

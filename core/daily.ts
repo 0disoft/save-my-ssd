@@ -1,0 +1,85 @@
+// Only the first four counters existed in v0.9. Never interpret missing detail as zero.
+const base = ['calls', 'bytes', 'failures', 'unknown'] as const;
+export const fields = [...base, 'durationMs', 'indexedDB', 'localStorage', 'sessionStorage',
+  'dbBytes', 'localBytes', 'sessionBytes', 'repeats', 'candidateBytes', 'adjusted',
+  'pilotSessions', 'paused', 'limited'] as const;
+type Base = Record<typeof base[number], number>;
+export type Totals = Record<typeof fields[number], number>;
+type Legacy = Base & { sessions: number };
+export type Daily = Legacy & {
+  version: 2;
+  legacySessions: number;
+  partial: number;
+  detail: Totals | null;
+  open: Record<string, Totals>;
+  closed: string[];
+};
+
+const counter = (n: number) => Number.isSafeInteger(n) && n >= 0;
+export const sessionId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
+
+function validBase(r: Base) {
+  return base.every(k => counter(r[k])) && r.calls > 0 && r.failures <= r.calls && r.unknown <= r.calls;
+}
+
+export function validTotals(value: unknown, sessions = 1): value is Totals {
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== fields.length) return false;
+  const r = value as Totals;
+  return validBase(r) && fields.every(k => counter(r[k]) && r[k] <= 3e12 * sessions) &&
+    r.indexedDB + r.localStorage + r.sessionStorage === r.calls &&
+    r.dbBytes + r.localBytes + r.sessionBytes === r.bytes &&
+    r.repeats <= r.calls && r.candidateBytes <= r.bytes &&
+    r.pilotSessions <= sessions && r.paused <= r.pilotSessions && r.limited <= sessions;
+}
+
+export function readDaily(value: unknown): Daily | null {
+  if (!value || typeof value !== 'object') return null;
+  const r = value as Daily;
+  if (!validBase(r) || !counter(r.sessions) || !r.sessions || r.sessions > r.calls) return null;
+  if (!('version' in value) && Object.keys(value).length === 5) {
+    return { ...r, version: 2, legacySessions: r.sessions, partial: 0, detail: null, open: {}, closed: [] };
+  }
+  if (r.version !== 2 || Object.keys(r).length !== 11 || !counter(r.legacySessions) || !counter(r.partial) ||
+      r.legacySessions > r.sessions || !Array.isArray(r.closed) || r.closed.length > 32 || !r.closed.every(sessionId) ||
+      !r.open || typeof r.open !== 'object' || Array.isArray(r.open)) return null;
+  const measured = r.sessions - r.legacySessions;
+  if (measured ? !validTotals(r.detail, measured) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;
+  if (Object.keys(r.open).length > 16 || Object.keys(r.open).length + r.partial > measured ||
+      Object.entries(r.open).some(([id, row]) => !sessionId(id) || !validTotals(row))) return null;
+  return r;
+}
+
+// Updating the cumulative counters and their receipt in one storage key survives worker restarts.
+export function mergeDaily(value: unknown, id: string, totals: Totals, final: boolean, acknowledged = false) {
+  const previous = readDaily(value);
+  if (value !== undefined && !previous) return null;
+  const row: Daily = previous ?? { version: 2, calls: 0, bytes: 0, failures: 0, unknown: 0,
+    sessions: 0, legacySessions: 0, partial: 0, detail: null, open: {}, closed: [] };
+  if (row.closed.includes(id)) return null;
+  const last = row.open[id];
+  if (acknowledged && !last) return null;
+  if (last && (fields.some(k => totals[k] < last[k]) ||
+      (!final && fields.every(k => k === 'durationMs' || totals[k] === last[k])))) return null;
+  const detail = { ...totals };
+  for (const k of fields) detail[k] += (row.detail?.[k] ?? 0) - (last?.[k] ?? 0);
+  const next = { ...row, detail, open: { ...row.open }, sessions: row.sessions + (last ? 0 : 1) };
+  for (const k of base) next[k] += totals[k] - (last?.[k] ?? 0);
+  if (final) {
+    delete next.open[id];
+    next.closed = [...row.closed.slice(-31), id];
+  } else {
+    // Bound the per-host journal even if every teardown loses its final message.
+    // Fold old checkpoints into the incomplete count, preserving their totals.
+    const open = Object.keys(next.open);
+    if (!last && open.length >= 16) {
+      const oldest = open[0]!;
+      delete next.open[oldest];
+      next.partial++;
+      next.closed = [...row.closed.slice(-31), oldest];
+    }
+    delete next.open[id];
+    next.open[id] = totals;
+  }
+  return readDaily(next);
+}

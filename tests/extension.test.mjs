@@ -42,7 +42,9 @@ async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3')) {
       session.on('Target.receivedMessageFromTarget', receive);
     });
     async function readPopup() {
-      while (!document.querySelector('#status[data-state]:not([data-state="checking"])')) {
+      // refresh sets status before it finishes loading the site's policy.
+      while (!document.querySelector('#status[data-state]:not([data-state="checking"])') ||
+          !document.querySelector('#toggle:enabled')) {
         await new Promise(resolve => setTimeout(resolve, 30));
       }
       return document.body.innerText;
@@ -122,7 +124,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.9.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.10.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -216,7 +218,8 @@ test('Chromium diagnoses a generic HTTP origin without host grants', { timeout: 
 });
 
 // Test an approved synthetic origin without accepting any real permission prompt.
-test('Chromium registers, scopes and removes automatic observation', { timeout: 20000 }, async t => {
+const rounds = Number(process.env.SMS_NAVIGATIONS || 4);
+test('Chromium registers, scopes and removes automatic observation', { timeout: 20000 + rounds * 4000 }, async t => {
   const dir = await mkdtemp(resolve(tmpdir(), 'sms-grant-'));
   try {
     await cp(resolve('.output/chrome-mv3'), dir, { recursive: true });
@@ -269,6 +272,43 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await cdp.detach();
     await page.reload();
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await control.locator('#enabled').check();
+    await control.locator('#history').waitFor();
+    const sample = async tab => {
+      await tab.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+      await tab.evaluate(() => localStorage.setItem('test', 'abc'));
+    };
+    await page.bringToFront();
+    await page.reload();
+    for (let i = 0; i < rounds; i++) {
+      await sample(page);
+      if (i % 2) await page.reload();
+      else await page.goto('https://fixture.example/doc-' + i);
+    }
+    const row = () => control.evaluate(async () =>
+      Object.entries(await chrome.storage.local.get(null)).find(([k]) => k.startsWith('daily:'))?.[1]);
+    await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) >= n, rounds);
+    const daily = await row();
+    t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
+    assert.equal(daily.calls, rounds);
+    assert.equal(daily.sessions, rounds);
+    const extra = await ctx.newPage();
+    await extra.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await extra.goto('https://fixture.example/close');
+    await sample(extra);
+    await extra.close();
+    await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) === n, rounds + 1);
+    await page.bringToFront();
+    await sample(page);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('beforeunload'));
+      window.dispatchEvent(new Event('beforeunload'));
+    });
+    await control.bringToFront();
+    await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) === n, rounds + 2);
+    control.on('dialog', dialog => dialog.accept());
+    await control.locator('#clear').click();
+    await control.locator('#empty').waitFor();
     // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.
     await control.evaluate(() => chrome.storage.local.remove('auto:https://fixture.example'));
     await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
@@ -276,6 +316,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
       type: 'set-mode', origin: 'https://fixture.example', mode: 'off',
     }));
     assert.deepEqual(await control.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
+    assert.equal(await row(), undefined);
     await ctx.close();
   } finally {
     assert.equal(resolve(dir, '..'), resolve(tmpdir()));
@@ -314,6 +355,7 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   });
   const running = await evaluatePopup("document.querySelector('#retry').click()");
   assert.doesNotMatch(running, /[가-힣]/);
+  assert.match(running, /Size coverage 100%/);
   assert.equal(await options.evaluate(() => window.changes), 0);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);
   await options.locator('#rows tr').waitFor();

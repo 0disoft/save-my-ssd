@@ -486,6 +486,41 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     };
   }
 
+  let lastReport = '';
+  function report(final: boolean) {
+    if (!summaryEvent) return;
+    const count = (r: Counts) => r.sets + r.adds + r.deletes + r.clears;
+    const rows = [stats.indexedDB, stats.localStorage, stats.sessionStorage];
+    const calls = rows.reduce((n, r) => n + count(r), 0);
+    if (!calls) {
+      if (final) window.dispatchEvent(new CustomEvent(summaryEvent, { detail: 'F' }));
+      return;
+    }
+    const traffic = Object.values(stats.traffic);
+    const totals = {
+      calls, failures: rows.reduce((n, r) => n + r.failed, 0),
+      bytes: traffic.reduce((n, r) => n + r.bytes, 0),
+      unknown: traffic.reduce((n, r) => n + r.unknown, 0),
+      indexedDB: count(stats.indexedDB), localStorage: count(stats.localStorage),
+      sessionStorage: count(stats.sessionStorage),
+      dbBytes: stats.traffic.indexedDB.bytes, localBytes: stats.traffic.localStorage.bytes,
+      sessionBytes: stats.traffic.sessionStorage.bytes,
+      repeats: traffic.reduce((n, r) => n + r.repeats, 0),
+      candidateBytes: traffic.reduce((n, r) => n + r.candidateBytes, 0),
+      adjusted: pilot.adjusted, pilotSessions: Number(pilot.state !== 'off'),
+      paused: Number(pilot.state === 'paused'), limited: Number(!stats.intact),
+    };
+    if (!final) {
+      const signature = JSON.stringify(totals);
+      if (signature === lastReport) return;
+      lastReport = signature;
+    }
+    const detail = (final ? 'F' : 'C') + JSON.stringify({ ...totals, durationMs: now() - started });
+    window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));
+  }
+  function checkpoint() { report(false); }
+  function hidden() { if (document.visibilityState === 'hidden') checkpoint(); }
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
   function stop() {
     if (!stats.running) return;
     stats.running = false;
@@ -499,22 +534,10 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     if (scope[slot] === snapshot) delete scope[slot];
     window.removeEventListener('pagehide', stop, true);
     window.removeEventListener('save-my-ssd:stop-auto-v6', stop, true);
-    if (summaryEvent) {
-      const rows = [stats.indexedDB, stats.localStorage, stats.sessionStorage];
-      const calls = rows.reduce((n, r) => n + r.sets + r.adds + r.deletes + r.clears, 0);
-      if (!calls) {
-        // Release the isolated one-shot listener without sending an empty report.
-        window.dispatchEvent(new CustomEvent(summaryEvent));
-      } else {
-        const traffic = Object.values(stats.traffic);
-        const detail = JSON.stringify({
-          calls, failures: rows.reduce((n, r) => n + r.failed, 0),
-          bytes: traffic.reduce((n, r) => n + r.bytes, 0),
-          unknown: traffic.reduce((n, r) => n + r.unknown, 0),
-        });
-        window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));
-      }
-    }
+    window.removeEventListener('beforeunload', checkpoint, true);
+    document.removeEventListener('visibilitychange', hidden, true);
+    navigation?.removeEventListener('navigate', checkpoint, true);
+    report(true);
   }
   function snapshot(end: boolean, disable = false): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
@@ -549,6 +572,11 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     }
     Object.defineProperty(scope, slot, { value: snapshot, configurable: true });
     for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
+    if (summaryEvent) {
+      window.addEventListener('beforeunload', checkpoint, true);
+      document.addEventListener('visibilitychange', hidden, true);
+      navigation?.addEventListener('navigate', checkpoint, true);
+    }
     window.addEventListener('pagehide', stop, { once: true, capture: true });
     if (automatic) window.addEventListener('save-my-ssd:stop-auto-v6', stop, { once: true, capture: true });
     coordinate();

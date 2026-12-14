@@ -129,7 +129,8 @@ export default defineBackground(() => {
     }
     if (message?.type === 'summary' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
-      void enqueue(() => saveSummary(url, message.token, message.totals)).then(reply);
+      void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
+        message.date, message.final, message.acknowledged)).then(reply);
       return true;
     }
     if (options && message?.type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {
