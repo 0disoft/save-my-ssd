@@ -15,6 +15,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
         event.target.getAttribute('role') === 'textbox') inputs++;
   }
+  function lock() { pause('locked'); }
   function moved() { comparable = false; }
   function checkpoint() { log.report(false, 0); }
   function hidden() { if (document.visibilityState === 'hidden') checkpoint(); }
@@ -32,6 +33,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
       try { hook.undo(); } catch { stats.intact = false; }
     }
     if (Reflect.get(window, slot) === snapshot) Reflect.deleteProperty(window, slot);
+    window.removeEventListener('save-my-ssd:lock', lock, true);
     window.removeEventListener('pagehide', stop, true);
     window.removeEventListener('save-my-ssd:stop-auto-v7', stop, true);
     window.removeEventListener('beforeunload', checkpoint, true);
@@ -63,6 +65,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
       document.addEventListener('visibilitychange', hidden, true);
       navigation?.addEventListener('navigate', checkpoint, true);
     }
+    if (!automatic) window.addEventListener('save-my-ssd:lock', lock, true);
     window.addEventListener('pagehide', stop, { once: true, capture: true });
     if (automatic) window.addEventListener('save-my-ssd:stop-auto-v7', stop, { once: true, capture: true });
   }

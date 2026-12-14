@@ -169,3 +169,31 @@ test('migration resumes each interrupted stage and recovery never restores old g
     assert.deepEqual(data[key].grants, []);
   }
 });
+
+test('only repeated paired days lock the grant, revoking timing but retaining monitoring and surviving clear', async t => {
+  const approval = 'draft-pilot/2/new-chat/delay-draft', lock = 'v1:block:' + approval;
+  const origin = 'https://chatgpt.com', auto = 'auto:' + origin;
+  const data = { [auto]: { monitoring: 'detailed', grants: [approval] } };
+  fixture(t, data);
+  await setHistory('enable');
+  const send = async (offset, timing, failures, engine = 'chrome') => {
+    const values = { ...current, calls: 20, indexedDB: 12, failures, completed: 20 - failures,
+      pilotSessions: +timing, adjusted: +timing };
+    assert.equal(await saveSummary(origin + '/', data[consent] + '//', values, crypto.randomUUID(),
+      day(offset), true, false, { inputs: 0, writes: 0, idle: 0 }, engine), true);
+  };
+  await send(-3, false, 0);
+  await send(-3, true, 2, 'firefox');
+  await send(-2, false, 2);
+  await send(-2, true, 2);
+  await send(-1, false, 0);
+  await send(-1, true, 2);
+  await send(-1, true, 3);
+  await send(0, true, 2);
+  assert.equal(data[lock], undefined);
+  await send(0, false, 0);
+  assert.equal(data[lock], true);
+  assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
+  await setHistory('clear');
+  assert.equal(data[lock], true);
+});

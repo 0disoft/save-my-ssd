@@ -97,6 +97,7 @@
     <div id="state-limited"><b data-en="Limited">관측 제한</b><span data-en="Some calls may be missing. Reload the page and start again.">일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.</span></div>
     <div id="state-safe"><b data-en="Safe mode">안전 모드</b><span data-en="The site controls draft timing. Monitoring continues.">저장 간격은 사이트가 정합니다. 관측만 계속합니다.</span></div>
     <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="Final counts. A new session starts at zero.">마지막 집계입니다. 다시 시작하면 0부터 집계합니다.</span></div>
+    <span id="reason-locked" data-en="Repeated failures. Review timing in Settings.">실패가 반복돼 조정을 중지했습니다. 설정에서 확인하세요.</span>
     <span id="reason-manual" data-en="You disabled draft timing.">직접 간격 조정을 해제했습니다.</span>
     <span id="reason-conflict" data-en="Another monitored tab was detected. Use one tab at a time.">같은 사이트에서 다른 관측 탭을 감지했습니다. 한 탭에서만 관측하세요.</span>
     <span id="reason-coordination" data-en="Could not check for other tabs.">탭 간 충돌 여부를 확인할 수 없습니다.</span>
@@ -116,5 +117,44 @@
     <span id="reason-callback" data-en="Could not run the site’s draft save. Check your draft.">사이트의 초안 저장을 실행하지 못했습니다. 초안을 확인하세요.</span>
   </div>
   <script type="module" src="./main.ts"></script>
+  <div hidden>
+    <span id="text-automatic" data-ko="사이트 설정으로 시작했습니다. 관측 중지는 현재 문서에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
+    <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>
+    <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Write confirmed after adjustment"></span>
+    <span id="text-waiting" data-ko="조정 후 저장 확인 중" data-en="Waiting for adjusted write"></span>
+    <span id="text-verified" data-ko="대상 저장 확인 · 예약 경로 검증 대기" data-en="Write verified · Waiting for scheduler"></span>
+    <span id="text-checking" data-ko="대상 저장 확인 중" data-en="Checking target writes"></span>
+    <span id="text-retryHint" data-ko=" 다시 적용하려면 관측을 중지한 뒤 실험을 선택하세요." data-en=" Stop monitoring and select the experiment to retry."></span>
+    <span id="text-no-estimate" data-ko="산출 전" data-en="No estimate"></span>
+    <span id="text-s-monitored" data-ko="초 관측 · " data-en="s monitored · "></span>
+    <span id="text-minute" data-ko="1분 이상 표본이 필요합니다." data-en="At least one minute needed."></span>
+    <span id="text-hourly-estimate" data-ko="시간당 환산 " data-en="Hourly estimate "></span>
+    <span id="text-mean-interval" data-ko=" · 평균 간격 " data-en=" · Mean interval "></span>
+    <span id="text-repeated" data-ko=" · 백그라운드 유휴 저장 반복" data-en=" · Repeated background activity"></span>
+    <span id="text-est-completed" data-ko="완료량 추정 " data-en="Est. completed "></span>
+    <span id="text-requested" data-ko=" · 요청 " data-en=" · Requested "></span>
+    <span id="text-light-mode" data-ko="경량 진단" data-en="Light mode"></span>
+    <span id="text-detailedHint" data-ko="반복 분석은 상세 진단에서 사용할 수 있습니다." data-en="Switch to detailed monitoring for repeat analysis."></span>
+    <span id="text-noValues" data-ko="산출 대상 없음" data-en="No values submitted"></span>
+    <span id="text-size-coverage" data-ko="크기 산출률 " data-en="Size coverage "></span>
+    <span id="text-main-document" data-ko="최상위 문서" data-en="Main document"></span>
+    <span id="text-incomplete" data-ko="관측 일부 누락 가능" data-en="Monitoring incomplete"></span>
+    <span id="text-duplicates" data-ko="Web Storage 동일 값 " data-en="Web Storage duplicates "></span>
+    <span id="text-checked" data-ko=" / 비교 " data-en=" / checked "></span>
+    <span id="text-unchecked" data-ko="동일 값 비교 꺼짐" data-en="Duplicate check off"></span>
+    <span id="text-checkingSite" data-ko="사이트를 확인하고 있습니다." data-en="Checking this site."></span>
+    <span id="text-reviewed" data-ko=" · 검증일 " data-en=" · Reviewed "></span>
+    <span id="text-unsupported" data-ko="진단 전용 · 이 환경은 조정 미지원" data-en="Monitor only · Timing unavailable here"></span>
+    <span id="text-unavailable" data-ko="확인 불가" data-en="Unavailable"></span>
+    <span id="text-stop-monitoring" data-ko="관측 중지" data-en="Stop monitoring"></span>
+    <span id="text-start-monitoring" data-ko="관측 시작" data-en="Start monitoring"></span>
+    <span id="text-refresh-results" data-ko="결과 갱신" data-en="Refresh results"></span>
+    <span id="text-changed" data-ko="정책 변경으로 진단만 실행합니다. 간격 조정은 다시 선택하세요." data-en="Policy changed. Monitoring only until you enable timing again."></span>
+    <span id="text-site-settings" data-ko="사이트 설정 · " data-en="Site settings · "></span>
+    <span id="text-declined" data-ko="권한 요청을 취소했습니다. 기존 설정을 유지합니다." data-en="Access declined. Settings unchanged."></span>
+    <span id="text-disabled" data-ko="자동 실행을 해제했습니다." data-en="Automatic monitoring off."></span>
+    <span id="text-nextVisit" data-ko="다음 방문부터 적용합니다." data-en="Applies on your next visit."></span>
+    <span id="text-saveError" data-ko="적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요." data-en="Could not save. Check site permissions and retry."></span>
+  </div>
 </body>
 </html>

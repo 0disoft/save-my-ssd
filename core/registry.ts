@@ -44,3 +44,5 @@ export function policyFor(url: string, browser: string) {
 export function grant(p: OptimizationPolicy) {
   return [p.id, p.revision, p.scope, p.action].join('/');
 }
+
+export const blockKey = (approval: string) => 'v1:block:' + approval;

@@ -64,10 +64,18 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   return result;
 }
 
+// Assess finalized segments only. Pauses alone (including user stops) aren't errors.
+export function regression(row: Insight, approval: string) {
+  const a = row.outcomes?.[approval + '/0'], b = row.outcomes?.[approval + '/1'];
+  return !!(a && b && validOutcome(a) && validOutcome(b) && a.calls >= 20 && b.calls >= 20 &&
+    !a.pending && !b.pending && b.failed >= 2 &&
+    100 * (b.failed * a.calls - a.failed * b.calls) >= a.calls * b.calls);
+}
+
 export function compare(rows: Insight[], policy: OptimizationPolicy) {
   const prefix = grant(policy) + '/';
   const outcomes: (Outcome | undefined)[] = [];
-  let lower = 0, days = 0;
+  let lower = 0, days = 0, warnings = 0, incomplete = false;
   let monitor = 0, adjusted = 0, matched = 0;
   let beforeBytes = 0, afterBytes = 0, unknown = 0;
   let beforeWrites = 0, afterWrites = 0;
@@ -76,6 +84,7 @@ export function compare(rows: Insight[], policy: OptimizationPolicy) {
       const o = row.outcomes?.[prefix + i];
       if (o && validOutcome(o)) outcomes[i] = merge(outcomes[i], o);
     }
+    if (regression(row, grant(policy))) warnings++;
     const start = matched;
     let delta = 0;
     for (const [key, pair] of Object.entries(row.groups)) {
@@ -97,10 +106,17 @@ export function compare(rows: Insight[], policy: OptimizationPolicy) {
     }
     if (matched > start) {
       days++;
+      for (const i of [0, 1]) {
+        const o = row.outcomes?.[prefix + i];
+        if (!o || !validOutcome(o) || o.segments < matched - start) incomplete = true;
+      }
       if (delta < 0) lower++;
     }
   }
-  return { matched, days, lower, outcomes, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
+  const verdict = warnings ? 'warning' : incomplete || matched < 10 || days < 3 ? 'insufficient' :
+    outcomes.some(o => o?.failed || o?.pending) || lower * 2 <= days || adjusted > monitor * 0.8 + 1e-12
+      ? 'unclear' : 'effective';
+  return { matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,
     perMinute: unknown ? null : [beforeBytes / matched, afterBytes / matched] as const,
     difference: (adjusted / monitor - 1) * 100 } };

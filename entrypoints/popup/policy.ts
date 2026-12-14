@@ -1,7 +1,8 @@
+import { available, blockKey, grant } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import type { WebSite } from '../../adapters/generic';
 import { keyFor, savedMode, pauseKey } from '../../core/policies';
-import { t } from '../../ui/i18n';
+import { labelText, t } from '../../ui/i18n';
 
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
 const apply = document.querySelector<HTMLButtonElement>('#apply')!;
@@ -16,7 +17,8 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
-    const stored = (await browser.storage.local.get(key))[key];
+    const data = await browser.storage.local.get([key, ...available(site.origin, import.meta.env.BROWSER).map(p => blockKey(grant(p)))]);
+    const stored = data[key];
     const active = savedMode(site, stored);
     if (disableOnly && active === 'off') return;
     if (origin.textContent !== site.origin) {
@@ -25,17 +27,16 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     }
     origin.textContent = site.origin;
     if ((stored as {review?: boolean})?.review) {
-      feedback.textContent = t('정책 변경으로 진단만 실행합니다. 간격 조정은 다시 선택하세요.',
-        'Policy changed. Monitoring only until you enable timing again.');
+      feedback.textContent = labelText('changed');
     }
     for (const option of mode.options) {
       if (option.value === 'diagnose' || option.value === 'detailed') option.disabled = disableOnly;
     }
     mode.value = active;
     const paused = (await browser.storage.local.get(pauseKey(site)))[pauseKey(site)];
-    title.textContent = t('사이트 설정 · ', 'Site settings · ') + (paused ? t('일시 중지', 'Paused') : mode.selectedOptions[0]?.textContent);
+    title.textContent = labelText('site-settings') + (paused ? t('일시 중지', 'Paused') : mode.selectedOptions[0]?.textContent);
     choices.replaceChildren();
-    const selected = grantControls(choices, site, stored, mode, apply, disableOnly);
+    const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);
     risk.hidden = !choices.childElementCount;
     panel.hidden = false;
     apply.onclick = async () => {
@@ -47,16 +48,16 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       try {
         // Must execute synchronously within the user's click.
         if (desired !== 'off' && !await browser.permissions.request({ origins: [site.pattern] })) {
-          feedback.textContent = t('권한 요청을 취소했습니다. 기존 설정을 유지합니다.', 'Access declined. Settings unchanged.');
+          feedback.textContent = labelText('declined');
           return;
         }
         const saved = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: desired, grants });
         if (saved !== true) throw Error('Settings unavailable');
         applied = true;
-        feedback.textContent = desired === 'off' ? t('자동 실행을 해제했습니다.', 'Automatic monitoring off.') : t('다음 방문부터 적용합니다.', 'Applies on your next visit.');
+        feedback.textContent = desired === 'off' ? labelText('disabled') : labelText('nextVisit');
         await refresh();
       } catch {
-        feedback.textContent = t('적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요.', 'Could not save. Check site permissions and retry.');
+        feedback.textContent = labelText('saveError');
       } finally {
         mode.disabled = false;
         if (!applied) apply.disabled = false;

@@ -1,7 +1,7 @@
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
-import { grant, policyFor } from '../core/registry';
+import { blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
 import { changeHost, needsPrune, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
@@ -55,6 +55,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   const previous = (await browser.storage.local.get(key))[key];
   const stored = { monitoring: value, grants };
   if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
+  if (grants.length && Object.values(await browser.storage.local.get(grants.map(blockKey))).some(Boolean)) return false;
   await browser.storage.local.set({ [key]: stored });
   try {
     await reconcile();
@@ -90,11 +91,11 @@ async function start(url: string, tabId: number, current: () => boolean) {
   const site = webSite(url);
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
-  const settings = await browser.storage.local.get([key, pauseKey(site)]);
+  const policy = policyFor(url, engine);
+  const settings = await browser.storage.local.get([key, pauseKey(site), ...policy ? [blockKey(grant(policy))] : []]);
   const mode = savedMode(site, settings[key]);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
-  const policy = policyFor(url, engine);
-  const pilot = policy && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
+  const pilot = policy && !settings[blockKey(grant(policy))] && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin);
   if (!current()) return false;
@@ -105,16 +106,32 @@ async function start(url: string, tabId: number, current: () => boolean) {
   return true;
 }
 
+// A manual pilot can outlive the toolbar and may have no history listener.
+function watchLock(key: string) {
+  const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
+  const ext = api.browser ?? api.chrome;
+  if (!Reflect.has(globalThis, key)) {
+    ext.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[key]?.newValue) window.dispatchEvent(new Event('save-my-ssd:lock'));
+    });
+    Reflect.set(globalThis, key, true);
+  }
+  return true;
+}
+
 // Share one packaged engine between toolbar starts and automatic starts.
 async function manualStart(tabId: number, origin: string, command: 'start' | 'compare', approval: unknown) {
   const tab = await browser.tabs.get(tabId);
   const site = tab.url && webSite(tab.url);
   if (!site || !tab.active || site.origin !== origin) return null;
   const policy = policyFor(tab.url!, engine);
+  const block = policy && blockKey(grant(policy));
+  const permitted = policy && block && approval === grant(policy) && !(await browser.storage.local.get(block))[block] &&
+    (await browser.scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
   const event = tab.incognito ? null : await prepareSummary(tabId, origin);
   const [frame] = await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, command, policy && approval === grant(policy) ? grant(policy) : null, site.protocol, false, event],
+    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event],
   });
   return frame?.result ?? null;
 }
@@ -150,6 +167,13 @@ export default defineBackground(() => {
     }
     const tabId = sender.tab?.id;
     const options = sender.url?.split('#')[0] === browser.runtime.getURL('/options.html');
+    if (options && message?.type === 'unlock' && catalog.some(p => p.browser === engine && grant(p) === message.approval)) {
+      void enqueue(async () => {
+        await browser.storage.local.remove(blockKey(message.approval));
+        return true;
+      }).then(reply);
+      return true;
+    }
     if (options && message?.type === 'pause' && typeof message.origin === 'string' && typeof message.paused === 'boolean') {
       void enqueue(() => setPaused(message.origin, message.paused)).then(reply);
       return true;
@@ -159,7 +183,7 @@ export default defineBackground(() => {
       if (!webSite(url)) return;
       if (needsPrune()) void enqueue(() => pruneHistory());
       void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged, message.extra, engine), 'history:' + new URL(url).hostname).then(reply);
+        message.date, message.final, message.acknowledged, message.extra, engine), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
       return true;
     }
     if (options && message?.type === 'recover') {

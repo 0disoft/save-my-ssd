@@ -2,7 +2,7 @@ import { draftPolicy } from '../adapters/chatgpt.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compare as comparePolicy, include, validExtra } from '../core/impact.ts';
-import { rank } from '../core/ranking.ts';
+import { HistoryIndex, rank } from '../core/ranking.ts';
 import { day } from '../core/history.ts';
 
 const compare = rows => comparePolicy(rows, draftPolicy);
@@ -76,4 +76,55 @@ test('safety denominators include failed, paused and unresolved runs without mix
     assert.equal(different.matched, 0);
     assert.deepEqual(different.outcomes, []);
   }
+});
+
+test('policy verdict requires ten matches, three days and complete outcomes for the current grant', () => {
+  function paired(n, writes = 12) {
+    let row;
+    for (let i = 0; i < n; i++) {
+      row = include(include(row, monitor, normal, draftPolicy), pilot, { ...extra, writes }, draftPolicy);
+    }
+    return row;
+  }
+  const a = paired(3), b = paired(4);
+  assert.equal(compare([a,a,a]).verdict, 'insufficient');
+  assert.equal(compare([paired(5),paired(5)]).verdict, 'insufficient');
+  assert.equal(compare([a,a,b]).verdict, 'effective');
+  assert.equal(compare([a,a,{ ...b, outcomes: undefined }]).verdict, 'insufficient');
+  assert.equal(compare([a,a,paired(4,14)]).verdict, 'unclear');
+  assert.equal(compare([a,a,include(b, { ...pilot, completed: 29 }, extra, draftPolicy)]).verdict, 'unclear');
+  const bad = include(b, { ...pilot, completed: 26, failures: 4 }, extra, draftPolicy);
+  assert.equal(compare([a,a,bad]).verdict, 'warning');
+  assert.equal(comparePolicy([a,a,bad], { ...draftPolicy, revision: '3' }).verdict, 'insufficient');
+});
+
+test('10k rows, incremental ranking equals rebuilt results after edits, deletions and filter changes', t => {
+  const days = Array.from({length: 25}, (_, i) => day(i-24));
+  const index = new HistoryIndex(), all = new Map();
+  function set(host, date, amount) {
+    const key = host + '/' + date;
+    const row = { host, date, item: { legacySessions: 0, detail: { durationMs: 60000, dbCompletedBytes: amount } } };
+    if (amount) all.set(key, row);
+    else all.delete(key);
+    index.update(host, date, all.get(key));
+  }
+  for (let i = 0; i < 400; i++) for (const d of days) set('site' + i, d, i + 1);
+  index.select(days, '', 'bytes');
+  const first = index.cache.get('site1');
+  const filters = [], updates = [];
+  for (let i = 0; i < 60; i++) {
+    const start = performance.now();
+    index.select(days, i % 2 ? 'site2' : '', 'bytes');
+    const mid = performance.now();
+    set('site0', days[i % 25], i % 3 ? i : 0);
+    index.select(days, '', 'bytes');
+    filters.push(mid - start);
+    updates.push(performance.now() - mid);
+  }
+  assert.equal(index.cache.get('site1'), first);
+  for (const [dates, query, sort] of [[days,'','bytes'], [days.slice(-7),'SITE1','hour'], [days,'site','idle']]) {
+    assert.deepEqual(index.select(dates, query, sort), rank(all.values(), dates, query, sort));
+  }
+  const p95 = a => a.sort((a,b) => a-b)[56].toFixed(2);
+  t.diagnostic('10k index p95 ms filter ' + p95(filters) + ', update ' + p95(updates));
 });

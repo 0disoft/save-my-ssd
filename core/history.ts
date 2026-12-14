@@ -1,7 +1,8 @@
-import { include, validExtra } from './impact.ts';
-import { policyFor } from './registry.ts';
+import { include, regression, validExtra } from './impact.ts';
+import { approvals, keyFor, savedMode } from './policies.ts';
+import { grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
-import { fields, mergeDaily, sessionId, validTotals } from './daily.ts';
+import { fields, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
 import { consent } from './migration.ts';
 export { consent };
 
@@ -101,10 +102,32 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   const value = (await local.get(key))[key];
   const next = mergeDaily(value, id, totals, final, acknowledged);
   if (!next) return false;
+  const changes: Record<string, unknown> = { [key]: next };
+  if (!stored) changes[mapping] = originId;
   if (final && validExtra(extra, totals)) {
-    next.insight = include(next.insight, totals, extra, policyFor(url, engine));
+    const policy = policyFor(url, engine);
+    const previous = next.insight;
+    next.insight = include(previous, totals, extra, policy);
+    // A completed baseline can supply the missing denominator after a failed pilot.
+    if (policy && regression(next.insight, grant(policy)) &&
+        (!previous || !regression(previous, grant(policy)))) {
+      const approval = grant(policy), block = blockKey(approval), auto = keyFor(site);
+      const keys = Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + originId)
+        .filter(k => k !== key);
+      const data = await local.get([...keys, block, auto]);
+      if (!data[block] && keys.some(k => {
+        const row = readDaily(data[k]);
+        return row?.version === 3 && row.insight && regression(row.insight, approval);
+      })) {
+        changes[block] = true;
+        const grants = approvals(site, data[auto], engine);
+        if (grants.includes(approval)) changes[auto] = {
+          monitoring: savedMode(site, data[auto]), grants: grants.filter(g => g !== approval),
+        };
+      }
+    }
   }
-  await local.set(stored ? { [key]: next } : { [key]: next, [mapping]: originId });
+  await local.set(changes);
   return true;
 }
 

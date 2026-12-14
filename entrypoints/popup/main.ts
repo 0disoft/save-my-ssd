@@ -5,8 +5,8 @@ import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
-import { grant, policyFor } from '../../core/registry';
-import { initializeLanguage, t } from '../../ui/i18n';
+import { blockKey, grant, policyFor } from '../../core/registry';
+import { initializeLanguage, labelText, t } from '../../ui/i18n';
 import { englishPatterns } from '../../ui/english';
 
 type Status = 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
@@ -28,17 +28,17 @@ function status(state: Status) {
 
 function renderMetrics(stats: Snapshot) {
   if (stats.automatic && stats.running) {
-    byId('source').textContent = t('사이트 설정으로 시작했습니다. 관측 중지는 현재 문서에만 적용됩니다.', 'Started automatically. Stopping only affects this page.');
+    byId('source').textContent = labelText('automatic');
     byId('source').hidden = false;
   }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
     const label = !stats.running ? t('종료','Stopped') : pilot.state === 'off' ? t('관측만','Monitor only') :
-      pilot.state === 'paused' ? t('조정 중단','Timing disabled') : pilot.confirmed ?
-        t('조정 후 저장 확인','Write confirmed after adjustment') : pilot.adjusted ?
-        t('조정 후 저장 확인 중','Waiting for adjusted write') : pilot.state === 'active' ?
-        t('대상 저장 확인 · 예약 경로 검증 대기','Write verified · Waiting for scheduler') :
-        t('대상 저장 확인 중','Checking target writes');
+      pilot.state === 'paused' ? labelText('timing-disabled') : pilot.confirmed ?
+        labelText('confirmed') : pilot.adjusted ?
+        labelText('waiting') : pilot.state === 'active' ?
+        labelText('verified') :
+        labelText('checking');
     byId('pilot-status').textContent = label + t(' · 대상 저장 ' + pilot.writes + '회 · 예약 조정 ' + pilot.adjusted + '회',
       ' · Target writes ' + pilot.writes + ' · Adjusted ' + pilot.adjusted);
     if (pilot.pending) byId('pilot-status').append(t(' · 대기 ' + pilot.pending + '건', ' · Pending ' + pilot.pending));
@@ -47,50 +47,50 @@ function renderMetrics(stats: Snapshot) {
   disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
   if (pilot.reason) {
     byId('safety').textContent = byId('reason-' + pilot.reason).textContent +
-      (stats.running ? t(' 다시 적용하려면 관측을 중지한 뒤 실험을 선택하세요.', ' Stop monitoring and select the experiment to retry.') : '');
+      (stats.running ? labelText('retryHint') : '');
     byId('safety').hidden = false;
   }
   const info = classify(stats);
   byId('pattern').textContent = t(info.pattern, englishPatterns[info.pattern] ?? 'Unknown');
-  byId('volume').textContent = info.exact + info.sampled ? size(info.bytes) : t('산출 전', 'No estimate');
+  byId('volume').textContent = info.exact + info.sampled ? size(info.bytes) : labelText('no-estimate');
   byId('coverage').textContent = t('직접 계산 ' + info.exact + ' · 추정 ' + info.sampled + ' · 미산출 ' + info.unknown,
     'Exact ' + info.exact + ' · Estimated ' + info.sampled + ' · Unknown ' + info.unknown);
   byId('simulation').textContent = t('가상 병합 시 감소 후보 ' + info.candidates + '건', 'Simulated reduction · ' + info.candidates + ' calls') + ' · ' + size(info.candidateBytes);
-  byId('pace').textContent = Math.floor(stats.elapsedMs / 1000) + t('초 관측 · ', 's monitored · ') +
-    (info.hourlyBytes === null ? t('1분 이상 표본이 필요합니다.', 'At least one minute needed.') : t('시간당 환산 ', 'Hourly estimate ') + size(info.hourlyBytes));
+  byId('pace').textContent = Math.floor(stats.elapsedMs / 1000) + labelText('s-monitored') +
+    (info.hourlyBytes === null ? labelText('minute') : labelText('hourly-estimate') + size(info.hourlyBytes));
   byId('activity').textContent = t('30초 이상 유휴 중 ' + info.idle + '건 · 반복 ' + info.repeats + '건',
     'Idle ≥30s ' + info.idle + ' · Repeats ' + info.repeats) +
-    (info.meanGap === null ? '' : t(' · 평균 간격 ', ' · Mean interval ') + info.meanGap + 'ms');
+    (info.meanGap === null ? '' : labelText('mean-interval') + info.meanGap + 'ms');
   const bg = stats.background;
   byId('background').textContent = t('숨긴 탭 요청 ' + bg.writes + '건 · 추정 ' + size(bg.bytes) + ' · 이 중 유휴 ' + bg.idle + '건',
     'Hidden tab ' + bg.writes + ' calls · Est. ' + size(bg.bytes) + ' · Idle ' + bg.idle);
   byId('background').classList.toggle('frequent', bg.idle >= 10);
-  if (bg.idle >= 10) byId('background').append(t(' · 백그라운드 유휴 저장 반복', ' · Repeated background activity'));
+  if (bg.idle >= 10) byId('background').append(labelText('repeated'));
   const done = stats.traffic.indexedDB.completedBytes + stats.traffic.localStorage.completedBytes;
-  byId('breakdown').textContent = t('완료량 추정 ', 'Est. completed ') + size(done) + t(' · 요청 ', ' · Requested ') + stores.map(key => {
+  byId('breakdown').textContent = labelText('est-completed') + size(done) + labelText('requested') + stores.map(key => {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
   }).join(' · ');
   if (stats.light) {
-    byId('pattern').textContent = t('경량 진단', 'Light mode');
-    byId('simulation').textContent = t('반복 분석은 상세 진단에서 사용할 수 있습니다.', 'Switch to detailed monitoring for repeat analysis.');
+    byId('pattern').textContent = labelText('light-mode');
+    byId('simulation').textContent = labelText('detailedHint');
     byId('activity').textContent = t('30초 이상 유휴 중 ' + info.idle + '건', 'Idle ≥30s ' + info.idle + ' calls');
   }
   const db = stats.indexedDB;
   const pending = calls(db) - db.succeeded - db.failed;
-  const coverage = info.coverage === null ? t('산출 대상 없음', 'No values submitted') :
-    t('크기 산출률 ', 'Size coverage ') + info.coverage + '%';
+  const coverage = info.coverage === null ? labelText('noValues') :
+    labelText('size-coverage') + info.coverage + '%';
   byId('quality').textContent = [
-    stats.intact ? t('최상위 문서', 'Main document') : t('관측 일부 누락 가능', 'Monitoring incomplete'),
+    stats.intact ? labelText('main-document') : labelText('incomplete'),
     coverage, pending ? t('미확정 ' + pending + '건', pending + ' pending') : '',
   ].filter(Boolean).join(' · ');
   const { localStorage: local, sessionStorage: session } = stats;
   byId('transactions').textContent = t('트랜잭션 완료 ' + stats.committed + ' · 중단 ' + stats.aborted + ' · 미확정 요청 ' + pending,
     'Transactions committed ' + stats.committed + ' · Aborted ' + stats.aborted + ' · Pending requests ' + pending);
   byId('duplicates').textContent = stats.compare
-    ? t('Web Storage 동일 값 ', 'Web Storage duplicates ') + (local.duplicates + session.duplicates) +
-      t(' / 비교 ', ' / checked ') + (local.compared + session.compared) + t('회','')
-    : t('동일 값 비교 꺼짐','Duplicate check off');
+    ? labelText('duplicates') + (local.duplicates + session.duplicates) +
+      labelText('checked') + (local.compared + session.compared) + t('회','')
+    : labelText('unchecked');
   byId('shares').replaceChildren();
   byId('results').replaceChildren();
   byId('methods').replaceChildren();
@@ -135,7 +135,7 @@ async function refresh(command: Command = 'read') {
   byId('site').textContent = t('현재 탭','Current tab');
   byId('status').textContent = t('확인 중','Checking');
   byId('status').dataset.state = 'checking';
-  byId('message').textContent = t('사이트를 확인하고 있습니다.','Checking this site.');
+  byId('message').textContent = labelText('checkingSite');
   try {
     const tab = await activeTab();
     if (command !== 'read' && (!selected || selected.id !== tab?.id ||
@@ -159,9 +159,11 @@ async function refresh(command: Command = 'read') {
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
     const policy = policyFor(tab.url, import.meta.env.BROWSER);
-    const eligible = !!policy && result.apis.indexedDB;
+    const key = policy && blockKey(grant(policy));
+    const locked = key && (await browser.storage.local.get(key))[key];
+    const eligible = !!policy && !locked && result.apis.indexedDB;
     byId('review').textContent = policy ? t('정책 ', 'Policy ') + policy.revision +
-      t(' · 검증일 ', ' · Reviewed ') + policy.reviewed : '';
+      labelText('reviewed') + policy.reviewed : '';
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const stats = command === 'start' || command === 'compare'
       ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: enable && policy ? grant(policy) : null })
@@ -176,12 +178,12 @@ async function refresh(command: Command = 'read') {
     running = stats?.running ?? false;
     if (known && !eligible) {
       byId('pilot-status').hidden = false;
-      byId('pilot-status').textContent = t('진단 전용 · 이 환경은 조정 미지원', 'Monitor only · Timing unavailable here');
+      byId('pilot-status').textContent = locked ? byId('reason-locked').textContent : labelText('unsupported');
     }
     if (stats) renderMetrics(stats);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
-        byId(api).textContent = ok ? t('확인됨','Detected') : t('확인 불가','Unavailable');
+        byId(api).textContent = ok ? t('확인됨','Detected') : labelText('unavailable');
         byId(api).dataset.ok = String(ok);
       }
       byId('apis').hidden = false;
@@ -191,8 +193,8 @@ async function refresh(command: Command = 'read') {
     byId('options').hidden = toggle.hidden || running;
     byId('experiment').hidden = !eligible || running;
     optimize.checked = false;
-    toggle.textContent = running ? t('관측 중지','Stop monitoring') : t('관측 시작','Start monitoring');
-    retry.textContent = running ? t('결과 갱신','Refresh results') : t('다시 확인','Retry');
+    toggle.textContent = running ? labelText('stop-monitoring') : labelText('start-monitoring');
+    retry.textContent = running ? labelText('refresh-results') : t('다시 확인','Retry');
     if (!tab.incognito) await showPolicy(site, () => refresh());
   } catch {
     status('denied');

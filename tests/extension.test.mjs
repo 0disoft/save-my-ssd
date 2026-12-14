@@ -75,7 +75,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.1.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.2.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -442,9 +442,22 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.equal(await options.locator('#after').innerText(), '0.200');
   assert.equal(await options.locator('#delta').innerText(), '-50%');
   await options.locator('#impact summary').first().click();
+  assert.match(await options.locator('#verdict').innerText(), /자료 부족|Need 10/);
   assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
   assert.equal(await options.locator('#outcomes tr').count(), 2);
   assert.equal(await options.locator('#outcomes tr').last().locator('td').last().innerText(), '0%');
+  const key = 'v1:block:draft-pilot/2/new-chat/delay-draft';
+  await options.evaluate(key => chrome.storage.local.set({ [key]: true }), key);
+  await options.locator('nav a[href="#settings"]').click();
+  const unlock = options.locator('#locked button');
+  await unlock.waitFor();
+  options.once('dialog', d => d.dismiss());
+  await unlock.click();
+  assert.equal(await options.evaluate(key => chrome.storage.local.get(key).then(d => d[key]), key), true);
+  options.once('dialog', d => d.accept());
+  await unlock.click();
+  await unlock.waitFor({ state: 'hidden' });
+  assert.deepEqual(await options.evaluate(key => chrome.storage.local.get([key, 'auto:https://chatgpt.com']), key), {});
 });
 
 

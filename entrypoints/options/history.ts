@@ -2,21 +2,23 @@ import { activity } from '../../core/activity';
 import { readDaily, sessionId } from '../../core/daily';
 import { policies, grant } from '../../core/registry';
 import { compare } from '../../core/impact';
-import { entry, rank, type Entry, type Sort } from '../../core/ranking';
+import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
 import { size } from '../../core/classifier';
-import { language, t } from '../../ui/i18n';
+import { language, labelText, t } from '../../ui/i18n';
 
 const id = (name: string) => document.getElementById(name)!;
 const input = (name: string) => id(name) as HTMLInputElement;
-const number = (n: number) => n.toLocaleString(language, { maximumFractionDigits: 1 });
+let number: (n: number) => string;
 const enabled = input('enabled'), filter = input('filter'), until = input('until');
 const period = id('period') as HTMLSelectElement, sort = id('sort') as HTMLSelectElement;
 const pages = { rank: 0, daily: 0 };
+let index = new HistoryIndex();
 const entries = new Map<string, Entry>();
 const origins = new Map<string, string>();
 const exclusions = new Set<string>();
 let active = false;
+const reports = new WeakMap<Entry[], Map<string, ReturnType<typeof compare>>>();
 
 function slice<T>(type: keyof typeof pages, list: T[], limit: number) {
   const length = Math.ceil(list.length / limit);
@@ -34,20 +36,20 @@ function slice<T>(type: keyof typeof pages, list: T[], limit: number) {
 }
 
 async function manage(host: string, action: 'delete' | 'exclude' | 'allow') {
-  const question = action === 'exclude' ? t('모든 기록을 지우고 앞으로도 제외할까요?', 'Delete all history and exclude future sessions?') :
-    t('이 호스트의 모든 기간 기록을 지울까요?', 'Delete this host’s history for all dates?');
+  const question = action === 'exclude' ? labelText('excludePrompt') :
+    labelText('deletePrompt');
   if (action !== 'allow' && !confirm(host + ' · ' + question)) return;
   try {
     if (!await browser.runtime.sendMessage({ type: 'host-history', action, host })) throw Error();
     input('excludeHost').value = '';
-    id('notice').textContent = host + ' · ' + t('적용했습니다.', 'Updated.');
-  } catch { id('notice').textContent = t('호스트와 저장 권한을 확인하세요.', 'Check hostname and storage access.'); }
+    id('notice').textContent = host + ' · ' + labelText('updated');
+  } catch { id('notice').textContent = labelText('hostError'); }
 }
 
 function button(host: string, action: 'delete' | 'exclude' | 'allow') {
   const b = document.createElement('button');
   b.className = action === 'delete' ? 'danger' : 'secondary';
-  b.textContent = action === 'delete' ? t('기록 삭제', 'Delete history') :
+  b.textContent = action === 'delete' ? labelText('delete-history') :
     action === 'exclude' ? t('기록 제외', 'Exclude') : t('제외 해제', 'Allow');
   b.setAttribute('aria-label', host + ' ' + b.textContent);
   b.onclick = () => manage(host, action);
@@ -72,14 +74,19 @@ function renderExcluded() {
 }
 
 export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
-  if (keys?.some(k => k.startsWith(originPrefix))) keys = undefined;
+  // A new mapping arrives with its first daily row. Only removals or
+  // replacements can invalidate the ownership of already indexed rows.
+  if (keys?.some(k => k.startsWith(originPrefix) && (!sessionId(data[k]) ||
+      [...origins.values()].includes(k.slice(originPrefix.length))))) keys = undefined;
   if (!keys) {
+    index = new HistoryIndex();
     entries.clear(); exclusions.clear(); origins.clear();
-    for (const [k, id] of Object.entries(data)) {
-      if (k.startsWith(originPrefix) && sessionId(id)) {
-        const origin = k.slice(originPrefix.length);
-        if (URL.canParse(origin) && new URL(origin).origin === origin) origins.set(id, origin);
-      }
+  }
+  for (const k of keys ?? Object.keys(data)) {
+    const id = data[k];
+    if (k.startsWith(originPrefix) && sessionId(id)) {
+      const origin = k.slice(originPrefix.length);
+      if (URL.canParse(origin) && new URL(origin).origin === origin) origins.set(id, origin);
     }
   }
   if (!keys || keys.some(k => k.startsWith(legacyPrefix))) {
@@ -104,6 +111,8 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
     } else if (key.startsWith(dailyPrefix)) {
       dirty = true;
       const item = entry(key, data[key], origins);
+      const row = item ?? entries.get(key);
+      if (row) index.update(row.host, row.date, item ?? undefined);
       if (item) entries.set(key, item);
       else entries.delete(key);
     } else if (key === consent) dirty = true;
@@ -129,6 +138,7 @@ export function renderHistory() {
   id('off').hidden = active;
   id('history').hidden = id('tools').hidden = !active && !entries.size;
   id('clear').hidden = !active && !entries.size && id('legacy').hidden;
+  if (id('activity').hidden || document.hidden) return;
   id('refine').classList.toggle('filtered', !!filter.value || until.value !== day());
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
   const oldest = day(-29);
@@ -136,10 +146,10 @@ export function renderHistory() {
     .filter(d => d >= oldest);
   const values = days.map(() => 0);
   const mode = sort.value as Sort;
-  const { rows, ranking } = rank(entries.values(), days, filter.value, mode);
+  const { rows, ranking } = index.select(days, filter.value, mode);
   const profile = id('profile') as HTMLDialogElement;
   function inspect(host: string) {
-    const a = activity(entries.values(), host, days);
+    const a = activity(index.peers(host), host, days);
     if (!a.count || !ranking.some(r => r.host === host)) return profile.close();
     id('address').textContent = host;
     for (const p of document.querySelectorAll<HTMLElement>('#patterns p')) p.hidden = p.id !== a.pattern;
@@ -177,9 +187,9 @@ export function renderHistory() {
   id('quality').textContent = [
     t('요청량 ', 'Requested ') + size(requested), t('완료 ', 'Completed ') + number(completed),
     t('미확정 ', 'Pending ') + number(calls - failures - completed),
-    t('동일 값 ', 'Unchanged ') + number(unchanged), t('동일 여부 미확인 ', 'Not compared ') + number(untested),
-    t('완료 크기 미산출 ', 'Unknown completed sizes ') + number(unknown),
-    t('관측 구간 ', 'Segments ') + number(sessions),
+    labelText('unchanged') + number(unchanged), labelText('not-compared') + number(untested),
+    labelText('unknown') + number(unknown),
+    labelText('segments') + number(sessions),
     light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
     unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
     limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
@@ -244,7 +254,7 @@ export function renderHistory() {
     } };
   }));
   const applicable = policies.filter(p => p.enabled && p.browser === import.meta.env.BROWSER &&
-    rows.some(r => r.host === new URL(p.url).origin));
+    ranking.some(r => r.host === new URL(p.url).origin));
   const choice = id('policyChoice') as HTMLSelectElement;
   const last = choice.value;
   choice.hidden = applicable.length < 2;
@@ -259,8 +269,14 @@ export function renderHistory() {
   }
   const host = new URL(policy.url).origin;
   id('impactHost').textContent = host;
-  const { matched, result, days: paired, lower, outcomes } = compare(rows.flatMap(r => r.host === host && r.item.insight ? [r.item.insight] : []), policy);
-  id('outcomes').replaceChildren(...[t('상세 진단', 'Detailed'), t('조정 요청', 'Timing requested')].map((label, i) => {
+  const selected = index.cache.get(host)!.rows;
+  const cache = reports.get(selected) ?? new Map<string, ReturnType<typeof compare>>();
+  reports.set(selected, cache);
+  const key = grant(policy);
+  if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy));
+  const { matched, result, days: paired, lower, verdict, outcomes } = cache.get(key)!;
+  id('verdict').textContent = labelText(verdict);
+  id('outcomes').replaceChildren(...[labelText('detailed'), labelText('timing-requested')].map((label, i) => {
     const tr = document.createElement('tr'), o = outcomes[i];
     const rate = (n: number, d: number) => number(100 * n / d) + '%';
     const cells = o ? [number(o.calls), rate(o.failed, o.calls), rate(o.pending, o.calls),
@@ -270,18 +286,20 @@ export function renderHistory() {
   }));
   id('rates').hidden = !result;
   id('sample').textContent = t('모드별 비교 표본 ' + matched + '회', matched + ' matched sessions per mode') +
-    (result ? t(' · 디스크 절감률이 아닙니다.', ' · Not disk savings.') : t(' · 최소 3회 필요', ' · 3 required'));
+    (result ? labelText('disclaimer') : labelText('required'));
   id('before').textContent = result?.monitor.toFixed(3) ?? '';
   id('after').textContent = result?.adjusted.toFixed(3) ?? '';
   id('delta').textContent = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
-  id('actual').textContent = result ? t('저장 빈도 감소일 ', 'Days with fewer writes per input ') + lower + ' / ' + paired + ' · ' + t('비교 구간의 완료 건수 ', 'Completed writes in comparable groups ') +
+  id('actual').textContent = result ? labelText('lower') + lower + ' / ' + paired + ' · ' + labelText('writes') +
     number(result.beforeWrites) + ' / ' + number(result.afterWrites) +
-    t(' · 분당 전체 IndexedDB 추정량 ', ' · Estimated IndexedDB per minute ') +
+    labelText('perMinute') +
     (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '';
 }
 
 export function initHistory() {
+  number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format;
   const refresh = () => { pages.rank = pages.daily = 0; renderHistory(); };
+  document.addEventListener('visibilitychange', renderHistory);
   until.max = day();
   until.min = day(-29);
   until.value = day();

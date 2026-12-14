@@ -116,6 +116,22 @@ for (const engine of ['chrome', 'firefox']) {
       assert.equal(starts.at(-1)[2], null);
       await start({ ...tab, url: 'https://chatgpt.com/' });
       assert.equal(starts.at(-1)[2], 'draft-pilot/2/new-chat/delay-draft');
+      const approval = 'draft-pilot/2/new-chat/delay-draft';
+      const lock = 'v1:block:' + approval;
+      data[lock] = true;
+      assert.equal(await approve(), false);
+      await start({ ...tab, url: 'https://chatgpt.com/' });
+      assert.equal(starts.at(-1)[2], null);
+      mock.tabs = { get: async () => ({ url: 'https://chatgpt.com/', active: true }) };
+      mock.scripting.executeScript = async params => { starts.push(params.args); return [{ result: true }]; };
+      await send(popup, { type: 'manual-start', tabId: 3, origin: 'https://chatgpt.com', command: 'start', approval });
+      assert.equal(starts.at(-1)[2], null);
+      const unlock = { type: 'unlock', approval };
+      assert.equal(await send(tab, unlock), false);
+      assert.equal(await send(popup, unlock), false);
+      assert.equal(await send(options, { ...unlock, approval: 'unknown' }), false);
+      assert.equal(await send(options, unlock), true);
+      assert.equal(data[lock], undefined);
       for (const old of ['optimize', 'optimize@draft-pilot/0']) {
         data['auto:https://chatgpt.com'] = old;
         restart();

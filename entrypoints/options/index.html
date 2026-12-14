@@ -20,6 +20,11 @@
     <p id="notice" role="status"></p>
     <section id="settings" hidden>
       <h1 data-en="Settings">설정</h1>
+      <div class="panel" id="locks" hidden>
+        <h2 data-en="Timing stopped after repeated failures">저장 실패로 간격 조정 중지</h2>
+        <p data-en="Unlocking still requires a new approval.">잠금을 풀어도 다시 승인하기 전까지 조정은 꺼져 있습니다.</p>
+        <div id="locked"></div>
+      </div>
       <div class="panel">
         <div class="line">
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
@@ -108,6 +113,7 @@
               <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
             </summary>
             <p data-en="Detailed monitoring → timing adjusted, matched within each day">같은 날의 상세 진단 → 간격 조정</p>
+            <strong id="verdict"></strong>
             <p id="sample"></p>
             <p id="actual"></p>
             <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
@@ -166,5 +172,45 @@
     </details>
   </dialog>
   <script type="module" src="./main.ts"></script>
+  <div hidden>
+    <span id="text-saveError" data-ko="저장하지 못했습니다. 권한과 저장 공간을 확인하세요." data-en="Could not save. Check permissions and available space."></span>
+    <span id="text-unlock" data-ko=" · 잠금 해제" data-en=" · Unlock"></span>
+    <span id="text-unlockPrompt" data-ko="다시 승인할 수 있도록 잠금을 풀까요?" data-en="Allow new approvals for this policy?"></span>
+    <span id="text-no-matches" data-ko="일치하는 사이트가 없습니다." data-en="No matches."></span>
+    <span id="text-addSite" data-ko="원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요." data-en="Open the extension popup on a site to enable automatic monitoring."></span>
+    <span id="text-changed" data-ko=" · 정책 변경으로 진단만 실행" data-en=" · Policy changed, monitoring only"></span>
+    <span id="text-monitor-light" data-ko="자동 진단 · 경량" data-en="Monitor · Light"></span>
+    <span id="text-monitor-detailed" data-ko="자동 진단 · 상세" data-en="Monitor · Detailed"></span>
+    <span id="text-release" data-ko="끄고 권한 반납" data-en="Disable and release access"></span>
+    <span id="text-risk" data-ko="새 채팅에서 초안 저장 간격이 1초로 늘어납니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 적용할까요?" data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits. Apply?"></span>
+    <span id="text-resumeHint" data-ko=" · 다음 방문부터 재개합니다." data-en=" · Resumes on next visit."></span>
+    <span id="text-pauseHint" data-ko=" · 권한을 유지하고 자동 실행을 일시 중지했습니다." data-en=" · Paused. Permission retained."></span>
+    <span id="text-paused" data-ko=" · 일시 중지됨" data-en=" · Paused"></span>
+    <span id="text-clearPrompt" data-ko="이 기기의 통계 기록을 모두 삭제할까요?" data-en="Delete all local history?"></span>
+    <span id="text-enabled" data-ko="새 관측부터 기록합니다." data-en="New sessions will be recorded."></span>
+    <span id="text-history-deleted" data-ko="통계를 삭제했습니다." data-en="History deleted."></span>
+    <span id="text-recoverPrompt" data-ko="자동 조정 승인을 해제하고 기록 보관을 중단할까요? 기존 기록은 유지합니다. 열린 탭은 새로고침하세요." data-en="Revoke timing approvals and freeze history? Existing records stay. Reload open tabs."></span>
+    <span id="text-monitoring-only" data-ko="진단 전용으로 복구했습니다." data-en="Monitoring only."></span>
+    <span id="text-excludePrompt" data-ko="모든 기록을 지우고 앞으로도 제외할까요?" data-en="Delete all history and exclude future sessions?"></span>
+    <span id="text-deletePrompt" data-ko="이 호스트의 모든 기간 기록을 지울까요?" data-en="Delete this host’s history for all dates?"></span>
+    <span id="text-updated" data-ko="적용했습니다." data-en="Updated."></span>
+    <span id="text-hostError" data-ko="호스트와 저장 권한을 확인하세요." data-en="Check hostname and storage access."></span>
+    <span id="text-delete-history" data-ko="기록 삭제" data-en="Delete history"></span>
+    <span id="text-unchanged" data-ko="동일 값 " data-en="Unchanged "></span>
+    <span id="text-not-compared" data-ko="동일 여부 미확인 " data-en="Not compared "></span>
+    <span id="text-unknown" data-ko="완료 크기 미산출 " data-en="Unknown completed sizes "></span>
+    <span id="text-segments" data-ko="관측 구간 " data-en="Segments "></span>
+    <span id="text-warning" data-ko="부작용 징후 · 저장 실패율 상승" data-en="Possible side effect · higher failure rate"></span>
+    <span id="text-insufficient" data-ko="자료 부족 · 3일 이상, 모드별 10회와 종료 기록 필요" data-en="Need 10 matches per mode over 3 days with final outcomes"></span>
+    <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
+    <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
+    <span id="text-detailed" data-ko="상세 진단" data-en="Detailed"></span>
+    <span id="text-timing-requested" data-ko="조정 요청" data-en="Timing requested"></span>
+    <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
+    <span id="text-required" data-ko=" · 최소 3회 필요" data-en=" · 3 required"></span>
+    <span id="text-lower" data-ko="저장 빈도 감소일 " data-en="Days with fewer writes per input "></span>
+    <span id="text-writes" data-ko="비교 구간의 완료 건수 " data-en="Completed writes in comparable groups "></span>
+    <span id="text-perMinute" data-ko=" · 분당 전체 IndexedDB 추정량 " data-en=" · Estimated IndexedDB per minute "></span>
+  </div>
 </body>
 </html>

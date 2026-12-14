@@ -1,13 +1,13 @@
-import { available, grant } from '../core/registry';
+import { available, blockKey, grant } from '../core/registry';
 import { approvals } from '../core/policies';
 import { t } from './i18n';
 import type { WebSite } from '../adapters/generic';
 
 export function grantControls(parent: HTMLElement, site: WebSite, stored: unknown,
-  mode: HTMLSelectElement, save: HTMLButtonElement, locked = false) {
+  mode: HTMLSelectElement, save: HTMLButtonElement, data: Record<string, unknown>, locked = false) {
   const engine = import.meta.env.BROWSER;
   const initial = approvals(site, stored, engine);
-  const choices = available(site.origin, engine).map(p => {
+  const choices = available(site.origin, engine).filter(p => !data[blockKey(grant(p))]).map(p => {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
