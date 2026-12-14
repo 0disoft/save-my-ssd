@@ -76,7 +76,7 @@ Windows, Node.js 26. Chromium 160.0.8195.19와 Firefox 162.0에서 각각 17개 
 
 ## 통계 화면
 
-빌드 후 `node --experimental-strip-types benchmarks/history.mjs`로 Chromium 패키지의 옵션 화면을 실행합니다. 합성 데이터 400개 주소 × 25일에서 필터 60회, 전체 목록을 표시한 상태의 단일 주소 변경 30회를 측정합니다. 목표 p95는 각각 50ms와 16ms입니다. 메모리에서 전달한 변경 이벤트부터 동기 레이아웃까지 측정하며 저장소 I/O와 화면 출력 시간은 제외합니다. 두 목표를 npm run verify에서 검사합니다.
+빌드 후 `node --experimental-strip-types benchmarks/history.mjs`로 Chromium 패키지의 옵션 화면을 실행합니다. 합성 데이터 400개 주소 × 25일에서 필터 60회, 전체 목록을 표시한 상태의 단일 주소 변경 30회를 측정합니다. 목표 p95는 각각 50ms와 10ms입니다. 메모리에서 전달한 변경 이벤트부터 동기 레이아웃까지 측정하며 저장소 I/O와 화면 출력 시간은 제외합니다. 두 목표를 npm run verify에서 검사합니다.
 
 ## v1.3 측정 조건
 

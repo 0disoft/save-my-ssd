@@ -31,13 +31,13 @@
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
         </div>
-        <p data-en="Keep site origins (including ports) and totals on this device for 30 days. Turning off deletes history.">사이트 주소(프로토콜·포트 포함)와 통계를 이 기기에 30일간 보관합니다. 끄면 전체 기록이 삭제됩니다.</p>
-        <p><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
+        <p data-en="Save site addresses and totals locally for 30 days. Turning off deletes history.">사이트 주소와 통계를 30일간 이 기기에 보관합니다. 끄면 기록이 삭제됩니다.</p>
+        <p class="usage"><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
           <strong id="nearLimit" hidden data-en="Nearly full">용량 부족</strong>
         </p>
         <details>
           <summary data-en="What gets saved?">보관 항목</summary>
-          <p data-en="New activity is grouped by local day. Random IDs prevent duplicates. No paths, text or private windows.">켠 뒤부터 활동일별로 집계하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
+          <p data-en="Addresses include protocol and port. Random IDs prevent duplicate reports. No paths, text or private windows.">주소는 프로토콜과 포트를 포함하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
         </details>
         <details class="exclusions">
           <summary data-en="Manage history">주소별 기록 관리</summary>
@@ -81,7 +81,7 @@
           <label><span data-en="Origin">주소</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
           <button id="reset" class="secondary" data-en="Reset filters">필터 초기화</button>
         </div>
-        <p id="empty" data-en="No reports in this period.">이 기간에 집계된 기록이 없습니다.</p>
+        <p id="empty" data-en="No activity matches this view.">선택한 조건에 맞는 기록이 없습니다.</p>
         <div id="results" hidden>
           <div class="panel overview">
             <dl>
@@ -104,7 +104,7 @@
               <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 완료량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
             </details>
           </div>
-          <div class="panel breakdown">
+          <div class="breakdown">
             <div class="line">
               <h2 data-en="By site">사이트별 활동</h2>
               <select id="sort" aria-label="정렬" data-label="Sort by">
@@ -117,28 +117,6 @@
             <div id="ranking"></div>
             <div class="line pager"><button id="rankPrev" class="secondary" data-en="Previous">이전</button><span id="rankPage"></span><button id="rankNext" class="secondary" data-en="Next">다음</button></div>
           </div>
-          <details id="impact" hidden>
-            <summary>
-              <span><span id="impactHost"></span> · <span data-en="Draft writes per input">입력당 초안 저장 횟수</span></span>
-              <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
-            </summary>
-            <p data-en="Detailed monitoring → timing adjusted, matched within each day">같은 날의 상세 진단 → 간격 조정</p>
-            <strong id="verdict"></strong>
-            <p id="sample"></p>
-            <p id="actual"></p>
-            <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
-            <div class="scroll">
-              <table>
-                <caption data-en="Reported segments since v1.1">v1.1 이후 종료 보고</caption>
-                <thead><tr><th data-en="Mode">모드</th><th data-en="Calls">호출</th><th data-en="Failed">실패율</th><th data-en="Unresolved">미확정률</th><th data-en="Paused">조정 중단율</th></tr></thead>
-                <tbody id="outcomes"></tbody>
-              </table>
-            </div>
-            <details><summary data-en="Comparison criteria">비교 기준</summary>
-            <p data-en="Failure and unresolved rates use all calls. Pause rate uses segments that requested timing, including manual stops. Unmatched segments are included.">실패율과 미확정률은 전체 호출 기준입니다. 중단율은 조정을 요청한 구간 기준이며 수동 중단도 포함합니다. 효과 비교에서 제외된 구간도 집계합니다.</p>
-            <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
-            </details>
-          </details>
           <details id="daily">
             <summary data-en="Daily history">일별 기록</summary>
             <div class="scroll">
@@ -175,6 +153,28 @@
       <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
       <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
     </dl>
+    <details id="impact" hidden>
+      <summary>
+        <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
+        <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
+      </summary>
+      <p data-en="Detailed monitoring → timing adjusted, matched within each day">같은 날의 상세 진단 → 간격 조정</p>
+      <strong id="verdict"></strong>
+      <p id="sample"></p>
+      <p id="actual"></p>
+      <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
+      <div class="scroll">
+        <table>
+          <caption data-en="Reported segments since v1.1">v1.1 이후 종료 보고</caption>
+          <thead><tr><th data-en="Mode">모드</th><th data-en="Calls">호출</th><th data-en="Failed">실패율</th><th data-en="Unresolved">미확정률</th><th data-en="Paused">조정 중단율</th></tr></thead>
+          <tbody id="outcomes"></tbody>
+        </table>
+      </div>
+      <details><summary data-en="Comparison criteria">비교 기준</summary>
+      <p data-en="Failure and unresolved rates use all calls. Pause rate uses segments that requested timing, including manual stops. Unmatched segments are included.">실패율과 미확정률은 전체 호출 기준입니다. 중단율은 조정을 요청한 구간 기준이며 수동 중단도 포함합니다. 효과 비교에서 제외된 구간도 집계합니다.</p>
+      <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
+      </details>
+    </details>
     <details>
       <summary data-en="How to read this">분석 기준</summary>
       <p data-en="Days with calls count as active. Only settled days with complete size coverage contribute to estimates and patterns. Compare the same number of prior calendar days with at least two measured days per period. Host share includes other ports and protocols even when filtered.">호출이 있는 날이 활동일입니다. 완료량과 패턴은 종료·크기가 확인된 날로 계산합니다. 직전 같은 기간과 비교하려면 각 기간에 측정일이 이틀 이상 필요합니다. 비중은 필터와 무관하게 같은 호스트의 모든 포트와 프로토콜을 포함합니다.</p>
@@ -182,16 +182,25 @@
     </details>
   </dialog>
   <script type="module" src="./main.ts"></script>
+  <template id="rankRow">
+    <div class="rank">
+      <button class="inspect" aria-haspopup="dialog"><strong></strong></button>
+      <meter aria-hidden="true"></meter><b></b>
+      <details name="actions"><summary>•••</summary><div></div></details>
+    </div>
+  </template>
   <template id="labels">
+    <span id="text-totals" data-ko="요청량 {0} · 완료 {1} · 미확정 {2} · 동일 값 {3} · 동일 여부 미확인 {4} · 완료 크기 미산출 {5} · 관측 구간 {6}" data-en="Requested {0} · Completed {1} · Pending {2} · Unchanged {3} · Not compared {4} · Unknown completed sizes {5} · Segments {6}"></span>
+    <span id="text-comparison" data-ko="저장 빈도 감소일 {0} / {1} · 비교 구간 완료 {2} / {3}건 · 분당 IndexedDB 추정량 {4}" data-en="Days with fewer writes {0} / {1} · Completed writes {2} / {3} · Estimated IndexedDB per minute {4}"></span>
     <span id="text-saveError" data-ko="저장하지 못했습니다. 권한과 저장 공간을 확인하세요." data-en="Could not save. Check permissions and available space."></span>
     <span id="text-unlock" data-ko=" · 잠금 해제" data-en=" · Unlock"></span>
     <span id="text-unlockPrompt" data-ko="다시 승인할 수 있도록 잠금을 풀까요?" data-en="Allow new approvals for this policy?"></span>
     <span id="text-no-matches" data-ko="일치하는 사이트가 없습니다." data-en="No matches."></span>
     <span id="text-addSite" data-ko="원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요." data-en="Open the extension popup on a site to enable automatic monitoring."></span>
     <span id="text-changed" data-ko=" · 정책 변경으로 진단만 실행" data-en=" · Policy changed, monitoring only"></span>
-    <span id="text-monitor-light" data-ko="자동 진단 · 경량" data-en="Monitor · Light"></span>
-    <span id="text-monitor-detailed" data-ko="자동 진단 · 상세" data-en="Monitor · Detailed"></span>
-    <span id="text-release" data-ko="끄고 권한 반납" data-en="Disable and release access"></span>
+    <span id="text-diagnose" data-ko="자동 진단 · 경량" data-en="Monitor · Light"></span>
+    <span id="text-detailed" data-ko="자동 진단 · 상세" data-en="Monitor · Detailed"></span>
+    <span id="text-off" data-ko="끄고 권한 반납" data-en="Disable and release access"></span>
     <span id="text-risk" data-ko="새 채팅에서 초안 저장 간격이 1초로 늘어납니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 적용할까요?" data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits. Apply?"></span>
     <span id="text-resumeHint" data-ko=" · 다음 방문부터 재개합니다." data-en=" · Resumes on next visit."></span>
     <span id="text-pauseHint" data-ko=" · 권한을 유지하고 자동 실행을 일시 중지했습니다." data-en=" · Paused. Permission retained."></span>
@@ -206,21 +215,14 @@
     <span id="text-updated" data-ko="적용했습니다." data-en="Updated."></span>
     <span id="text-hostError" data-ko="호스트와 저장 권한을 확인하세요." data-en="Check hostname and storage access."></span>
     <span id="text-delete-history" data-ko="기록 삭제" data-en="Delete history"></span>
-    <span id="text-unchanged" data-ko="동일 값 " data-en="Unchanged "></span>
-    <span id="text-not-compared" data-ko="동일 여부 미확인 " data-en="Not compared "></span>
-    <span id="text-unknown" data-ko="완료 크기 미산출 " data-en="Unknown completed sizes "></span>
-    <span id="text-segments" data-ko="관측 구간 " data-en="Segments "></span>
     <span id="text-warning" data-ko="부작용 징후 · 저장 실패율 상승" data-en="Possible side effect · higher failure rate"></span>
     <span id="text-insufficient" data-ko="자료 부족 · 3일 이상, 모드별 10회와 종료 기록 필요" data-en="Need 10 matches per mode over 3 days with final outcomes"></span>
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
-    <span id="text-detailed" data-ko="상세 진단" data-en="Detailed"></span>
+    <span id="text-diagnosis" data-ko="상세 진단" data-en="Detailed"></span>
     <span id="text-timing-requested" data-ko="조정 요청" data-en="Timing requested"></span>
     <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
     <span id="text-required" data-ko=" · 최소 3회 필요" data-en=" · 3 required"></span>
-    <span id="text-lower" data-ko="저장 빈도 감소일 " data-en="Days with fewer writes per input "></span>
-    <span id="text-writes" data-ko="비교 구간의 완료 건수 " data-en="Completed writes in comparable groups "></span>
-    <span id="text-perMinute" data-ko=" · 분당 전체 IndexedDB 추정량 " data-en=" · Estimated IndexedDB per minute "></span>
     <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>
     <span id="text-apply" data-ko="적용" data-en="Apply"></span>
     <span id="text-resume" data-ko="재개" data-en="Resume"></span>
@@ -228,9 +230,6 @@
     <span id="text-exclude" data-ko="기록 제외" data-en="Exclude"></span>
     <span id="text-allow" data-ko="제외 해제" data-en="Allow"></span>
     <span id="text-calls" data-ko="회 · " data-en=" calls · "></span>
-    <span id="text-requested" data-ko="요청량 " data-en="Requested "></span>
-    <span id="text-completed" data-ko="완료 " data-en="Completed "></span>
-    <span id="text-pending" data-ko="미확정 " data-en="Pending "></span>
     <span id="text-perHour" data-ko="/시간" data-en="/h"></span>
     <span id="text-actions" data-ko=" 관리" data-en=" actions"></span>
     <span id="text-lightCount" data-ko="경량 {0}회" data-en="{0} light sessions"></span>

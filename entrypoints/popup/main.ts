@@ -1,4 +1,4 @@
-import { id, element, setText } from '../../ui/dom';
+import { id, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
 import { sites, siteFor } from '../../sites';
 import { webSite } from '../../adapters/generic';
@@ -7,8 +7,7 @@ import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
 import { blockKey, grant, policyFor } from '../../core/registry';
-import { initializeLanguage, labelText, t } from '../../ui/i18n';
-import { englishPatterns } from '../../ui/english';
+import { initializeLanguage, labelText } from '../../ui/i18n';
 
 type Status = 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
 
@@ -50,7 +49,7 @@ function renderMetrics(stats: Snapshot) {
     id('safety').hidden = false;
   }
   const info = classify(stats);
-  setText('pattern', t(info.pattern, englishPatterns[info.pattern] ?? 'Unknown'));
+  setText('pattern', labelText(info.pattern.replaceAll(' ', '-')));
   setText('volume', info.exact + info.sampled ? size(info.bytes) : labelText('no-estimate'));
   setText('coverage', labelText('measurements', info.exact, info.sampled, info.unknown));
   setText('simulation', labelText('candidateCount', info.candidates) + ' · ' + size(info.candidateBytes));
@@ -63,10 +62,11 @@ function renderMetrics(stats: Snapshot) {
   id('background').classList.toggle('frequent', bg.idle >= 10);
   if (bg.idle >= 10) id('background').append(labelText('repeated'));
   const done = stats.traffic.indexedDB.completedBytes + stats.traffic.localStorage.completedBytes;
-  id('breakdown').textContent = labelText('est-completed') + size(done) + labelText('requested') + stores.map(key => {
+  setText('done', !done && (stats.traffic.localStorage.unknown || stats.traffic.indexedDB.unknown) ? '—' : size(done));
+  setText('breakdown', stores.map(key => {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
-  }).join(' · ');
+  }).join(' · '));
   if (stats.light) {
     setText('pattern', labelText('light-mode'));
     setText('simulation', labelText('detailedHint'));
@@ -82,32 +82,21 @@ function renderMetrics(stats: Snapshot) {
   ].filter(Boolean).join(' · '));
   const { localStorage: local, sessionStorage: session } = stats;
   setText('transactions', labelText('transactionCount', stats.committed, stats.aborted, pending));
-  setText('duplicates', stats.compare
-    ? labelText('duplicates') + (local.duplicates + session.duplicates) +
-      labelText('checked') + (local.compared + session.compared) + labelText('countUnit')
-    : labelText('unchecked'));
-  id('shares').replaceChildren();
-  id('results').replaceChildren();
-  id('methods').replaceChildren();
-  for (const key of stores) {
+  setText('duplicates', stats.compare ? labelText('comparison', local.duplicates + session.duplicates,
+    local.compared + session.compared) : labelText('unchecked'));
+  let total = 0, failed = 0;
+  for (const [i, key] of stores.entries()) {
     const row = stats[key];
-    const name = key === 'indexedDB' ? 'IndexedDB' : key;
-    const segment = element('span');
-    segment.style.flexGrow = String(stats.traffic[key].bytes);
-    id('shares').append(segment);
-    const tr = element('tr');
-    for (const value of [name, calls(row), row.succeeded, row.failed]) {
-      const cell = element(typeof value === 'string' ? 'th' : 'td');
-      cell.textContent = String(value);
-      tr.append(cell);
-    }
-    id('results').append(tr);
-    const line = element('p');
-    line.textContent = name + ' · ' + (key === 'indexedDB'
-      ? 'put ' + row.sets + ' / add ' + row.adds + ' / delete '
-      : 'setItem ' + row.sets + ' / removeItem ') + row.deletes + ' / clear ' + row.clears;
-    id('methods').append(line);
+    total += calls(row);
+    failed += row.failed;
+    (id('shares').children[i] as HTMLElement).style.flexGrow = String(stats.traffic[key].bytes);
+    const tr = id('results').children[i]!;
+    [calls(row), row.succeeded, row.failed].forEach((n, j) => tr.children[j + 1]!.textContent = String(n));
+    const methods = id('methods').children[i]!.children;
+    [row.sets, row.adds, row.deletes, row.clears].forEach((n, j) => methods[j + 1]!.textContent = String(n));
   }
+  setText('calls', total.toLocaleString());
+  setText('errors', String(failed));
   id('metrics').hidden = false;
   id('apis').hidden = true;
   compare.checked = stats.compare;

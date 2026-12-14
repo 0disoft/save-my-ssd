@@ -1,7 +1,7 @@
 import { id, element, setText } from '../../ui/dom';
 import { activity } from '../../core/activity';
 import { readDaily, sessionId, tracked } from '../../core/daily';
-import { policies, grant } from '../../core/registry';
+import { available, grant } from '../../core/registry';
 import { compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
@@ -136,8 +136,6 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
 let revision = 0;
 async function showSegments(rows: Entry[], sessions: number, unfinished: number) {
   const current = ++revision;
-  const view = id('coverage') as HTMLDetailsElement;
-  if (!view.open) return;
   const counts = [sessions - unfinished, 0, unfinished, 0];
   const cells = id('segments').querySelectorAll('b');
   cells.forEach(el => el.textContent = '…');
@@ -158,20 +156,44 @@ async function showSegments(rows: Entry[], sessions: number, unfinished: number)
   if (revision === current) cells.forEach((el, i) => el.textContent = number(counts[i]!));
 }
 
+function quality(rows: Entry[], calls: number, failures: number) {
+  let light = 0, sessions = 0, unfinished = 0, limited = 0;
+  let requested = 0, completed = 0, unchanged = 0, untested = 0, unknown = 0;
+  for (const { item } of rows) {
+    const d = item.detail!;
+    requested += item.bytes;
+    completed += d.completed;
+    unchanged += d.unchanged;
+    untested += d.equalityUnknown;
+    unknown += d.completedUnknown;
+    sessions += item.sessions;
+    unfinished += item.partial + Object.keys(item.open).length;
+    light += item.detail?.lightSessions ?? 0;
+    limited += item.detail?.limited ?? 0;
+  }
+  void showSegments(rows, sessions, unfinished);
+  setText('quality', [
+    labelText('totals', size(requested), number(completed), number(calls - failures - completed),
+      number(unchanged), number(untested), number(unknown), number(sessions)),
+    light ? labelText('lightCount', number(light)) : '',
+    limited ? labelText('limitedCount', number(limited)) : '',
+  ].filter(Boolean).join(' · '));
+}
+
 export function renderHistory() {
   enabled.checked = active;
   id('off').hidden = active;
   id('history').hidden = id('tools').hidden = !active && !entries.size;
-  id('clear').hidden = !active && !entries.size && id('legacy').hidden;
+  id('clear').hidden = !active && !origins.size && id('legacy').hidden;
   if (id('activity').hidden || document.hidden) return;
   id('refine').classList.toggle('filtered', !!filter.value || until.value !== day());
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
   const oldest = day(-29);
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
     .filter(d => d >= oldest);
-  const values = days.map(() => 0);
   const mode = sort.value as Sort;
-  const { rows, ranking } = index.select(days, filter.value, mode);
+  const view = index.select(days, filter.value, mode);
+  const { ranking, values, calls, bytes, failures } = view;
   const profile = id('profile') as HTMLDialogElement;
   function inspect(host: string) {
     const a = activity(index.peers(host), host, days);
@@ -184,41 +206,16 @@ export function renderHistory() {
     }
     setText('above', a.above == null ? '—' : a.above + ' / ' + a.measured);
     setText('share', a.share == null ? '—' : number(a.share * 100) + '%');
+    showImpact(host);
     if (!profile.open) profile.showModal();
   }
   if (profile.open) inspect(id('address').textContent!);
-  let calls = 0, bytes = 0, failures = 0, light = 0, sessions = 0, unfinished = 0, limited = 0;
-  let requested = 0, completed = 0, unchanged = 0, untested = 0, unknown = 0;
-  for (const { date, item } of rows) {
-    const d = item.detail!;
-    const amount = d.dbCompletedBytes + d.localCompletedBytes;
-    requested += item.bytes;
-    completed += d.completed;
-    unchanged += d.unchanged;
-    untested += d.equalityUnknown;
-    unknown += d.completedUnknown;
-    const index = days.indexOf(date);
-    values[index] = values[index]! + amount;
-    calls += item.calls;
-    bytes += amount;
-    failures += item.failures;
-    sessions += item.sessions;
-    unfinished += item.partial + Object.keys(item.open).length;
-    light += item.detail?.lightSessions ?? 0;
-    limited += item.detail?.limited ?? 0;
-  }
-  void showSegments(rows, sessions, unfinished);
-  id('results').hidden = !rows.length;
-  id('empty').hidden = Boolean(rows.length);
-  setText('quality', [
-    labelText('requested') + size(requested), labelText('completed') + number(completed),
-    labelText('pending') + number(calls - failures - completed),
-    labelText('unchanged') + number(unchanged), labelText('not-compared') + number(untested),
-    labelText('unknown') + number(unknown),
-    labelText('segments') + number(sessions),
-    light ? labelText('lightCount', number(light)) : '',
-    limited ? labelText('limitedCount', number(limited)) : '',
-  ].filter(Boolean).join(' · '));
+  id('results').hidden = !ranking.length;
+  id('empty').hidden = !!ranking.length;
+  const expanded = (id('coverage') as HTMLDetailsElement).open;
+  const daily = (id('daily') as HTMLDetailsElement).open;
+  const rows = expanded || daily ? view.rows : [];
+  if (expanded) quality(rows, calls, failures);
   setText('calls', number(calls));
   setText('bytes', size(bytes));
   setText('failures', number(failures));
@@ -241,28 +238,16 @@ export function renderHistory() {
   const top = Math.max(1, ranking[0]?.value ?? 0);
   sync(id('ranking'), slice('rank', ranking, 8).map(({ host, value }) => ({
     key: [host, mode, value, top].join('/'), build: () => {
-      const div = row(host);
-      const view = element('button');
-      view.className = 'inspect';
-      view.setAttribute('aria-haspopup', 'dialog');
-      view.append(div.firstChild!);
-      div.append(view);
-      const meter = element('meter');
+      const div = (id('rankRow') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+      div.querySelector('strong')!.textContent = host;
+      const meter = div.querySelector('meter')!;
       meter.max = top;
       meter.value = value ?? 0;
-      meter.setAttribute('aria-hidden', 'true');
-      const amount = element('b');
+      const amount = div.querySelector('b')!;
       amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
         mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? labelText('perHour') : '');
-      const more = element('details');
-      more.name = 'actions';
-      const summary = element('summary');
-      summary.textContent = '•••';
-      summary.setAttribute('aria-label', host + labelText('actions'));
-      const actions = element('div');
-      actions.append(button(host, 'delete'), button(host, 'exclude'));
-      more.append(summary, actions);
-      div.append(meter, amount, more);
+      div.querySelector('summary')!.setAttribute('aria-label', host + labelText('actions'));
+      div.querySelector('details div')!.append(button(host, 'delete'), button(host, 'exclude'));
       return div;
     },
   })));
@@ -270,7 +255,8 @@ export function renderHistory() {
     const view = (event.target as Element).closest('.inspect');
     if (view) inspect(view.textContent!);
   };
-  sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
+  if (!daily) id('rows').replaceChildren();
+  else sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
     const cells = [date, host, number(item.calls), size(item.detail!.dbCompletedBytes + item.detail!.localCompletedBytes), number(item.detail!.completedUnknown), number(item.failures)];
     return { key: cells.join('/'), build: () => {
       const tr = element('tr');
@@ -278,8 +264,10 @@ export function renderHistory() {
       return tr;
     } };
   }));
-  const applicable = policies.filter(p => p.enabled && p.browser === import.meta.env.BROWSER &&
-    ranking.some(r => r.host === new URL(p.url).origin));
+}
+
+function showImpact(host: string) {
+  const applicable = available(host, import.meta.env.BROWSER);
   const choice = id('policyChoice') as HTMLSelectElement;
   const last = choice.value;
   choice.hidden = applicable.length < 2;
@@ -287,13 +275,7 @@ export function renderHistory() {
   choice.onchange = renderHistory;
   const policy = applicable[choice.selectedIndex];
   id('impact').hidden = !policy;
-  if (!policy) {
-    setText('impactHost', '');
-    id('outcomes').replaceChildren();
-    return;
-  }
-  const host = new URL(policy.url).origin;
-  setText('impactHost', host);
+  if (!policy) return;
   const selected = index.cache.get(host)!.rows;
   const cache = reports.get(selected) ?? new Map<string, ReturnType<typeof compare>>();
   reports.set(selected, cache);
@@ -301,7 +283,7 @@ export function renderHistory() {
   if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy));
   const { matched, result, days: paired, lower, verdict, outcomes } = cache.get(key)!;
   setText('verdict', labelText(verdict));
-  id('outcomes').replaceChildren(...[labelText('detailed'), labelText('timing-requested')].map((label, i) => {
+  id('outcomes').replaceChildren(...[labelText('diagnosis'), labelText('timing-requested')].map((label, i) => {
     const tr = element('tr'), o = outcomes[i];
     const rate = (n: number, d: number) => number(100 * n / d) + '%';
     const cells = o ? [number(o.calls), rate(o.failed, o.calls), rate(o.pending, o.calls),
@@ -315,10 +297,8 @@ export function renderHistory() {
   setText('before', result?.monitor.toFixed(3) ?? '');
   setText('after', result?.adjusted.toFixed(3) ?? '');
   setText('delta', result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '');
-  setText('actual', result ? labelText('lower') + lower + ' / ' + paired + ' · ' + labelText('writes') +
-    number(result.beforeWrites) + ' / ' + number(result.afterWrites) +
-    labelText('perMinute') +
-    (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
+  setText('actual', result ? labelText('comparison', lower, paired, number(result.beforeWrites),
+    number(result.afterWrites), result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
 }
 
 export function initHistory() {
@@ -344,7 +324,7 @@ export function initHistory() {
     const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
   });
-  id('coverage').ontoggle = renderHistory;
+  id('daily').ontoggle = id('coverage').ontoggle = renderHistory;
   filter.oninput = refresh;
   until.onchange = period.onchange = sort.onchange = refresh;
   id('reset').onclick = () => { filter.value = ''; until.value = day(); period.value = '7'; refresh(); };

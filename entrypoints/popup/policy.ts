@@ -18,7 +18,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
-    const data = await browser.storage.local.get([key, ...available(site.origin, import.meta.env.BROWSER).map(p => blockKey(grant(p)))]);
+    const data = await browser.storage.local.get([key, pauseKey(site), ...available(site.origin, import.meta.env.BROWSER).map(p => blockKey(grant(p)))]);
     const stored = data[key];
     const active = savedMode(site, stored);
     if (disableOnly && active === 'off') return;
@@ -34,7 +34,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       if (option.value === 'diagnose' || option.value === 'detailed') option.disabled = disableOnly;
     }
     mode.value = active;
-    const paused = (await browser.storage.local.get(pauseKey(site)))[pauseKey(site)];
+    const paused = data[pauseKey(site)];
     title.textContent = labelText('site-settings') + (paused ? labelText('paused') : mode.selectedOptions[0]?.textContent);
     choices.replaceChildren();
     const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);

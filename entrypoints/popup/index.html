@@ -12,60 +12,85 @@
       <path d="M5 14h4l2-6 4 11 2-7 1 2h3" stroke="var(--paper)" stroke-width="2" stroke-linejoin="round"/>
     </svg>
     <strong>Save My SSD</strong><small id="version"></small>
-    <button id="settings" type="button" data-en="Settings" aria-label="사이트 설정 및 통계" data-label="Site settings and history">설정</button>
+    <button id="settings" type="button" data-en="Activity & settings" aria-label="사이트 설정 및 통계" data-label="Site settings and history">통계 및 설정</button>
   </header>
   <main>
     <section>
       <div class="row"><h1 id="site">현재 탭</h1><span id="status" role="status" aria-live="polite">확인 중</span></div>
+      <p id="source" hidden></p>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <p id="pilot-status" hidden></p>
       <p id="safety" role="alert" hidden></p>
-      <p id="source" hidden></p>
+
       <button id="disable" type="button" data-en="Disable draft timing" hidden>간격 조정만 끄기</button>
+
+      <div id="metrics" hidden>
+        <div class="summary">
+          <div class="row"><span data-en="Estimated completed size">저장 완료량 추정</span><span id="pattern"></span></div>
+          <strong id="done"></strong>
+          <div class="row counts">
+            <span><span data-en="Calls">저장 호출</span> <b id="calls"></b></span>
+            <span><span data-en="Failed">실패</span> <b id="errors"></b></span>
+          </div>
+        </div>
+        <details id="analysis">
+          <summary data-en="Storage details">저장소별 상세 내역</summary>
+          <div class="row"><span data-en="Estimated requests">요청량 추정</span><b id="volume"></b></div>
+          <div id="shares" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p id="breakdown"></p>
+          <p id="quality"></p>
+          <p id="coverage"></p>
+          <p id="background"></p>
+          <p id="simulation"></p>
+          <p id="pace"></p>
+          <p id="activity"></p>
+          <table>
+            <caption data-en="Storage API activity">저장 API 호출 결과</caption>
+            <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th></tr></thead>
+            <tbody id="results">
+              <tr><th>IndexedDB</th><td></td><td></td><td></td></tr>
+              <tr><th>localStorage</th><td></td><td></td><td></td></tr>
+              <tr><th>sessionStorage</th><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+          <p id="transactions"></p>
+          <p id="duplicates"></p>
+          <details><summary data-en="Calls by method">메서드별 호출</summary><table>
+            <thead><tr><th>API</th><th>put / setItem</th><th>add</th><th>delete / removeItem</th><th>clear</th></tr></thead>
+            <tbody id="methods">
+              <tr><th>IndexedDB</th><td></td><td></td><td></td><td></td></tr>
+              <tr><th>localStorage</th><td></td><td></td><td></td><td></td></tr>
+              <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table></details>
+          <details><summary data-en="How estimates work">집계 기준</summary>
+          <p data-en="Completed estimates exclude sessionStorage, known duplicates and unknown sizes. These figures do not measure disk writes.">완료량은 세션 저장소, 확인된 동일 값과 미산출 크기를 제외합니다. 실제 디스크 쓰기량과 다를 수 있습니다.</p>
+          <p data-en="Only the main document’s IndexedDB and Web Storage methods are observed. Workers, embedded frames and direct property writes are excluded. Coverage counts submitted values, including samples.">최상위 문서의 IndexedDB와 Web Storage 메서드만 관측합니다. 워커, 하위 프레임, 직접 속성 할당은 제외합니다. 산출률은 제출된 값 중 크기를 직접 계산하거나 추정한 비율입니다.</p>
+          <p data-en="Assumes only the last write to the same target within 300 ms is kept. Unknown sizes are excluded.">같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
+          </details>
+        </details>
+      </div>
+    </section>
+
+    <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="Draft timing · Experimental">초안 저장 간격 조정 · 실험</b>
+      <span data-en="Extends verified draft timers from 250 ms to 1 s. Use one tab. A crash could lose recent edits.">새 채팅에서 확인된 예약만 250ms에서 1초로 늘립니다. 한 탭에서만 사용하세요. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
+      <span id="review"></span>
+    </label>
+    <div class="controls">
+      <button id="toggle" hidden>관측 시작</button>
+      <button id="retry" disabled>현재 탭 다시 확인</button>
+    </div>
+    <details id="advanced">
+      <summary data-en="Monitoring options">관측 옵션</summary>
+    <label id="options" hidden><input type="checkbox" id="compare"> <b data-en="Check Web Storage duplicates">Web Storage 동일 값 비교</b>
+      <span data-en="Reads the previous value once per string write.">문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
+    </label>
       <dl id="apis" hidden>
         <div><dt>IndexedDB</dt><dd id="indexedDB"></dd></div>
         <div><dt>localStorage</dt><dd id="localStorage"></dd></div>
         <div><dt>sessionStorage</dt><dd id="sessionStorage"></dd></div>
       </dl>
-      <div id="metrics" hidden>
-        <div class="summary">
-          <div class="row"><span data-en="Estimated payload">저장 요청량 추정</span><span id="pattern"></span></div>
-          <strong id="volume"></strong>
-          <div id="shares" aria-hidden="true"></div>
-          <p id="quality"></p>
-          <p id="background"></p>
-        </div>
-        <details id="analysis">
-          <summary data-en="Storage details and estimates">저장소 상세 분석</summary>
-          <p id="coverage"></p>
-          <p id="simulation"></p>
-          <p data-en="Only the main document’s IndexedDB and Web Storage methods are observed. Workers, embedded frames and direct property writes are excluded. Coverage counts submitted values, including samples.">최상위 문서의 IndexedDB와 Web Storage 메서드만 관측합니다. 워커, 하위 프레임, 직접 속성 할당은 제외합니다. 산출률은 제출된 값 중 크기를 직접 계산하거나 추정한 비율입니다.</p>
-          <p id="pace"></p>
-          <p id="activity"></p>
-          <p id="breakdown"></p>
-          <p data-en="Assumes only the last write to the same target within 300 ms is kept. Unknown sizes are excluded.">같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
-          <table>
-            <caption data-en="Storage API activity">저장 API 호출 결과</caption>
-            <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th></tr></thead>
-            <tbody id="results"></tbody>
-          </table>
-          <p id="transactions"></p>
-          <p id="duplicates"></p>
-          <details><summary data-en="Calls by method">메서드별 호출</summary><div id="methods"></div></details>
-        </details>
-      </div>
-    </section>
-    <label id="options" hidden><input type="checkbox" id="compare"> <b data-en="Check Web Storage duplicates">Web Storage 동일 값 비교</b>
-      <span data-en="Reads the previous value once per string write.">문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
-    </label>
-    <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="ChatGPT draft timing · Experimental">ChatGPT 초안 저장 간격 조정 · 실험</b>
-      <span data-en="Extends verified draft timers from 250 ms to 1 s. Use one tab. A crash could lose recent edits.">새 채팅에서 확인된 예약만 250ms에서 1초로 늘립니다. 한 탭에서만 사용하세요. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
-      <span id="review"></span>
-    </label>
-    <div class="controls">
-      <button id="retry" disabled>현재 탭 다시 확인</button>
-      <button id="toggle" hidden>관측 시작</button>
-    </div>
+    </details>
     <details id="automation" hidden>
       <summary id="policy-title">사이트 자동 실행</summary>
       <p id="origin"></p>
@@ -83,20 +108,19 @@
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
       <p role="status" id="policy-feedback"></p>
     </details>
-    <p class="notice" data-en="Payload and simulated reductions do not measure disk writes or savings.">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
   </main>
   <div hidden>
-    <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring to count storage calls on this page.">관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.</span></div>
+    <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring, then type as usual.">관측을 시작하고 평소처럼 입력하세요.</span></div>
     <div id="state-partial"><b data-en="Limited">일부 제한</b><span data-en="Browser settings may restrict some storage APIs.">브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.</span></div>
     <div id="state-blocked"><b data-en="Unavailable">확인 제한</b><span data-en="No storage APIs detected. Check site permissions.">저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.</span></div>
     <div id="state-unavailable"><b data-en="Unavailable">접근 불가</b><span data-en="Reopen this popup on a regular web page.">일반 웹페이지에서 팝업을 다시 열어 주세요.</span></div>
     <div id="state-denied"><b data-en="Access denied">확인 실패</b><span data-en="Check site permissions. Reload the page to end monitoring.">사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.</span></div>
     <div id="state-unsupported"><b data-en="Unsupported">대상 외</b><span data-en="Open an HTTP or HTTPS site outside browser pages and extension stores.">일반 HTTP·HTTPS 웹페이지에서 사용할 수 있습니다. 브라우저 내부 페이지와 확장 스토어는 제외됩니다.</span></div>
     <div id="state-changed"><b data-en="Tab changed">탭 변경</b><span data-en="The page changed. Check this tab again.">페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.</span></div>
-    <div id="state-running"><b data-en="Monitoring">관측 중</b><span data-en="Monitoring continues after closing this popup. Reopen it for updated results.">팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.</span></div>
+    <div id="state-running"><b data-en="Monitoring">관측 중</b><span data-en="You can close this popup.">팝업을 닫아도 계속 관측합니다.</span></div>
     <div id="state-limited"><b data-en="Limited">관측 제한</b><span data-en="Some calls may be missing. Reload the page and start again.">일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.</span></div>
     <div id="state-safe"><b data-en="Safe mode">안전 모드</b><span data-en="The site controls draft timing. Monitoring continues.">저장 간격은 사이트가 정합니다. 관측만 계속합니다.</span></div>
-    <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="Final counts. A new session starts at zero.">마지막 집계입니다. 다시 시작하면 0부터 집계합니다.</span></div>
+    <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="New sessions start at zero.">다시 시작하면 0부터 집계합니다.</span></div>
     <span id="reason-locked" data-en="Repeated failures. Review timing in Settings.">실패가 반복돼 조정을 중지했습니다. 설정에서 확인하세요.</span>
     <span id="reason-manual" data-en="You disabled draft timing.">직접 간격 조정을 해제했습니다.</span>
     <span id="reason-conflict" data-en="Another monitored tab was detected. Use one tab at a time.">같은 사이트에서 다른 관측 탭을 감지했습니다. 한 탭에서만 관측하세요.</span>
@@ -118,7 +142,13 @@
   </div>
   <script type="module" src="./main.ts"></script>
   <template id="labels">
-    <span id="text-automatic" data-ko="사이트 설정으로 시작했습니다. 관측 중지는 현재 문서에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
+    <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
+    <span id="text-대용량-연속-저장" data-ko="대용량 연속 저장" data-en="Large burst"></span>
+    <span id="text-연속-저장" data-ko="연속 저장" data-en="Burst"></span>
+    <span id="text-유휴-중-저장" data-ko="유휴 중 저장" data-en="Idle activity"></span>
+    <span id="text-반복-저장" data-ko="반복 저장" data-en="Repeat writes"></span>
+    <span id="text-패턴-미검출" data-ko="패턴 미검출" data-en="No pattern"></span>
+    <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>
     <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Write confirmed after adjustment"></span>
     <span id="text-waiting" data-ko="조정 후 저장 확인 중" data-en="Waiting for adjusted write"></span>
@@ -131,16 +161,12 @@
     <span id="text-hourly-estimate" data-ko="시간당 환산 " data-en="Hourly estimate "></span>
     <span id="text-mean-interval" data-ko=" · 평균 간격 " data-en=" · Mean interval "></span>
     <span id="text-repeated" data-ko=" · 백그라운드 유휴 저장 반복" data-en=" · Repeated background activity"></span>
-    <span id="text-est-completed" data-ko="완료량 추정 " data-en="Est. completed "></span>
-    <span id="text-requested" data-ko=" · 요청 " data-en=" · Requested "></span>
     <span id="text-light-mode" data-ko="경량 진단" data-en="Light mode"></span>
     <span id="text-detailedHint" data-ko="반복 분석은 상세 진단에서 사용할 수 있습니다." data-en="Switch to detailed monitoring for repeat analysis."></span>
     <span id="text-noValues" data-ko="산출 대상 없음" data-en="No values submitted"></span>
     <span id="text-size-coverage" data-ko="크기 산출률 " data-en="Size coverage "></span>
     <span id="text-main-document" data-ko="최상위 문서" data-en="Main document"></span>
     <span id="text-incomplete" data-ko="관측 일부 누락 가능" data-en="Monitoring incomplete"></span>
-    <span id="text-duplicates" data-ko="Web Storage 동일 값 " data-en="Web Storage duplicates "></span>
-    <span id="text-checked" data-ko=" / 비교 " data-en=" / checked "></span>
     <span id="text-unchecked" data-ko="동일 값 비교 꺼짐" data-en="Duplicate check off"></span>
     <span id="text-checkingSite" data-ko="사이트를 확인하고 있습니다." data-en="Checking this site."></span>
     <span id="text-reviewed" data-ko=" · 검증일 " data-en=" · Reviewed "></span>
@@ -157,7 +183,6 @@
     <span id="text-saveError" data-ko="적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요." data-en="Could not save. Check site permissions and retry."></span>
     <span id="text-stopped" data-ko="종료" data-en="Stopped"></span>
     <span id="text-monitor-only" data-ko="관측만" data-en="Monitor only"></span>
-    <span id="text-countUnit" data-ko="회" data-en=""></span>
     <span id="text-retry" data-ko="다시 확인" data-en="Retry"></span>
     <span id="text-current-tab" data-ko="현재 탭" data-en="Current tab"></span>
     <span id="text-checkingStatus" data-ko="확인 중" data-en="Checking"></span>

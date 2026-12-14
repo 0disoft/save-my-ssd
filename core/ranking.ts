@@ -15,10 +15,30 @@ export function entry(key: string, value: unknown, origins: Map<string, string>)
 export class HistoryIndex {
   buckets = new Map<string, Map<string, Entry>>();
   cache = new Map<string, { rows: Entry[]; value: number | null }>();
-  range = '';
+  #range = '';
+  #search = '';
+  #chart = new Map<string, number>();
+  #changed = new Set<string>();
+  #sorted: { host: string; value: number | null }[] = [];
+  #calls = 0;
+  #bytes = 0;
+  #failures = 0;
+
+  #count(row: Entry | undefined, sign: number) {
+    if (!row || !this.#chart.has(row.date) || !row.host.includes(this.#search)) return;
+    const { item, date } = row;
+    const bytes = sign * ((item.detail?.dbCompletedBytes ?? 0) + (item.detail?.localCompletedBytes ?? 0));
+    this.#chart.set(date, this.#chart.get(date)! + bytes);
+    this.#bytes += bytes;
+    this.#calls += sign * (item.calls ?? 0);
+    this.#failures += sign * (item.failures ?? 0);
+  }
 
   update(host: string, date: string, row?: Entry) {
     const bucket = this.buckets.get(host) ?? new Map<string, Entry>();
+    this.#count(bucket.get(date), -1);
+    this.#count(row, 1);
+    this.#changed.add(host);
     if (row) bucket.set(date, row);
     else bucket.delete(date);
     if (bucket.size) this.buckets.set(host, bucket);
@@ -34,30 +54,44 @@ export class HistoryIndex {
   }
 
   select(days: string[], query: string, sort: Sort) {
-    const range = days.join() + sort;
-    if (range !== this.range) {
-      this.cache.clear();
-      this.range = range;
+    const range = days.join() + sort, search = query.toLowerCase().trim();
+    if (range !== this.#range || search !== this.#search) {
+      if (range !== this.#range) this.cache.clear();
+      this.#range = range;
+      this.#search = search;
+      this.#calls = this.#bytes = this.#failures = 0;
+      this.#chart = new Map(days.map(d => [d, 0]));
+      this.#sorted = [];
+      this.#changed = new Set(this.buckets.keys());
+      for (const bucket of this.buckets.values()) for (const row of bucket.values()) this.#count(row, 1);
     }
-    const search = query.toLowerCase().trim();
-    const ranking = [];
-    const daily = new Map(days.map(date => [date, [] as Entry[]]));
-    for (const host of [...this.buckets.keys()].sort((a, b) => a.localeCompare(b))) {
-      if (!host.includes(search)) continue;
-      let summary = this.cache.get(host);
-      if (!summary) {
-        const rows = [...this.buckets.get(host)!.values()].filter(r => daily.has(r.date));
-        summary = { rows, value: score(rows, sort) };
-        this.cache.set(host, summary);
+
+    if (this.#changed.size) {
+      const ranking = this.#sorted.filter(r => !this.#changed.has(r.host));
+      for (const host of this.#changed) {
+        const bucket = this.buckets.get(host);
+        if (!bucket || !host.includes(search)) continue;
+        let summary = this.cache.get(host);
+        if (!summary) {
+          const rows = [...bucket.values()].filter(r => this.#chart.has(r.date));
+          summary = { rows, value: score(rows, sort) };
+          this.cache.set(host, summary);
+        }
+        if (summary.rows.length) ranking.push({ host, value: summary.value });
       }
-      if (!summary.rows.length) continue;
-      ranking.push({ host, value: summary.value });
-      for (const row of summary.rows) daily.get(row.date)!.push(row);
+      this.#changed.clear();
+      this.#sorted = ranking.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.host.localeCompare(b.host));
     }
-    ranking.sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
-    const rows: Entry[] = [];
-    for (const date of [...days].reverse()) rows.push(...daily.get(date)!);
-    return { rows, ranking };
+
+    // Detail rows are needed only for an expanded report.
+    const ranking = this.#sorted;
+    const groups = ranking.map(r => this.cache.get(r.host)!.rows);
+    return { ranking, values: [...this.#chart.values()], calls: this.#calls, bytes: this.#bytes, failures: this.#failures,
+      get rows() {
+        const rows = groups.flat();
+        return rows.sort((a, b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
+      },
+    };
   }
 }
 

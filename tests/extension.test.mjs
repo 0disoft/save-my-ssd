@@ -3,7 +3,7 @@ import { observe } from '../core/observer.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firefox } from 'playwright';
+import { chromium, firefox } from 'playwright';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -18,7 +18,8 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
   assert.match(text, /API 확인됨/);
-  assert.match(text, /IndexedDB/);
+  assert.doesNotMatch(text, /IndexedDB/);
+  assert.match(await evaluatePopup("document.querySelector('#advanced summary').click()"), /IndexedDB/);
   assert.doesNotMatch(text, /fixture|original|untouched/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
   await page.evaluate(() => {
@@ -75,7 +76,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.4.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.5.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -110,6 +111,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   ]), ['untouched', 'original']);
   await page.evaluate('window.browser.runtime.sendMessage = async m => (' + observe.toString() +
     ')("claude.ai",m.command)');
+  await page.locator('#advanced summary').click();
   await page.locator('#compare').check();
   await page.locator('#toggle').click();
   await page.locator('[data-state="running"]').waitFor();
@@ -123,6 +125,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('#analysis summary').first().click();
   assert.match(await page.locator('#duplicates').innerText(), /동일 값 1 .*비교 2회/);
   assert.equal(await page.locator('#volume').innerText(), '14 B');
+  assert.equal(await page.locator('#done').innerText(), '0 B');
   assert.doesNotMatch(await page.locator('#metrics').innerText(), /original|draft|secret/);
   await page.locator('#toggle').click();
   await page.locator('[data-state="stopped"]').waitFor();
@@ -326,7 +329,8 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   });
   const running = await evaluatePopup("document.querySelector('#retry').click()");
   assert.doesNotMatch(running, /[가-힣]/);
-  assert.match(running, /Size coverage 100%/);
+  assert.doesNotMatch(running, /Size coverage/);
+  assert.match(await evaluatePopup("document.querySelector('#analysis summary').click()"), /Size coverage 100%/);
   assert.equal(await options.evaluate(() => window.changes), 0);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);
   await options.locator('#ranking strong').waitFor();
@@ -447,6 +451,7 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
       window.offset += 12000;
     }, pilot);
     await evaluatePopup(click);
+    if (!i) await options.locator('#ranking .inspect').evaluate(button => button.click());
     if (i < 5) assert.equal(await options.locator('#rates').isVisible(), false);
   }
   await options.locator('#rates').waitFor();
@@ -458,6 +463,7 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
   assert.equal(await options.locator('#outcomes tr').count(), 2);
   assert.equal(await options.locator('#outcomes tr').last().locator('td').last().innerText(), '0%');
+  await options.keyboard.press('Escape');
   const key = 'v1:block:draft-pilot/2/new-chat/delay-draft';
   await options.evaluate(key => chrome.storage.local.set({ [key]: true }), key);
   await options.locator('nav a[href="#settings"]').click();
@@ -516,4 +522,52 @@ test('installed options separate legacy history, require consent and freeze new 
   await options.locator('#legacy').waitFor({ state: 'hidden' });
   assert.equal(await options.evaluate(() => chrome.storage.local.get(null).then(data =>
     Object.keys(data).some(k => k.startsWith('daily:') || k.startsWith('v1:daily:') || k.startsWith('v1:origin:')))), false);
+});
+
+test('settings defers daily reads and narrow activity views render details on demand', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' });
+  page.setDefaultTimeout(5000);
+  const dir = resolve('.output/chrome-mv3');
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return url.origin === 'https://fixture.example'
+      ? route.fulfill({ path: resolve(dir, url.pathname.slice(1)) }) : route.abort();
+  });
+  const { fields, mergeDaily } = await import('../core/daily.ts');
+  const { day } = await import('../core/history.ts');
+  const origin = crypto.randomUUID();
+  const row = mergeDaily(undefined, crypto.randomUUID(), {
+    ...Object.fromEntries(fields.map(k => [k, 0])), calls: 2, indexedDB: 2, completed: 2,
+    dbCompletedBytes: 512, dbBytes: 512, bytes: 512,
+  }, true);
+  await page.addInitScript(data => {
+    window.dailyReads = 0;
+    window.browser = {
+      runtime: { id: 'fixture', getManifest: () => ({ version: 'fixture' }), sendMessage: async () => true },
+      storage: { local: {
+        getKeys: async () => Object.keys(data),
+        get: async keys => {
+          const selected = keys === null ? Object.keys(data) : [].concat(keys);
+          if (selected.some(k => k.startsWith('v1:daily:'))) window.dailyReads++;
+          return Object.fromEntries(selected.map(k => [k, data[k]]));
+        },
+      }, onChanged: { addListener() {} } },
+    };
+  }, { language: 'en', 'v1:consent': crypto.randomUUID(), 'v1:origin:https://example.org': origin,
+    ['v1:daily:' + day() + ':' + origin]: row });
+  await page.goto('https://fixture.example/options.html#settings');
+  await page.locator('#settings').waitFor();
+  assert.equal(await page.evaluate(() => window.dailyReads), 0);
+  await page.locator('nav a[href="#activity"]').click();
+  await page.locator('#ranking strong').waitFor();
+  assert.equal(await page.locator('#bytes').innerText(), '512 B');
+  assert.equal(await page.locator('#rows tr').count(), 0);
+  await page.locator('#daily summary').click();
+  await page.locator('#rows td').first().waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#daily summary').click();
+  await page.waitForFunction(() => !document.querySelector('#rows tr'));
+  assert.equal(await page.evaluate(() => window.dailyReads), 1);
 });

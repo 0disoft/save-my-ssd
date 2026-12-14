@@ -128,3 +128,31 @@ test('10k rows, incremental ranking equals rebuilt results after edits, deletion
   const p95 = a => a.sort((a,b) => a-b)[56].toFixed(2);
   t.diagnostic('10k index p95 ms filter ' + p95(filters) + ', update ' + p95(updates));
 });
+
+test('an updated day changes only its totals and ranking, including deletes and filter boundaries', () => {
+  const index = new HistoryIndex();
+  const dates = [day(-1), day()];
+  const set = (host, date, bytes) => index.update(host, date, bytes == null ? undefined :
+    { host, date, item: { calls: 4, failures: 1, detail: { dbCompletedBytes: bytes, localCompletedBytes: 1 } } });
+  const select = (search = '') => index.select(dates, search, 'bytes');
+  set('z', dates[0], 8);
+  set('a', dates[1], 9);
+  const snapshot = select();
+  assert.equal(select().ranking, snapshot.ranking);
+  set('z', dates[0], 18);
+  const updated = select();
+  assert.deepEqual(updated.values, [19, 10]);
+  assert.equal(updated.bytes, 29);
+  assert.equal(updated.calls, 8);
+  assert.equal(updated.failures, 2);
+  assert.equal(updated.ranking[0].host, 'z');
+  assert.deepEqual(snapshot.rows.map(r => r.item.detail.dbCompletedBytes), [9, 8]);
+  assert.equal(select('a').bytes, 10);
+  set('z', dates[1], 30);
+  set('a', day(-2), 99);
+  assert.deepEqual(select('a').values, [0, 10]);
+  set('a', dates[1]);
+  assert.equal(select('a').calls, 0);
+  assert.deepEqual(select().values, [19, 31]);
+  assert.equal(index.select([dates[1]], '', 'bytes').bytes, 31);
+});

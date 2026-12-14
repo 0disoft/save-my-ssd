@@ -1,10 +1,10 @@
 import { id, element, setText } from '../../ui/dom';
-import { saveError } from '../../core/history';
+import { consent, dailyPrefix, saveError } from '../../core/history';
 import { size } from '../../core/classifier';
 import { blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, labelText } from '../../ui/i18n';
-import { entries, keyFor, savedMode, pauseKey, type Mode } from '../../core/policies';
+import { entries, keyFor, savedMode, pauseKey } from '../../core/policies';
 import { initHistory, updateHistory, renderHistory } from './history';
 
 const enabled = id('enabled') as HTMLInputElement;
@@ -49,23 +49,18 @@ function renderSites() {
     actions.className = 'actions';
     const select = element('select');
     select.setAttribute('aria-label', site.origin + labelText('mode'));
-    const current = savedMode(site, data[keyFor(site)]);
-    if ((data[keyFor(site)] as {review?: boolean})?.review) {
+    const stored = data[keyFor(site)];
+    if ((stored as {review?: boolean})?.review) {
       name.append(labelText('changed'));
     }
-    const labels: Record<Mode, string> = {
-      diagnose: labelText('monitor-light'), detailed: labelText('monitor-detailed'),
-      off: labelText('release'),
-    };
-    for (const value of ['diagnose', 'detailed', 'off'] as const) {
-      select.add(new Option(labels[value], value));
-    }
-    select.value = current;
+    for (const value of ['diagnose', 'detailed', 'off'])
+      select.add(new Option(labelText(value), value));
+    select.value = savedMode(site, stored);
     const save = element('button');
     save.textContent = labelText('apply');
     save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
     save.disabled = true;
-    const selected = grantControls(actions, site, data[keyFor(site)], select, save, data);
+    const selected = grantControls(actions, site, stored, select, save, data);
     save.onclick = async () => {
       const grants = selected();
       if (grants.length && !confirm(labelText('risk'))) return;
@@ -73,8 +68,7 @@ function renderSites() {
       try {
         const ok = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: select.value, grants });
         if (!ok) throw Error();
-        notice(site.origin + ' · ' + labels[select.value as Mode]);
-        await load();
+        notice(site.origin + ' · ' + labelText(select.value));
         query.focus();
       } catch { error(); }
       finally { select.disabled = save.disabled = false; }
@@ -91,7 +85,6 @@ function renderSites() {
         if (!ok) throw Error();
         notice(site.origin + (paused ? labelText('resumeHint') :
           labelText('pauseHint')));
-        await load();
         query.focus();
       } catch { error(); pause.disabled = false; }
     };
@@ -113,8 +106,12 @@ async function usage() {
   } catch { setText('usage', '—'); }
 }
 
-async function load() {
-  data = await browser.storage.local.get(null);
+let deferred = false;
+async function load(all = false) {
+  const local = browser.storage.local;
+  const keys = !all && location.hash !== '#activity' && local.getKeys ? await local.getKeys() : null;
+  deferred = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
+  data = await local.get(deferred ? keys!.filter(k => !k.startsWith(dailyPrefix)) : null);
   renderSites();
   updateHistory(data);
   if (browser.storage.session) id('saveFailure').hidden = !(await browser.storage.session.get(saveError).catch(() => null))?.[saveError];
@@ -163,7 +160,8 @@ async function init() {
     const stats = location.hash === '#activity' || (!location.hash && enabled.checked);
     id('settings').hidden = stats;
     id('activity').hidden = !stats;
-    if (stats) renderHistory();
+    if (stats && deferred) void load(true).catch(error);
+    else if (stats) renderHistory();
     else void usage();
     for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
       if (link.hash === (stats ? '#activity' : '#settings')) link.setAttribute('aria-current', 'page');
