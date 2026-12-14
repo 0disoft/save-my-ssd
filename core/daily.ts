@@ -1,3 +1,4 @@
+import type { Insight } from './impact.ts';
 // Only the first four counters existed in v0.9. Never interpret missing detail as zero.
 const base = ['calls', 'bytes', 'failures', 'unknown'] as const;
 export const fields = [...base, 'durationMs', 'indexedDB', 'localStorage', 'sessionStorage',
@@ -7,6 +8,7 @@ type Base = Record<typeof base[number], number>;
 export type Totals = Record<typeof fields[number], number>;
 type Legacy = Base & { sessions: number };
 export type Daily = Legacy & {
+  insight?: Insight;
   version: 2;
   legacySessions: number;
   partial: number;
@@ -47,9 +49,13 @@ export function readDaily(value: unknown): Daily | null {
   if (!('version' in value) && Object.keys(value).length === 5) {
     return { ...r, version: 2, legacySessions: r.sessions, partial: 0, detail: null, open: {}, closed: [] };
   }
-  if (r.version !== 2 || Object.keys(r).length !== 11 || !counter(r.legacySessions) || !counter(r.partial) ||
+  if (r.version !== 2 || Object.keys(r).length !== (r.insight ? 12 : 11) || !counter(r.legacySessions) || !counter(r.partial) ||
       r.legacySessions > r.sessions || !Array.isArray(r.closed) || r.closed.length > 32 || !r.closed.every(sessionId) ||
       !r.open || typeof r.open !== 'object' || Array.isArray(r.open)) return null;
+  if (r.insight && (!r.insight.groups || typeof r.insight.groups !== 'object' ||
+      ![r.insight.sessions, r.insight.idle, r.insight.detailedCalls, r.insight.repeats].every(counter) ||
+      r.insight.sessions > r.sessions || r.insight.repeats > r.insight.detailedCalls ||
+      r.insight.idle > r.calls || r.insight.detailedCalls > r.calls)) return null;
   const measured = r.sessions - r.legacySessions;
   if (measured ? !validTotals(r.detail, measured) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;
   if (Object.keys(r.open).length > 16 || Object.keys(r.open).length + r.partial > measured ||

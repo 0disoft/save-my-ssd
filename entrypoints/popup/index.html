@@ -33,26 +33,26 @@
           <strong id="volume"></strong>
           <div id="shares" aria-hidden="true"></div>
           <p id="quality"></p>
+          <p id="background"></p>
+        </div>
+        <details id="analysis">
+          <summary data-en="Storage details and estimates">저장소 상세 분석</summary>
           <p id="coverage"></p>
           <p id="simulation"></p>
-        </div>
-        <details>
-          <summary data-en="Patterns and estimates">반복 패턴과 추정 기준</summary>
           <p data-en="Only the main document’s IndexedDB and Web Storage methods are observed. Workers, embedded frames and direct property writes are excluded. Coverage counts submitted values, including samples.">최상위 문서의 IndexedDB와 Web Storage 메서드만 관측합니다. 워커, 하위 프레임, 직접 속성 할당은 제외합니다. 산출률은 제출된 값 중 크기를 직접 계산하거나 추정한 비율입니다.</p>
           <p id="pace"></p>
           <p id="activity"></p>
           <p id="breakdown"></p>
           <p data-en="Assumes only the last write to the same target within 300 ms is kept. Unknown sizes are excluded.">같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
+          <table>
+            <caption data-en="Storage API activity">저장 API 호출 결과</caption>
+            <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th></tr></thead>
+            <tbody id="results"></tbody>
+          </table>
+          <p id="transactions"></p>
+          <p id="duplicates"></p>
+          <details><summary data-en="Calls by method">메서드별 호출</summary><div id="methods"></div></details>
         </details>
-        <table>
-          <caption data-en="Storage API activity">저장 API 호출 결과</caption>
-          <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th></tr></thead>
-          <tbody id="results"></tbody>
-        </table>
-        <p id="transactions"></p>
-        <p id="duplicates"></p>
-        <p id="background"></p>
-        <details><summary data-en="Calls by method">메서드별 호출</summary><div id="methods"></div></details>
       </div>
     </section>
     <label id="options" hidden><input type="checkbox" id="compare"> <b data-en="Check Web Storage duplicates">Web Storage 동일 값 비교</b>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consent, day, recent, saveSummary, setHistory } from '../core/history.ts';
+import { changeHost, consent, day, recent, saveSummary, setHistory } from '../core/history.ts';
 import { mergeDaily, readDaily, validTotals } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
@@ -100,6 +100,22 @@ test('history uses host totals and invalidates pending summaries on clear or dis
   assert.equal(data[expired], undefined);
   assert.equal(await save(url, token, totals), false);
   assert.equal(writes.length, 3);
+  const epochs = {};
+  browser.storage.session = { get: async () => epochs, set: async values => Object.assign(epochs, values) };
+  const other = 'https://other.org/';
+  const old = crypto.randomUUID();
+  assert.ok(await save(other, token, totals, old, false));
+  assert.equal(await changeHost('other.org/path', 'delete'), false);
+  assert.ok(await changeHost('other.org', 'delete'));
+  assert.equal(await save(other, token, totals, old), false);
+  assert.equal(await save(other, token, totals, crypto.randomUUID()), false);
+  assert.ok(await save(url, token, totals, crypto.randomUUID()));
+  assert.ok(await changeHost('other.org', 'exclude'));
+  const fresh = token + '/' + epochs['epoch:other.org'];
+  assert.equal(await save(other, fresh, totals), false);
+  assert.ok(await changeHost('other.org', 'allow'));
+  assert.equal(await save(other, token, totals), false);
+  assert.ok(await save(other, fresh, totals));
   await setHistory('clear');
   assert.equal(await save(url, token, totals), false);
   const current = data[consent];

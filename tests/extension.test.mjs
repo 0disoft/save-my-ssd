@@ -1,3 +1,4 @@
+import { observe } from '../core/observer.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,6 +80,8 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
+  assert.doesNotMatch(await evaluatePopup(''), /저장 API 호출 결과/);
+  await evaluatePopup("document.querySelector('#analysis').open = true");
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
   assert.match(updated, /8 B/);
   assert.match(updated, /가상 병합 시 감소 후보 0건/);
@@ -124,7 +127,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.11.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.12.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -157,6 +160,8 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   assert.deepEqual(await page.evaluate(() => [
     document.querySelector('textarea').value, localStorage.getItem('draft'),
   ]), ['untouched', 'original']);
+  await page.evaluate('window.browser.runtime.sendMessage = async m => (' + observe.toString() +
+    ')("claude.ai",m.command)');
   await page.locator('#compare').check();
   await page.locator('#toggle').click();
   await page.locator('[data-state="running"]').waitFor();
@@ -167,6 +172,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   });
   await page.locator('#retry').click();
   await page.locator('[data-state="running"]').waitFor();
+  await page.locator('#analysis summary').first().click();
   assert.match(await page.locator('#duplicates').innerText(), /동일 값 1 .*비교 2회/);
   assert.equal(await page.locator('#volume').innerText(), '14 B');
   assert.doesNotMatch(await page.locator('#metrics').innerText(), /original|draft|secret/);
@@ -255,11 +261,11 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.locator('#query').fill('not-listed');
     assert.equal(await control.locator('.site').count(), 0);
     await control.locator('#query').fill('fixture');
-    await control.locator('.pause').click();
+    await control.locator('#sites .pause').click();
     await control.getByText('재개', { exact: true }).waitFor();
     await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0);
-    await control.locator('.pause').click();
+    await control.locator('#sites .pause').click();
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
     // This persistent context is a fresh test-only profile. The next document
     // must wake a new worker and honor the persisted mode without onStartup.
@@ -365,15 +371,97 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   assert.equal(await options.locator('#calls').textContent(), '1,000');
   assert.equal(await options.locator('#rows td').nth(1).innerText(), 'notes.example');
   const settings = await options.evaluate(() => chrome.storage.local.get(null));
+  const recorded = Object.entries(settings).find(([key]) => key.startsWith('daily:'))[1];
+  assert.equal(recorded.insight.detailedCalls, 1000);
+  assert.equal(recorded.insight.repeats, 999);
   assert.doesNotMatch(JSON.stringify(settings), /secret|sensitive|draft|private/);
   await options.locator('#period').selectOption('30');
   assert.equal(await options.locator('#chart span').count(), 30);
   await options.bringToFront();
   options.on('dialog', dialog => dialog.accept());
+  await options.locator('#sort').selectOption('repeat');
+  assert.match(await options.locator('#ranking b').innerText(), /99.9%/);
+  await options.getByRole('button', { name: 'notes.example Exclude' }).click();
+  await options.locator('#empty').waitFor();
+  await options.locator('.exclusions summary').click();
+  await options.getByRole('button', { name: 'notes.example Allow' }).click();
+  await options.waitForFunction(() => !document.querySelector('#excluded button'));
+  const times = await options.evaluate(async item => {
+    const data = {};
+    for (let offset = 0; offset < 30; offset++) {
+      const d = new Date();
+      d.setDate(d.getDate() - offset);
+      const day = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      for (let i = 0; i < 100; i++) data['daily:' + day + ':site' + i + '.example'] = item;
+    }
+    const start = performance.now();
+    await chrome.storage.local.set(data);
+    while (!document.querySelector('#rows td')) await new Promise(r => setTimeout(r, 10));
+    const loaded = performance.now();
+    const filter = document.querySelector('#filter');
+    filter.value = 'site55.';
+    filter.dispatchEvent(new Event('input'));
+    return [loaded - start, performance.now() - loaded];
+  }, recorded);
+  t.diagnostic('3000 rows, storage + render / filter ms ' + times.join(' / '));
+  assert.equal(await options.locator('#rows tr').count(), 25);
+  assert.equal(await options.locator('#ranking strong').innerText(), 'site55.example');
+  await options.locator('#dailyNext').click();
+  assert.equal(await options.locator('#rows tr').count(), 5);
+  await options.getByRole('button', { name: 'site55.example Delete history' }).click();
+  await options.locator('#empty').waitFor();
+  await options.locator('#reset').click();
+  assert.equal(await options.locator('#ranking strong').count(), 8);
+  assert.equal(await options.locator('#calls').innerText(), '693,000');
   await options.locator('#clear').click();
   await options.locator('#empty').waitFor();
   assert.ok(await options.locator('#enabled').isChecked());
   await options.locator('#enabled').uncheck();
   await options.locator('#history').waitFor({ state: 'hidden' });
   assert.deepEqual(await options.evaluate(() => chrome.storage.local.get(null)), { language: 'en' });
+});
+
+test('Chrome compares only completed matching ChatGPT input sessions', { timeout: 40000 }, async t => {
+  let options;
+  const { page, evaluatePopup } = await openPopup(t, async (tab, ctx, url) => {
+    options = await ctx.newPage();
+    options.setDefaultTimeout(6000);
+    await options.goto(url);
+    await options.locator('#enabled').check();
+    await options.locator('#history').waitFor();
+    await tab.bringToFront();
+    await setupDraftFixture(tab);
+    await tab.evaluate(() => {
+      const now = performance.now.bind(performance);
+      window.offset = 0;
+      Object.defineProperty(performance, 'now', { value: () => now() + window.offset });
+      window.P = () => { window.commit = write(); };
+    });
+  });
+  await evaluatePopup('');
+  for (let i = 0; i < 6; i++) {
+    const pilot = i % 2 === 1;
+    const click = "document.querySelector('#toggle').click()";
+    await evaluatePopup((pilot ? "document.querySelector('#optimize').click();" : '') + click);
+    await page.evaluate(() => write());
+    await page.locator('div').focus();
+    if (pilot) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v6')](false).pilot.state === 'active');
+    for (let j = 0; j < 10; j++) {
+      await page.keyboard.insertText('x');
+      if (!pilot || j < 9) await page.evaluate(() => clearTimeout(window.timer));
+    }
+    await page.evaluate(async pilot => {
+      if (pilot) {
+        window.dispatchEvent(new Event('blur'));
+        await window.commit;
+      } else for (let j = 0; j < 3; j++) await write();
+      window.offset += 12000;
+    }, pilot);
+    await evaluatePopup(click);
+    if (i < 5) assert.equal(await options.locator('#rates').isVisible(), false);
+  }
+  await options.locator('#rates').waitFor();
+  assert.equal(await options.locator('#before').innerText(), '0.400');
+  assert.equal(await options.locator('#after').innerText(), '0.200');
+  assert.equal(await options.locator('#delta').innerText(), '-50%');
 });

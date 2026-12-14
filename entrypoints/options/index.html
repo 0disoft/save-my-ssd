@@ -35,6 +35,11 @@
           </select></label>
           <button id="clear" class="danger" data-en="Delete history">통계 삭제</button>
         </div>
+        <div class="filters">
+          <label><span data-en="Through">종료일</span><input type="date" id="until"></label>
+          <label><span data-en="Hostname">호스트</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
+          <button id="reset" class="secondary" data-en="Reset filters">필터 초기화</button>
+        </div>
         <dl>
           <div><dt data-en="Calls">저장 호출</dt><dd id="calls"></dd></div>
           <div><dt data-en="Estimated payload">추정 요청량</dt><dd id="bytes"></dd></div>
@@ -45,6 +50,32 @@
         <div id="chart" aria-hidden="true"></div>
         <div class="line dates"><span id="from"></span><span id="to"></span></div>
         <p data-en="Payload estimates exclude unknown sizes and do not measure disk writes. Abrupt closure can leave gaps.">미산출 값은 요청량에서 제외합니다. 디스크 쓰기량과 다르며, 갑작스러운 종료 시 기록이 누락될 수 있습니다.</p>
+        <div id="impact" hidden>
+          <h3 data-en="ChatGPT · Draft timing">ChatGPT · 초안 간격 조정</h3>
+          <p data-en="Completed target writes per input event in comparable new chats">비슷한 조건의 새 채팅에서 입력 이벤트당 완료된 대상 저장 횟수</p>
+          <dl id="rates" hidden>
+            <div><dt data-en="Detailed monitoring">상세 진단</dt><dd id="before"></dd></div>
+            <div><dt data-en="Timing adjusted">간격 조정</dt><dd id="after"></dd></div>
+            <div><dt data-en="Observed difference">관측 차이</dt><dd id="delta"></dd></div>
+          </dl>
+          <p id="sample"></p>
+          <p id="actual"></p>
+          <details><summary data-en="How sessions are matched">비교 조건 보기</summary>
+            <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
+          </details>
+        </div>
+        <div class="line">
+          <h3 data-en="Site ranking">사이트별 순위</h3>
+          <label><span data-en="Sort by">정렬</span><select id="sort">
+            <option value="bytes" data-en="Estimated payload">추정 요청량</option>
+            <option value="hour" data-en="Per hour">시간당 요청량</option>
+            <option value="repeat" data-en="Repeat rate">반복 비율</option>
+            <option value="idle" data-en="Idle writes">유휴 요청</option>
+          </select></label>
+        </div>
+        <div id="ranking"></div>
+        <div class="line pager"><button id="rankPrev" class="secondary" data-en="Previous">이전</button><span id="rankPage"></span><button id="rankNext" class="secondary" data-en="Next">다음</button></div>
+        <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed v0.12+ sessions, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 v0.12 이후 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
         <div class="scroll">
           <table>
             <caption data-en="Daily totals per hostname">호스트별 일일 합계</caption>
@@ -52,8 +83,15 @@
             <tbody id="rows"></tbody>
           </table>
         </div>
+        <div class="line pager"><button id="dailyPrev" class="secondary" data-en="Previous">이전</button><span id="dailyPage"></span><button id="dailyNext" class="secondary" data-en="Next">다음</button></div>
         <p id="empty" data-en="No reports in this period.">이 기간에 집계된 기록이 없습니다.</p>
       </div>
+      <details class="exclusions">
+        <summary data-en="Excluded hosts">기록 제외 호스트</summary>
+        <p data-en="Excluding deletes this host’s history and prevents new history. Monitoring can continue. This applies to all ports and both protocols.">제외하면 해당 호스트의 기록을 지우고 이후 기록도 보관하지 않습니다. 관측은 계속할 수 있습니다. 모든 포트와 HTTP·HTTPS에 적용합니다.</p>
+        <form id="excludeForm" class="filters"><label><span data-en="Hostname">호스트</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button data-en="Exclude">기록 제외</button></form>
+        <div id="excluded"></div>
+      </details>
     </section>
   </main>
   <script type="module" src="./main.ts"></script>

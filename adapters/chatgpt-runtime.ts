@@ -11,6 +11,8 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
   let ownsLock = false;
   let channel: BroadcastChannel | undefined;
   let lastRun = 0;
+  let committedRun = 0;
+  let schemaKnown = true;
   let confirmed = (_generation: number) => {};
 
   function pause(reason: PauseReason) {
@@ -159,12 +161,15 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     if (location.origin !== 'https://chatgpt.com' || args[1] !== 'codex.browser.persistedAtomState' ||
         store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
     const value = args[0];
-    if (pilot.state !== 'off') {
+    if (!stats.light) {
       const valid = ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {
         const field = value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, key)?.value;
         return field && typeof field === 'object' && !Array.isArray(field);
       });
-      if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') pause('schema');
+      if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') {
+        schemaKnown = false;
+        pause('schema');
+      }
     }
     const generation = lastRun;
     let failed = false;
@@ -175,6 +180,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
+      committedRun = Math.max(committedRun, generation);
       confirmed(generation);
       if (ownsLock && pilot.state === 'waiting') pilot.state = 'active';
     }, { once: true });
@@ -195,6 +201,10 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     if (location.href !== 'https://chatgpt.com/') pause('navigation');
     if (!navigator.onLine) pause('offline');
   }
-  return { stop, checkPage, coordinate, pause, installScheduler, onRequest, storageError };
+  function comparable() {
+    return schemaKnown && (pilot.state === 'off' ||
+      (pilot.state === 'active' && !pilot.pending && lastRun > 0 && committedRun === lastRun));
+  }
+  return { stop, checkPage, coordinate, pause, installScheduler, onRequest, storageError, comparable };
 }
 export type DraftRuntime = ReturnType<typeof createDraftRuntime>;

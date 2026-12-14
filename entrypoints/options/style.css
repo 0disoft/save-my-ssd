@@ -27,7 +27,7 @@ input,select,button { font:inherit; font-size:14px; color:var(--text); backgroun
 button { color:var(--paper); background:var(--accent); border:none; font-weight:650; cursor:pointer }
 button:disabled { opacity:.55; cursor:default }
 .danger { color:var(--red); background:transparent; border:1px solid var(--line) }
-.pause { color:var(--accent); background:var(--paper); border:1px solid var(--line) }
+.pause, .secondary { color:var(--accent); background:var(--paper); border:1px solid var(--line) }
 #count { color:var(--accent); font-variant-numeric:tabular-nums }
 .search, .period { margin:22px 0 12px }
 .search input { min-width:0; flex:1 }
@@ -50,3 +50,20 @@ td:nth-child(-n+2),th:nth-child(-n+2) { text-align:left }
 th { background:var(--card); position:sticky; top:0 }
 #empty { text-align:center; padding:16px }
 @media(max-width:520px){.actions {width:100%} .actions select {flex:1;min-width:0} }
+
+.filters,.rank,.pager { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:12px 0 }
+.filters label { flex:1; min-width:180px }
+.filters input { flex:1; width:100%; min-width:0 }
+#impact { background:var(--paper); border-radius:14px; padding:16px; margin:22px 0 }
+#impact h3 { margin:0 }
+#impact dl div { background:var(--card) }
+details { margin-top:16px }
+summary { cursor:pointer; font-weight:600 }
+.rank { border-bottom:1px solid var(--line); padding:0 0 12px }
+.rank strong { flex:1; min-width:110px; overflow-wrap:anywhere }
+.rank b { font-variant-numeric:tabular-nums; color:var(--accent) }
+.rank button,.pager button { font-size:13px; min-height:32px; padding:6px 10px }
+.rank meter { width:min(18vw,140px); accent-color:var(--accent) }
+.pager { justify-content:flex-end; color:var(--muted); font-size:13px }
+.pager[hidden],#rates[hidden] { display:none }
+.exclusions { border-top:1px solid var(--line); padding-top:16px }

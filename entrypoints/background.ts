@@ -3,7 +3,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { draftRule, supportsPilot } from '../adapters/chatgpt';
 import { approvedMode, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
-import { prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
+import { changeHost, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
 
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
@@ -101,6 +101,20 @@ async function start(url: string, tabId: number, current: () => boolean) {
   return true;
 }
 
+// Share one packaged engine between toolbar starts and automatic starts.
+async function manualStart(tabId: number, origin: string, command: 'start' | 'compare', enable: boolean) {
+  const tab = await browser.tabs.get(tabId);
+  const site = tab.url && webSite(tab.url);
+  if (!site || !tab.active || site.origin !== origin) return null;
+  const rule = enable && supportsPilot(tab.url!, engine) ? draftRule : null;
+  const event = tab.incognito ? null : await prepareSummary(tabId, origin);
+  const [frame] = await browser.scripting.executeScript({
+    target: { tabId }, world: 'MAIN', func: observe,
+    args: [site.host, command, rule, site.protocol, false, event],
+  });
+  return frame?.result ?? null;
+}
+
 export default defineBackground(() => {
   const enqueue = createDispatch();
   const pending = new Map<number, object>();
@@ -119,6 +133,12 @@ export default defineBackground(() => {
   browser.permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });
   browser.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== browser.runtime.id || sender.tab?.incognito) return;
+    if (sender.url === browser.runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
+        Number.isInteger(message.tabId) && ['start', 'compare'].includes(message.command)) {
+      void enqueue(() => manualStart(message.tabId, message.origin, message.command, message.enable === true),
+        'tab:' + message.tabId).then(reply);
+      return true;
+    }
     const tabId = sender.tab?.id;
     const options = sender.url === browser.runtime.getURL('/options.html');
     if (options && message?.type === 'pause' && typeof message.origin === 'string' && typeof message.paused === 'boolean') {
@@ -129,7 +149,11 @@ export default defineBackground(() => {
       const url = sender.url;
       if (!webSite(url)) return;
       void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged), 'history:' + new URL(url).hostname).then(reply);
+        message.date, message.final, message.acknowledged, message.extra, engine), 'history:' + new URL(url).hostname).then(reply);
+      return true;
+    }
+    if (options && message?.type === 'host-history' && ['delete', 'exclude', 'allow'].includes(message.action)) {
+      void enqueue(() => changeHost(message.host, message.action)).then(reply);
       return true;
     }
     if (options && message?.type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {

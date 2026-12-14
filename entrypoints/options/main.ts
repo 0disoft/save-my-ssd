@@ -1,16 +1,12 @@
 import { initializeLanguage, language, t } from '../../ui/i18n';
 import { entries, keyFor, modeFor, savedMode, pauseKey, type Mode } from '../../core/policies';
-import { readDaily } from '../../core/daily';
-import { consent, dailyPrefix, day, recent } from '../../core/history';
-import { size } from '../../core/classifier';
+import { initHistory, updateHistory, renderHistory } from './history';
 
 const id = (name: string) => document.getElementById(name)!;
 const enabled = id('enabled') as HTMLInputElement;
-const period = id('period') as HTMLSelectElement;
 const query = id('query') as HTMLInputElement;
 const lang = id('language') as HTMLSelectElement;
 const engine = import.meta.env.BROWSER;
-const number = (n: number) => n.toLocaleString(language);
 const notice = (text: string) => { id('notice').textContent = text; };
 const error = () => notice(t('저장하지 못했습니다. 권한과 저장 공간을 확인하세요.', 'Could not save. Check permissions and available space.'));
 let data: Record<string, unknown> = {};
@@ -90,65 +86,10 @@ function renderSites() {
   }
 }
 
-function renderHistory() {
-  enabled.checked = Boolean(data[consent]);
-  id('history').hidden = !enabled.checked;
-  const rows = id('rows');
-  rows.replaceChildren();
-  const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value)));
-  const values = days.map(() => 0);
-  let calls = 0, bytes = 0, failures = 0;
-  let light = 0, sessions = 0, legacy = 0, unfinished = 0, limited = 0;
-  for (const key of Object.keys(data).sort().reverse()) {
-    if (!enabled.checked || !recent(key)) continue;
-    const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
-    const host = key.slice(dailyPrefix.length + 11);
-    const index = days.indexOf(date);
-    const item = readDaily(data[key]);
-    if (index < 0 || !item) continue;
-    values[index] = values[index]! + item.bytes;
-    calls += item.calls;
-    bytes += item.bytes;
-    failures += item.failures;
-    sessions += item.sessions;
-    legacy += item.legacySessions;
-    unfinished += item.partial + Object.keys(item.open).length;
-    light += item.detail?.lightSessions ?? 0;
-    limited += item.detail?.limited ?? 0;
-    const row = document.createElement('tr');
-    for (const text of [date, host, number(item.calls), size(item.bytes), number(item.unknown), number(item.failures)]) {
-      const cell = document.createElement('td');
-      cell.textContent = text;
-      row.append(cell);
-    }
-    rows.append(row);
-  }
-  id('empty').hidden = Boolean(rows.childElementCount);
-  id('quality').textContent = [
-    t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
-    light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
-    unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
-    limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
-    legacy ? t('이전 기록 ' + number(legacy) + '회는 세부 항목 미측정', number(legacy) + ' legacy sessions without detail') : '',
-  ].filter(Boolean).join(' · ');
-  id('calls').textContent = number(calls);
-  id('bytes').textContent = size(bytes);
-  id('failures').textContent = number(failures);
-  const max = Math.max(...values, 1);
-  id('chart').replaceChildren(...values.map((value, i) => {
-    const bar = document.createElement('span');
-    bar.style.height = (value ? Math.max(2, value / max * 100) : 0) + '%';
-    bar.title = days[i] + ' · ' + size(value);
-    return bar;
-  }));
-  id('from').textContent = days[0]!;
-  id('to').textContent = days.at(-1)!;
-}
-
 async function load() {
   data = await browser.storage.local.get(null);
   renderSites();
-  renderHistory();
+  updateHistory(data);
 }
 
 async function changeHistory(action: 'enable' | 'disable' | 'clear') {
@@ -177,7 +118,7 @@ async function init() {
   enabled.onchange = () => changeHistory(enabled.checked ? 'enable' : 'disable');
   id('clear').onclick = () => changeHistory('clear');
   query.oninput = renderSites;
-  period.onchange = renderHistory;
+  initHistory();
   await browser.runtime.sendMessage({ type: 'history', action: 'prune' });
   await load();
   browser.storage.onChanged.addListener((changes, area) => {
@@ -187,7 +128,7 @@ async function init() {
       else data[key] = change.newValue;
     }
     if (Object.keys(changes).some(key => key.startsWith('auto:') || key.startsWith('paused:'))) renderSites();
-    if (changes[consent] || Object.keys(changes).some(key => key.startsWith(dailyPrefix))) renderHistory();
+    updateHistory(data, Object.keys(changes));
   });
 }
 void init().catch(error);

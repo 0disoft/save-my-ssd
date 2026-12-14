@@ -8,6 +8,13 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   const { pilot, automatic } = stats;
   const { pause } = draft;
   let lastReport = '';
+  let inputs = 0;
+  let comparable = location.href === 'https://chatgpt.com/' && !stats.light && !stats.compare;
+  function input(event: Event) {
+    if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
+        event.target.getAttribute('role') === 'textbox') inputs++;
+  }
+  function moved() { comparable = false; }
   function report(final: boolean) {
     if (!summaryEvent) return;
     const count = (r: Counts) => r.sets + r.adds + r.deletes + r.clears;
@@ -36,7 +43,12 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
       if (signature === lastReport) return;
       lastReport = signature;
     }
-    const detail = (final ? 'F' : 'C') + JSON.stringify({ ...totals, durationMs: now() - started });
+    const db = stats.indexedDB;
+    const settled = count(db) === db.succeeded + db.failed;
+    const extra = final ? { idle: traffic.reduce((n, r) => n + r.idle, 0),
+      inputs: settled && comparable && location.href === 'https://chatgpt.com/' ? inputs : 0,
+      writes: pilot.writes } : {};
+    const detail = (final ? 'F' : 'C') + JSON.stringify({ ...totals, ...extra, durationMs: now() - started });
     window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));
   }
   function checkpoint() { report(false); }
@@ -44,7 +56,11 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   const navigation = (window as Window & { navigation?: EventTarget }).navigation;
   function stop() {
     if (!stats.running) return;
+    comparable = comparable && draft.comparable();
     stats.running = false;
+    if (!hooks.every(hook => hook.intact())) stats.intact = false;
+    window.removeEventListener('input', input, true);
+    navigation?.removeEventListener('currententrychange', moved, true);
     draft.stop();
     meter.stop();
     for (const hook of hooks) {
@@ -74,6 +90,10 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     Object.defineProperty(window, slot, { value: snapshot, configurable: true });
     meter.start();
     if (summaryEvent) {
+      if (comparable) {
+        window.addEventListener('input', input, true);
+        navigation?.addEventListener('currententrychange', moved, true);
+      }
       window.addEventListener('beforeunload', checkpoint, true);
       document.addEventListener('visibilitychange', hidden, true);
       navigation?.addEventListener('navigate', checkpoint, true);

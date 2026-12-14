@@ -1,0 +1,200 @@
+import { compare } from '../../core/impact';
+import { entry, rank, type Entry, type Sort } from '../../core/ranking';
+import { consent, dailyPrefix, day, excludePrefix } from '../../core/history';
+import { size } from '../../core/classifier';
+import { language, t } from '../../ui/i18n';
+
+const id = (name: string) => document.getElementById(name)!;
+const input = (name: string) => id(name) as HTMLInputElement;
+const number = (n: number) => n.toLocaleString(language, { maximumFractionDigits: 1 });
+const enabled = input('enabled'), filter = input('filter'), until = input('until');
+const period = id('period') as HTMLSelectElement, sort = id('sort') as HTMLSelectElement;
+const pages = { rank: 0, daily: 0 };
+const entries = new Map<string, Entry>();
+const exclusions = new Set<string>();
+let active = false;
+
+function slice<T>(type: keyof typeof pages, list: T[], limit: number) {
+  const length = Math.ceil(list.length / limit);
+  const page = pages[type] = Math.min(pages[type], Math.max(0, length - 1));
+  const label = id(type + 'Page');
+  label.parentElement!.hidden = length <= 1;
+  label.textContent = (page + 1) + ' / ' + length;
+  for (const dir of ['Prev', 'Next']) {
+    const button = id(type + dir) as HTMLButtonElement;
+    const delta = dir === 'Prev' ? -1 : 1;
+    button.disabled = page + delta < 0 || page + delta >= length;
+    button.onclick = () => { pages[type] += delta; renderHistory(); };
+  }
+  return list.slice(page * limit, (page + 1) * limit);
+}
+
+async function manage(host: string, action: 'delete' | 'exclude' | 'allow') {
+  const question = action === 'exclude' ? t('모든 기록을 지우고 앞으로도 제외할까요?', 'Delete all history and exclude future sessions?') :
+    t('이 호스트의 모든 기간 기록을 지울까요?', 'Delete this host’s history for all dates?');
+  if (action !== 'allow' && !confirm(host + ' · ' + question)) return;
+  try {
+    if (!await browser.runtime.sendMessage({ type: 'host-history', action, host })) throw Error();
+    input('excludeHost').value = '';
+    id('notice').textContent = host + ' · ' + t('적용했습니다.', 'Updated.');
+  } catch { id('notice').textContent = t('호스트와 저장 권한을 확인하세요.', 'Check hostname and storage access.'); }
+}
+
+function button(host: string, action: 'delete' | 'exclude' | 'allow') {
+  const b = document.createElement('button');
+  b.className = action === 'delete' ? 'danger' : 'secondary';
+  b.textContent = action === 'delete' ? t('기록 삭제', 'Delete history') :
+    action === 'exclude' ? t('기록 제외', 'Exclude') : t('제외 해제', 'Allow');
+  b.setAttribute('aria-label', host + ' ' + b.textContent);
+  b.onclick = () => manage(host, action);
+  return b;
+}
+
+function row(host: string) {
+  const div = document.createElement('div');
+  div.className = 'rank';
+  const name = document.createElement('strong');
+  name.textContent = host;
+  div.append(name);
+  return div;
+}
+
+function renderExcluded() {
+  id('excluded').replaceChildren(...Array.from(exclusions).sort().map(host => {
+    const div = row(host);
+    div.append(button(host, 'allow'));
+    return div;
+  }));
+}
+
+export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
+  if (!keys) { entries.clear(); exclusions.clear(); }
+  let dirty = !keys, changed = !keys;
+  active = Boolean(data[consent]);
+  for (const key of keys ?? Object.keys(data)) {
+    if (key.startsWith(excludePrefix)) {
+      changed = true;
+      const host = key.slice(excludePrefix.length);
+      if (data[key]) exclusions.add(host);
+      else exclusions.delete(host);
+    } else if (key.startsWith(dailyPrefix)) {
+      dirty = true;
+      const item = entry(key, data[key]);
+      if (item) entries.set(key, item);
+      else entries.delete(key);
+    } else if (key === consent) dirty = true;
+  }
+  if (changed) renderExcluded();
+  if (dirty) renderHistory();
+}
+
+// Preserve the focused row when a different host finishes monitoring.
+function sync(container: HTMLElement, items: { key: string; build: () => HTMLElement }[]) {
+  const old = new Map(Array.from(container.children, e => [(e as HTMLElement).dataset.key, e]));
+  items.forEach(({ key, build }, i) => {
+    const el = old.get(key) ?? build();
+    (el as HTMLElement).dataset.key = key;
+    old.delete(key);
+    if (container.children[i] !== el) container.insertBefore(el, container.children[i] ?? null);
+  });
+  for (const el of old.values()) el.remove();
+}
+
+export function renderHistory() {
+  enabled.checked = active;
+  id('history').hidden = !active;
+  const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
+  const oldest = day(-29);
+  const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
+    .filter(d => d >= oldest);
+  const values = days.map(() => 0);
+  const mode = sort.value as Sort;
+  const { rows, ranking } = rank(active ? entries.values() : [], days, filter.value, mode);
+  let calls = 0, bytes = 0, failures = 0, light = 0, sessions = 0, legacy = 0, unfinished = 0, limited = 0;
+  for (const { date, item } of rows) {
+    const index = days.indexOf(date);
+    values[index] = values[index]! + item.bytes;
+    calls += item.calls;
+    bytes += item.bytes;
+    failures += item.failures;
+    sessions += item.sessions;
+    legacy += item.legacySessions;
+    unfinished += item.partial + Object.keys(item.open).length;
+    light += item.detail?.lightSessions ?? 0;
+    limited += item.detail?.limited ?? 0;
+  }
+  id('empty').hidden = Boolean(rows.length);
+  id('quality').textContent = [
+    t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
+    light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
+    unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
+    limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
+    legacy ? t('이전 기록 ' + number(legacy) + '회는 세부 항목 미측정', number(legacy) + ' legacy sessions without detail') : '',
+  ].filter(Boolean).join(' · ');
+  id('calls').textContent = number(calls);
+  id('bytes').textContent = size(bytes);
+  id('failures').textContent = number(failures);
+  const max = Math.max(...values, 1);
+  sync(id('chart'), values.map((value, i) => ({
+    key: [days[i], value, max].join('/'), build: () => {
+      const bar = document.createElement('span');
+      bar.style.height = (value ? Math.max(2, value / max * 100) : 0) + '%';
+      bar.title = days[i] + ' · ' + size(value);
+      return bar;
+    },
+  })));
+  id('from').textContent = days[0]!;
+  id('to').textContent = days.at(-1)!;
+
+  const top = Math.max(1, ranking[0]?.value ?? 0);
+  sync(id('ranking'), slice('rank', ranking, 8).map(({ host, value }) => ({
+    key: [host, mode, value, top].join('/'), build: () => {
+      const div = row(host);
+      const meter = document.createElement('meter');
+      meter.max = top;
+      meter.value = value ?? 0;
+      meter.setAttribute('aria-hidden', 'true');
+      const amount = document.createElement('b');
+      amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
+        mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? t('/시간', '/h') : '');
+      div.append(meter, amount, button(host, 'delete'), button(host, 'exclude'));
+      return div;
+    },
+  })));
+  sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
+    const cells = [date, host, number(item.calls), size(item.bytes), number(item.unknown), number(item.failures)];
+    return { key: cells.join('/'), build: () => {
+      const tr = document.createElement('tr');
+      for (const value of cells) tr.insertCell().textContent = value;
+      return tr;
+    } };
+  }));
+  const chat = rows.filter(r => r.host === 'chatgpt.com');
+  id('impact').hidden = import.meta.env.BROWSER !== 'chrome' || !chat.length;
+  const { matched, result } = compare(chat.flatMap(r => r.item.insight ? [r.item.insight] : []));
+  id('rates').hidden = !result;
+  id('sample').textContent = t('모드별 비교 표본 ' + matched + '회', matched + ' matched sessions per mode') +
+    (result ? t(' · 디스크 절감률이 아닙니다.', ' · Not disk savings.') : t(' · 최소 3회 필요', ' · 3 required'));
+  id('before').textContent = result?.monitor.toFixed(3) ?? '';
+  id('after').textContent = result?.adjusted.toFixed(3) ?? '';
+  id('delta').textContent = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
+  id('actual').textContent = result ? t('비교 구간의 완료 건수 ', 'Completed writes in comparable groups ') +
+    number(result.beforeWrites) + ' / ' + number(result.afterWrites) +
+    t(' · 분당 전체 IndexedDB 추정량 ', ' · Estimated IndexedDB per minute ') +
+    (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '';
+}
+
+export function initHistory() {
+  const refresh = () => { pages.rank = pages.daily = 0; renderHistory(); };
+  until.max = day();
+  until.min = day(-29);
+  until.value = day();
+  filter.oninput = refresh;
+  until.onchange = period.onchange = sort.onchange = refresh;
+  id('reset').onclick = () => { filter.value = ''; until.value = day(); period.value = '7'; refresh(); };
+  id('excludeForm').onsubmit = event => {
+    event.preventDefault();
+    const host = input('excludeHost').value.trim().toLowerCase();
+    void manage(host, 'exclude');
+  };
+}
