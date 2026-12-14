@@ -1,19 +1,18 @@
 import { webSite, type WebSite } from '../adapters/generic.ts';
-import { available, grant, policies } from './registry.ts';
+import { available, grant } from './registry.ts';
+import { prefix, keyFor } from './site-keys.ts';
+export { prefix, keyFor, pauseKey } from './site-keys.ts';
 
 export type Mode = 'off' | 'diagnose' | 'detailed';
-export const prefix = 'auto:';
-export const keyFor = (site: WebSite) => prefix + site.origin;
-export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
-
 export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[] };
 export function modeFor(value: unknown): Mode {
   return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }
 
 export function savedMode(site: WebSite, value: unknown): Mode {
+  // Pre-v1 settings refer only to ChatGPT, even on engines without a packaged policy.
   if (typeof value === 'string' && (value === 'optimize' || value.startsWith('optimize@')) &&
-      policies.some(p => new URL(p.url).origin === site.origin)) return 'detailed';
+      site.origin === 'https://chatgpt.com') return 'detailed';
   return modeFor(typeof value === 'object' && value ? (value as Settings).monitoring : value);
 }
 

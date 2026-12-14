@@ -1,5 +1,5 @@
 import { webSite } from '../adapters/generic';
-import { keyFor, pauseKey } from './policies';
+import { keyFor, pauseKey } from './site-keys';
 
 // Registered dynamically at document_start. No WXT navigation listeners are needed.
 const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };

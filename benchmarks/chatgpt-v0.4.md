@@ -38,6 +38,6 @@ Windows의 로그인된 Ego Lite(Chromium)에서 https://chatgpt.com/ 의 빈 �
 
 ## 패키지 서명 대조
 
-기존 실험에 대응하는 승인 키와 signatures 배열의 JSON SHA-256입니다. v1.6에서 대조용으로 추가했습니다.
+기존 실험에 대응하는 승인 키와 signatures 배열의 JSON SHA-256입니다. v1.12에서 기존 실행기의 경로·팩토리 이름·LF 기준 파일 SHA-256을 덧붙였습니다. 이 변경으로 실사이트를 다시 검증한 것은 아닙니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 68f3ce80a815970be942bf88c69e5eb0147bb5a8996e85cd295924eabc544618

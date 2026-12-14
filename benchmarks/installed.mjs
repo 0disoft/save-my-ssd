@@ -7,18 +7,28 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
-import { openPopup } from '../tests/chromium.mjs';
+import { pairedSummary, sequence } from './paired.mjs';
+import { base } from '../scripts/sources.mjs';
 import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
+const paired = process.argv.includes('--paired');
+const interval = Number(process.env.SMS_INTERVAL ?? 500);
+const fixed = paired ? Number(process.env.SMS_INPUTS ?? 4) : 0;
+const rounds = Number(process.env.SMS_ROUNDS ?? 5);
+if (paired) {
+  assert.ok(!process.argv.includes('--matrix') && !process.env.SMS_MODE && !process.env.SMS_SECONDS);
+  assert.ok([100,250,500,1000].includes(interval) && [5,10].includes(rounds));
+  assert.ok(Number.isInteger(fixed) && fixed >= 3 && fixed <= 50);
+}
 const seconds = Number(process.env.SMS_SECONDS || 4);
 let tabs = Number(process.env.SMS_TABS || 1);
 const matrix = process.argv.includes('--matrix');
 if (matrix) assert.ok(seconds <= 60, 'Use a single configuration for long runs');
-const kib = Number(process.env.SMS_KIB || 250);
+const kib = Number(process.env.SMS_KIB || (paired ? 1 : 250));
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
-const modes = ['off', 'detailed', 'history', 'optimize'];
+const modes = ['off', 'light', 'detailed', 'history', 'optimize'];
 assert.ok(!process.env.SMS_MODE || modes.includes(process.env.SMS_MODE));
 assert.ok(!process.env.SMS_ENGINE || ['chrome', 'mozilla'].includes(process.env.SMS_ENGINE));
 assert.ok(process.env.SMS_ENGINE !== 'mozilla' || process.env.SMS_MODE !== 'optimize');
@@ -73,9 +83,9 @@ async function chrome(t, mode) {
   if (mode === 'off') {
     ctx = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true });
     t.after(() => ctx.close());
-    page = ctx.pages()[0];
+    page = await ctx.newPage();
     await setupDraftFixture(page);
-  } else if (tabs > 1 || mode === 'history') {
+  } else {
     // Pregrant only the intercepted origin in a disposable copy to avoid permission dialogs.
     const dir = join(profile, 'fixture-extension');
     await cp(resolve('.output/chrome-mv3'), dir, { recursive: true });
@@ -92,19 +102,12 @@ async function chrome(t, mode) {
     await page.goto('chrome-extension://' + id + '/options.html');
     assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
       type: 'set-mode', origin: 'https://chatgpt.com', mode, grants,
-    }), {mode: 'detailed', grants: mode === 'optimize' ? [grant(policies[0])] : []}), true);
-    if (mode === 'history') {
-      const options = page;
-      history = await historyProbe(expr => options.evaluate(expr));
-      page = await ctx.newPage();
-    }
+    }), {mode: mode === 'light' ? 'diagnose' : 'detailed',
+      grants: mode === 'optimize' ? [grant(policies.find(p => p.browser === 'chrome' && p.url === 'https://chatgpt.com/'))] : []}), true);
+    const options = page;
+    if (mode === 'history') history = await historyProbe(expr => options.evaluate(expr));
+    page = await ctx.newPage();
     await setupDraftFixture(page);
-  } else {
-    const popup = await openPopup(t, page => setupDraftFixture(page), undefined, profile);
-    ({ ctx, page } = popup);
-    await popup.evaluatePopup('');
-    await popup.evaluatePopup((mode === 'optimize' ? "document.querySelector('#optimize').click();" : '') +
-      "document.querySelector('#toggle').click()");
   }
   const pages = [page];
   // Same-origin tabs must fall back before input.
@@ -123,13 +126,14 @@ async function chrome(t, mode) {
       const bytes = new Uint8Array(n * 1024);
       for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
       // A changing, incompressible synthetic record.
-      window.count = 0;
+      window.count = window.requests = 0;
       window.P = () => {
         bytes[0]++;
-        window.saved = write('save', bytes).then(() => count++);
+        window.requests++;
+        window.saved = write('save', bytes).then(ok => { if (ok) window.count++; });
       };
       document.querySelector('div').oninput = () => { clearTimeout(window.timer); window.timer = caller(); };
-      await write();
+      if (!await write()) throw Error("Warmup failed");
     }, kib);
     await p.locator('div').focus();
   }
@@ -140,8 +144,8 @@ async function chrome(t, mode) {
 async function mozilla(t, mode) {
   const { page, evaluate, send, profile, navigate, origin, setMode, run } = await openFirefox(t, mode !== 'off');
   const history = mode === 'history' ? await historyProbe(run) : undefined;
-  if (setMode) assert.equal(await setMode(history ? 'detailed' : mode), true);
-  const pages = history ? [] : [page];
+  if (setMode) assert.equal(await setMode(history ? 'detailed' : mode === 'light' ? 'diagnose' : mode), true);
+  const pages = [];
   for (let i = pages.length; i < tabs; i++) {
     if (run) await run('browser.tabs.create({url:"' + origin + '/tab-' + i + '"}).then(tab=>tab.id)');
     else await evaluate(page, 'void window.open("' + origin + '/tab-' + i + '")');
@@ -207,12 +211,15 @@ async function measure(engine, mode) {
     };
     const start = performance.now();
     let inputs = 0;
+    const starts = [];
     do {
+      if (paired) starts.push(Math.round(performance.now() - start));
       for (const w of workers) await w.type();
       inputs++;
-      await delay(seconds > 60 && inputs % 3 === 0 ? 9300 : 350);
+      if (!paired) await delay(seconds > 60 && inputs % 3 === 0 ? 9300 : 350);
       await sample();
       const elapsed = performance.now() - start;
+      if (paired && inputs < fixed) await delay(Math.max(0, interval - (performance.now() - start - starts.at(-1))));
       if (elapsed - last >= 60000) {
         last = elapsed;
         const next = await processSample();
@@ -223,23 +230,26 @@ async function measure(engine, mode) {
         console.log(JSON.stringify({ progressSeconds: Math.round(elapsed / 1000), mode, tabs, inputs,
           workingSet: next?.workingSet, osBytes, growth }));
       }
-    } while (performance.now() - start < seconds * 1000);
+    } while (paired ? inputs < fixed : performance.now() - start < seconds * 1000);
     await delay(1500);
-    let commits = 0, adjusted = 0;
+    let commits = 0, adjusted = 0, requests = 0;
     for (const { read } of workers) {
       await read('window.saved');
       const count = await read('count');
       assert.ok(count > 0);
       commits += count;
+      requests += engine === chrome ? await read('window.requests') : inputs;
       const s = JSON.parse(await read('JSON.stringify(' + snapshot + ' ?? null)'));
       if (mode === 'off') assert.equal(s, null);
       else {
         assert.ok(s.running && s.intact);
+        assert.equal(s.light, mode === 'light');
         assert.equal(s.indexedDB.succeeded, count + 1);
         adjusted += s.pilot.adjusted;
         if (mode === 'optimize' && tabs === 1) assert.ok(s.pilot.confirmed);
       }
     }
+    assert.equal(commits, requests, 'Incomplete or failed fixture writes');
     if (engine === mozilla) assert.equal(commits, inputs * tabs);
     if (history) for (const w of workers) await w.read(active + '(true).running');
     const daily = history ? await history(commits + tabs) : null;
@@ -255,7 +265,7 @@ async function measure(engine, mode) {
     memory(elapsedMs);
     const trend = memoryTrend(workingSets, elapsedMs);
     const result = { version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
-      inputs: inputs * tabs, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
+      ...(paired && { interval, starts }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
     console.log(JSON.stringify(result));
     if (seconds === 28800 && process.platform === 'win32') {
       assert.ok(trend, 'Insufficient hourly samples');
@@ -265,7 +275,21 @@ async function measure(engine, mode) {
   } finally { for (const f of cleanup) await f(); }
 }
 
-for (const count of matrix ? [1, 3, 10] : [tabs]) {
+if (paired) {
+  const report = {};
+  for (const engine of [chrome, mozilla]) {
+    if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
+    const supported = engine === chrome ? modes : modes.filter(m => m !== 'optimize');
+    const samples = [];
+    for (let round = 0; round < rounds; round++) {
+      const series = {};
+      for (const mode of sequence(supported, round)) series[mode] = await measure(engine, mode);
+      samples.push(series);
+    }
+    report[engine.name] = { samples, summary: pairedSummary(samples) };
+  }
+  await writeFile('.output/' + base + '-paired.json', JSON.stringify(report, null, 2) + '\n');
+} else for (const count of matrix ? [1, 3, 10] : [tabs]) {
   tabs = count;
   for (const engine of [chrome, mozilla]) {
     const runs = {};

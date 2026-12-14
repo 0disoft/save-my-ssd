@@ -1,5 +1,5 @@
-import { draftPolicy } from '../adapters/chatgpt.ts';
-import { grant } from '../core/registry.ts';
+import { bindings } from '../core/catalog.ts';
+import { entry, plan } from './policies.mjs';
 import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -15,8 +15,26 @@ async function bundle(input, name) {
   return chunk.code;
 }
 const common = await bundle('core/engine.ts', 'common');
-const adapter = await bundle('core/runtime.ts', 'adapter');
 await mkdir('.generated', { recursive: true });
+const groups = plan(bindings);
+const stages = [], dispatch = [], fixtures = [];
+for (const browser of ['chrome','firefox']) {
+  const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
+  await writeFile('.generated/' + browser + '-catalog.js', 'export const policies = ' + JSON.stringify(catalog));
+}
+for (const [i, group] of groups.entries()) {
+  const src = './.generated/policy-' + i + '.ts';
+  await writeFile(src, entry(group.items));
+  const adapter = await bundle(src, 'adapter');
+  const name = 'stage' + i;
+  const origin = JSON.stringify(group.origin);
+  stages.push('export function ' + name + '(token) {' + adapter + ' return adapter(token); }');
+  dispatch.push('if (import.meta.env.BROWSER === ' + JSON.stringify(group.browser) + ' && origin === ' + origin + ') {' +
+    'const token = crypto.randomUUID(); await scripting.executeScript({target:{tabId},world:"MAIN",func:' +
+    name + ',args:[token]}); return token; }');
+  if (group.browser === 'chrome')
+    fixtures.push('if (location.origin === ' + origin + ') {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
+}
 // The review entry is deliberately outside the module graph of both packages.
 const trial = await bundle('core/review.ts', 'trial');
 await writeFile('.generated/review.js', `
@@ -31,17 +49,20 @@ await writeFile('.generated/observer.js', `
 export function observePage(...args) { ${common}
   return common(...args);
 }
-export function stagePolicy(token) { ${adapter}
-  return adapter(${JSON.stringify(grant(draftPolicy))}, token);
+${stages.join('\n')}
+export async function stage(scripting, tabId, origin) {
+  ${dispatch.join('\n')}
+  return null;
 }
 export function observe(...args) { ${common}
-  ${adapter}
-  if ((args[1] === 'start' || args[1] === 'compare') && location.origin === new URL(${JSON.stringify(draftPolicy.url)}).origin)
-    adapter(${JSON.stringify(grant(draftPolicy))}, args[7] = crypto.randomUUID());
+  if (args[1] === 'start' || args[1] === 'compare') {
+    ${fixtures.join('\n')}
+  }
   return common(...args);
 }
 `);
 await writeFile('.generated/observer.d.ts', `
+${groups.map((_,i) => "import './policy-" + i + ".ts';").join('\n')}
 export { default as observe, default as observePage } from '../core/engine.ts';
-export function stagePolicy(token: string): void;
+export function stage(api: typeof browser.scripting, tabId: number, origin: string): Promise<string | null>;
 `);

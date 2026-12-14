@@ -1,3 +1,5 @@
+import { bindings } from '../core/catalog.ts';
+import { plan } from './policies.mjs';
 import { worker } from './worker.mjs';
 import { relative } from 'node:path';
 import assert from 'node:assert/strict';
@@ -7,6 +9,7 @@ import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
 const sums = [], sizes = {};
+const groups = plan(bindings);
 function archive(kind, expected) {
   const name = base + '-' + kind + '.zip';
   const bytes = readFileSync('.output/' + name);
@@ -39,6 +42,17 @@ for (const engine of ['chrome', 'firefox']) {
   const site = graph.bytes + files['content-scripts/auto.js'].length;
   sizes[engine] = { total, site, uiOnly: total - site, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
+  const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);
+  const markers = items => new Set(items.flatMap(({ policy, signatures }) =>
+    [policy.evidence, ...signatures.map(s => s.assetBase)].filter(Boolean)));
+  const allowed = markers(included);
+  for (const marker of markers(bindings)) {
+    for (const { name } of scripts) {
+      if (!allowed.has(marker) || name === 'content-scripts/auto.js')
+        assert.ok(!read(name).includes(marker), engine + ' unexpected policy in ' + name);
+      assert.ok(!read(name).includes('c/:id'), 'Review template in ' + name);
+    }
+  }
   const manifest = JSON.parse(read('manifest.json'));
   auditManifest(manifest, engine, pkg.version);
   const required = new Set(['manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);

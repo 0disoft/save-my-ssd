@@ -3,7 +3,7 @@
 Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에서 `npm run verify`를 실행합니다. Git과 기존 node_modules는 필요하지 않습니다. 첫 실행에는 npm 패키지와 Playwright 브라우저 다운로드를 위한 네트워크 연결이 필요합니다.
 
 1. scripts/verify.mjs가 별도 임시 디렉터리에 소스만 복사합니다. 기존 빌드와 의존성은 가져오지 않습니다.
-2. scripts/engine.mjs가 빌드와 타입 검사 전에 Rolldown으로 core/engine.ts와 core/runtime.ts를 각각 외부 참조 없는 주입 함수로 묶습니다. 두 함수를 합친 observe는 독립 시험에서만 씁니다. .generated 파일은 소스 ZIP에 포함하지 않고 자동으로 재생성합니다. 자동 실행 코드는 wxt.config.ts의 build:publicAssets에서 core/auto.ts를 독립 번들로 만들어 기존 content-scripts/auto.js 경로에 넣습니다. 런타임 등록과 권한 검사는 유지합니다. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
+2. scripts/engine.mjs가 빌드와 타입 검사 전에 공통 core/engine.ts와 출처별 core/runtime.ts 실행기를 각각 외부 참조 없는 주입 함수로 묶습니다. 두 함수를 합친 observe는 독립 시험에서만 씁니다. .generated 파일은 소스 ZIP에 포함하지 않고 자동으로 재생성합니다. 자동 실행 코드는 wxt.config.ts의 build:publicAssets에서 core/auto.ts를 독립 번들로 만들어 기존 content-scripts/auto.js 경로에 넣습니다. 런타임 등록과 권한 검사는 유지합니다. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
 3. 백그라운드는 두 브라우저 모두 ES 모듈로 빌드합니다. scripts/worker.mjs는 VM 시험용으로 빌드된 의존 모듈을 묶고 원본 파일 크기를 합산합니다. scripts/compact.mjs가 반복되는 속성명을 상수로 묶습니다. 주입 함수는 각각 독립된 상수를 사용합니다. 전체 JS는 Chrome 72,000 B, Firefox 68,000 B까지 허용하며 백그라운드와 자동 실행 스크립트의 합계는 50,000 B로 제한합니다. 단위·브라우저 테스트를 실행합니다. 두 브라우저에서 각각 100회 이동·새로고침과 탭 닫기를 검사합니다. 일반 npm test는 반복을 4회로 줄입니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
 4. npm run audit:packages가 압축 파일과 빌드 폴더 및 소스를 바이트 단위로 대조합니다. 매니페스트 권한, Firefox 데이터 선언, 아이콘 크기, HTML 참조와 패키지 파일 목록을 검사하고 SHA-256 목록을 생성합니다. 네트워크 호출 패턴 검사는 보조 검사이며 모든 데이터 흐름을 증명하지 않습니다.
 5. npm run bench와 npm run soak로 두 엔진의 합성 성능과 가상 8시간 워크로드를 검사합니다. 지연 예산과 1만 행 화면의 p95를 검사합니다. Chromium의 경량 CPU 3% 또는 상세 CPU 6% 초과 시 새 문서에서 재측정합니다. 같은 조건과 모드에서 세 번 연속 초과하면 검증이 실패합니다. 실제 8시간 검증은 별도 명령 `npm run soak -- --realtime`으로 실행합니다.
@@ -25,6 +25,10 @@ Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에�
 - 같은 일별 키를 storage.session에서도 사용해 ID와 탭 번호를 연결합니다. 세션이 사라졌을 때 기존 기록을 정상 종료로 변환하지 않습니다. 탭의 응답은 표시 전용입니다.
 - 같은 출처의 직렬 작업 안에서 마지막 보고를 한 번 재시도하며 동의 토큰과 삭제 세대를 다시 검사합니다. 만료 자료만 삭제하고 대응표 정리는 기존 전역 정리 시점에 맡깁니다.
 
+## v1.12 반복 설치 시험
+
+`npm run verify -- --installed`는 일반 검증에 이어 단기 교차 시험을 수행하고 성공 시 paired.json도 복사합니다. 일반 verify에는 가속 8시간 시험과 교차 집계 단위 시험이 포함됩니다. 브라우저를 반복 실행하는 설치 실측은 별도 선택입니다. 빌드 후 `npm run installed:paired`로 단독 실행할 수도 있습니다. 설정과 계측 한계는 [벤치마크 문서](benchmarks/README.md)에 정리했습니다.
+
 ## v1.9 설치 시험
 
 npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/README.md)을 실행합니다. npm run installed:matrix는 임시 프로필에서 1·3·10탭을 단기 비교합니다. 실제 8시간 설치 검증은 별도 실행으로 관리하고 짧은 시험 결과를 장기 안정성 근거로 쓰지 않습니다.
@@ -35,8 +39,8 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 ## 정책 변경 절차
 
-core/registry.ts의 policies에 브라우저, 정규화된 HTTPS 주소, ID, revision, scope, action을 등록합니다. 여섯 값이 승인·잠금·비교 단위입니다. Chrome의 https://chatgpt.com/ 전용 draft-pilot 2판은 기존 키를 유지합니다. 같은 브라우저와 주소에 여러 활성 정책을 등록하면 승인 목록에서 제외되고 검증이 실패합니다.
-
-현재 entrypoints/background.ts의 stage가 Chrome의 해당 출처에서만 core/runtime.ts를 사용합니다. MAIN에서 출처를 확인하고 일회용 키로 실행기를 연결할 때 주소와 승인 키를 다시 확인합니다. 다른 채팅 경로는 탭 충돌 감지에 참여할 수 있습니다. 새 실행기는 scripts/engine.mjs와 stage에 별도로 연결하고 tests/registry.test.mjs에서 지원 브라우저, 일반 사이트 격리와 검토 자료를 검사하세요.
-
-adapters/chatgpt.ts의 서명이나 동작을 바꿀 때 revision을 올리고 실제 검토일과 [실험 기록](benchmarks/chatgpt-v0.4.md)을 갱신합니다. 자료에는 grant(draftPolicy)와 JSON.stringify(signatures)의 SHA-256을 한 줄에 공백으로 구분해 남깁니다. 해시는 자료와 코드의 일치 여부만 확인합니다. 검증되지 않은 빌드는 활성화하지 않습니다. 새 규칙은 패키지 업데이트로만 배포합니다.
+1. core/catalog.ts의 bindings에 정책, 서명 목록, 로컬 실행기 모듈과 내보낸 팩토리 이름을 등록합니다. 검토 중에는 enabled를 false로 둡니다. 검토 전용 core/review.ts는 배포 팩토리로 사용할 수 없습니다.
+2. scripts/policies.mjs는 정규화된 HTTPS 주소와 브라우저가 같은 활성 정책이 둘이면 빌드를 거부합니다. 정확한 경로만 허용하며 대화 경로 템플릿은 검토용입니다. 같은 출처의 다른 탭에서는 첫 실행기가 충돌 감지에 참여합니다. 실행기가 여러 개라면 서로 같은 조정 잠금을 공유하는지 검토하세요.
+3. 동작이나 서명을 바꿀 때 revision을 올립니다. 검토 문서에는 검토일과 함께 승인 키, JSON.stringify(signatures)의 SHA-256, 실행기 경로, 팩토리 이름, LF 기준 실행기 파일의 SHA-256을 한 줄에 공백으로 구분하여 적습니다. Chrome 새 채팅 2판의 승인 별칭과 잠금은 유지합니다.
+4. 신규 승인에는 별도 review 객체와 검토 문서의 두 번째 증거 행이 필요합니다. 승인 키와 JSON.stringify(review)의 SHA-256을 공백으로 구분합니다. scripts/policies.mjs의 qualified는 로그인 검증, 새로고침·종료·대화·계정별 양수 시험 수와 불일치 0건, 동일 입력 대비 대상 완료 20% 이상 감소, 실패율 악화 없음, 순효과와 미지원 빌드 검토 완료를 요구합니다. 해시와 선언은 검토 기록의 일관성만 확인합니다. 실사이트 검증과 독립적인 기록 검토를 거쳐야 합니다.
+5. scripts/engine.mjs가 브라우저별 목록과 출처별 함수를 생성합니다. wxt.config.ts는 해당 브라우저의 공개 메타데이터만 연결합니다. tests/registry.test.mjs, tests/policies.test.mjs, scripts/audit.mjs로 권한·경로·브라우저 격리와 검토 전용 코드 제외를 확인합니다. 원격 규칙과 원격 실행 코드는 사용하지 않습니다.

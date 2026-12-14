@@ -1,9 +1,9 @@
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
-import { cycleKey, available, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
+import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
-import { observePage, stagePolicy } from '../.generated/observer.js';
+import { observePage, stage } from '../.generated/observer.js';
 import { changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
@@ -87,16 +87,6 @@ async function setPaused(origin: string, paused: boolean) {
   }
 }
 
-// Off-route tabs on the same origin participate in conflict detection only.
-async function stage(tabId: number, site: WebSite) {
-  if (import.meta.env.BROWSER === 'chrome' && available(site.origin, engine).some(p => p.id === 'draft-pilot')) {
-    const token = crypto.randomUUID();
-    await scripting.executeScript({ target: { tabId }, world: 'MAIN', func: stagePolicy, args: [token] });
-    return token;
-  }
-  return null;
-}
-
 async function start(url: string, tabId: number, current: () => boolean) {
   const site = webSite(url);
   if (!site || !await allowed(site)) return false;
@@ -109,7 +99,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
-  const token = await stage(tabId, site);
+  const token = await stage(scripting, tabId, site.origin);
   if (!current()) return false;
   await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
@@ -143,7 +133,7 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   const event = tab.incognito ? null : await prepareSummary(tabId, origin, policy);
   const [frame] = await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event, false, await stage(tabId, site)],
+    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event, false, await stage(scripting, tabId, site.origin)],
   });
   return frame?.result ?? null;
 }

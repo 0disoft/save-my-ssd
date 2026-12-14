@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
 import { defineConfig } from 'wxt';
@@ -13,9 +14,16 @@ export default defineConfig({
     },
   },
   zip: { zipSources: false },
-  vite: () => ({
+  vite: ({ browser }) => ({
     build: { modulePreload: { polyfill: false } },
     plugins: [{
+      name: 'target-policy-catalog',
+      enforce: 'pre',
+      load(id) {
+        if (id.replaceAll('\\','/').endsWith('/core/catalog.ts'))
+          return readFileSync('.generated/' + browser + '-catalog.js', 'utf8');
+      },
+    }, {
       name: 'share-property-strings',
       apply: 'build',
       enforce: 'post',

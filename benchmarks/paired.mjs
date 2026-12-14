@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { compareRuns } from './process.mjs';
+
+export function sequence(modes, round) {
+  const i = round % modes.length;
+  const order = modes.slice(i).concat(modes.slice(0,i));
+  return Math.floor(round / modes.length) % 2 ? order.reverse() : order;
+}
+
+function stats(values) {
+  if (!values.every(Number.isFinite)) return null;
+  const sorted = [...values].sort((a,b) => a-b);
+  const n = values.length;
+  const mean = values.reduce((a,b) => a+b) / n;
+  return { median: (sorted[Math.floor(n/2)] + sorted[Math.floor((n-1)/2)]) / 2,
+    variance: values.reduce((sum,v) => sum + (v-mean)**2, 0) / n, worst: sorted.at(-1) };
+}
+
+export function pairedSummary(samples) {
+  assert.ok([5,10].includes(samples.length));
+  const baseline = samples[0].off;
+  const modes = Object.keys(samples[0]);
+  assert.ok(['off','light','detailed','history'].every(mode => modes.includes(mode)));
+  const summary = {};
+  for (const mode of modes) {
+    const rows = samples.map(s => s[mode]);
+    const deltas = rows.map((r,i) => {
+      assert.equal(Object.keys(samples[i]).length, modes.length);
+      assert.ok(r && r.mode === mode && r.requests === r.commits && r.commits > 0 && r.interval === baseline.interval && r.inputs === baseline.inputs &&
+        compareRuns(baseline,r), 'Mismatched trial');
+      return compareRuns(samples[i].off,r);
+    });
+    if (mode === 'history') assert.ok(rows.every(r => r.daily?.calls === r.commits + r.tabs &&
+      r.daily.changes > 0 && r.daily.bytes > 0));
+    const perInput = f => stats(rows.map(r => f(r) == null ? null : f(r) / r.inputs));
+    const distribution = differences => Object.fromEntries(Object.keys(differences[0])
+      .map(k => [k, stats(differences.map(d => d[k]))]));
+    summary[mode] = {
+      requests: perInput(r => r.requests), commits: perInput(r => r.commits),
+      siteFileGrowth: perInput(r => r.sampledFileGrowthBytes),
+      dailyBytes: perInput(r => r.daily?.bytes ?? 0),
+      dailyChanges: perInput(r => r.daily?.changes ?? 0),
+      osTransfer: perInput(r => r.osWriteTransferBytes), cpuSeconds: perInput(r => r.cpuSeconds),
+      vsOff: distribution(deltas),
+    };
+    if (mode === 'history' || mode === 'optimize') {
+      const delta = rows.map((r,i) => compareRuns(samples[i].detailed,r));
+      summary[mode].vsDetailed = distribution(delta);
+    }
+  }
+  return summary;
+}

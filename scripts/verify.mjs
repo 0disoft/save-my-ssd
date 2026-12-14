@@ -24,9 +24,11 @@ try {
   npm('run', 'bench');
   execFileSync(process.execPath, ['--experimental-strip-types', 'benchmarks/history.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'soak');
+  const paired = process.argv.includes('--installed');
+  if (paired) npm('run', 'installed:paired');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });
-  for (const suffix of ['chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json']) {
+  for (const suffix of ['chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
     const name = base + '-' + suffix;
     cpSync(join(cwd, '.output', name), join(target, name));
   }

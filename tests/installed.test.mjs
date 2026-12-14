@@ -1,3 +1,4 @@
+import { pairedSummary, sequence } from '../benchmarks/paired.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { memoryTrend, compareRuns, transferDelta } from '../benchmarks/process.mjs';
@@ -22,4 +23,30 @@ test('a short or interrupted soak cannot pass the hourly working set assessment'
   assert.equal(memoryTrend(full.slice(61), 28800000), null);
   assert.equal(memoryTrend(full, 28800000).sustainedGrowth, true);
   assert.equal(memoryTrend(full.map(([t]) => [t,500]), 28800000).sustainedGrowth, false);
+});
+
+test('paired runs balance mode order, compare within rounds and keep missing layers unknown', () => {
+  const modes = ['off','light','detailed','history','optimize'];
+  const samples = modes.map((_, i) => Object.fromEntries(sequence(modes,i).map(mode => [mode, {
+    version: 'same', interval: 500, mode, tabs: 1, kib: 1, inputs: 4,
+    requests: mode === 'optimize' ? 1 : 4, commits: mode === 'optimize' ? 1 : 4,
+    sampledFileGrowthBytes: (i+1)*4, osWriteTransferBytes: i ? 100 : null,
+    daily: mode === 'history' ? { bytes: 800, changes: 1, calls: 5 } : null,
+  }])));
+  assert.deepEqual(samples.map(row => Object.keys(row)[0]),modes);
+  assert.deepEqual(sequence(modes,5),[...modes].reverse());
+  const result = pairedSummary(samples);
+  assert.deepEqual(result.off.siteFileGrowth,{ median:3, variance:2, worst:5 });
+  assert.equal(result.light.osTransfer,null);
+  assert.equal(result.history.dailyBytes.median,200);
+  assert.equal(result.history.dailyChanges.median,0.25);
+  assert.equal(result.optimize.vsOff.commitsPerInputDelta.median,-0.75);
+  assert.equal(result.optimize.vsDetailed.commitsPerInputDelta.worst,-0.75);
+  assert.equal(result.optimize.vsOff.osTransferPerInputDelta,null);
+  assert.throws(() => pairedSummary(samples.slice(1)));
+  for (const change of [{ daily:null },{ requests:5 },{ interval:250 },{ inputs:3 },{ version:'other' },{ tabs:3 },{ kib:250 }]) {
+    const altered = structuredClone(samples);
+    Object.assign(altered[1].history,change);
+    assert.throws(() => pairedSummary(altered),assert.AssertionError);
+  }
 });

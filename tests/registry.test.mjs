@@ -5,8 +5,37 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { available, blockKey, grant, policies, policyFor } from '../core/registry.ts';
 import { draftPolicy as p, signatures, matchDraft } from '../adapters/chatgpt.ts';
-import { observePage, stagePolicy } from '../.generated/observer.js';
+import { observePage, stage0 as stagePolicy } from '../.generated/observer.js';
+import stageRoutes from '../core/runtime.ts';
+import { bindings } from '../core/catalog.ts';
+import { entry, plan, qualified } from '../scripts/policies.mjs';
 import { worker } from '../scripts/worker.mjs';
+
+test('only reviewed bindings are emitted, with no duplicate routes or mismatched signatures', () => {
+  const groups = plan(bindings);
+  assert.deepEqual(groups.flatMap(g => g.items.map(i => i.policy)), policies);
+  const binding = bindings.find(b => b.policy === p);
+  assert.ok(entry([binding]).includes(grant(p)));
+  assert.deepEqual(plan(bindings.filter(b => !b.policy.enabled)), []);
+  assert.throws(() => plan([binding,binding]), /Duplicate/);
+  for (const patch of [{ factory: 'missing' }, { signatures: [{}] }, { policy: { ...p, browser: 'firefox' } }])
+    assert.throws(() => plan([{ ...binding, ...patch }]), /evidence/);
+  for (const url of [p.url + 'c/:id', 'https://chatgpt.com', 'http://chatgpt.com/'])
+    assert.throws(() => plan([{ ...binding, policy: { ...p, url } }]), /route/);
+  for (const item of bindings.filter(b => !b.policy.enabled))
+    assert.throws(() => plan([{ ...item, policy: { ...item.policy, enabled: true } }]));
+});
+
+test('new policy evidence must cover isolation, recovery and net benefit', () => {
+  const clean = { trials: 1, mismatches: 0 };
+  const review = { loggedIn: true, allBuildChecks: true, reload: clean, close: clean,
+    account: clean, conversation: clean, before: 10, after: 8, failureDelta: 0, netBenefit: true };
+  assert.ok(qualified(review));
+  for (const change of [{ after: 9 }, { after: 0 }, { failureDelta: 0.01 }, { netBenefit: false },
+    { loggedIn: false }, { allBuildChecks: false }, { reload: null }, { close: { ...clean, trials: 0 } },
+    { account: { ...clean, mismatches: 1 } }, { conversation: { ...clean, trials: '1' } }])
+    assert.equal(qualified({ ...review, ...change }), false);
+});
 
 test('browser and exact route precede uniqueness and consent', () => {
   const firefox = { ...p, browser: 'firefox' };
@@ -36,7 +65,7 @@ test('active catalog entries have canonical routes and reviewed signatures', () 
     assert.equal(policyFor(item.url, item.browser), item);
     const evidence = readFileSync(item.evidence, 'utf8');
     assert.ok(evidence.includes(item.reviewed));
-    assert.equal(item, p, 'register a reviewed packaged runtime before enabling a policy');
+    if (item !== p) continue; // Other adapters may use a different signature format.
     const digest = createHash('sha256').update(JSON.stringify(signatures)).digest('hex');
     assert.ok(evidence.includes(grant(item) + ' ' + digest));
     for (const s of signatures) {
@@ -70,6 +99,25 @@ test('generic injection and Firefox package exclude the draft adapter', async ()
     assert.ok(!source.includes(signatures[0].assetBase));
   }
   assert.equal((await worker('chrome')).source.split(signatures[0].assetBase).length, 2);
+});
+
+test('a second reviewed route cannot borrow another grant or factory', () => {
+  const url = new URL(p.url);
+  const window = {};
+  window.top = window;
+  const first = () => 1, second = () => 2;
+  const routes = [[url.href, 'a', first], [url.href + 'editor', 'b', second]];
+  runInNewContext('(' + stageRoutes + ')("test-key",routes)', { location:url, window, URL, routes, setTimeout() {} });
+  const load = window['test-key'];
+  assert.equal(load('a').create, first);
+  assert.equal(load('b').enable, false);
+  url.pathname = '/editor';
+  assert.equal(load('a').enable, false);
+  assert.equal(load('b').create, second);
+  assert.equal(load('b').enable, true);
+  url.search = '?different';
+  assert.equal(load('b').route, undefined);
+  assert.equal(load('b').enable, false);
 });
 
 test('a staged runtime has no hooks, rechecks navigation, and expires on abandoned starts', () => {

@@ -1,4 +1,4 @@
-import { draftPolicy } from '../adapters/chatgpt.ts';
+import { policies } from './catalog.ts';
 import type { Snapshot } from './observer.ts';
 import type { PauseReason } from './safety.ts';
 import type { Hooks, Method } from '../observers/hooks.ts';
@@ -29,7 +29,7 @@ export interface PolicyHandle {
 export type Factory = (stats: Snapshot, hooks: Hooks, now: () => number) => PolicyHandle;
 
 // Only one matching runtime may modify a page. Routes are exact, including query and fragment.
-export const policies = [draftPolicy] as const satisfies readonly OptimizationPolicy[];
+export { policies };
 type Catalog = readonly OptimizationPolicy[];
 export function policyFor(url: string, browser: string, catalog: Catalog = policies) {
   if (!URL.canParse(url)) return;

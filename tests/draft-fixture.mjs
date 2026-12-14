@@ -48,7 +48,8 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
     });
     window.write = (mode, text) => new Promise(resolve => {
       const tx = db.transaction('records', 'readwrite');
-      tx.oncomplete = tx.onabort = () => resolve();
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = () => resolve(false);
       const value = mode === 'unknown' ? {} : mode === 'wrongType' ?
         { 'composer-prompt-drafts-v2': new Date(), 'chatgpt-conversation-prompt-drafts-v2': {} } :
         { 'composer-prompt-drafts-v2': { text }, 'chatgpt-conversation-prompt-drafts-v2': { text } };
