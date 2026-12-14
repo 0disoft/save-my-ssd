@@ -1,3 +1,5 @@
+import { short, medium, long, large, inactive } from '../core/simulation.ts';
+import { largeBytes } from '../core/patterns.ts';
 import type { Snapshot, Traffic } from '../core/observer.ts';
 
 export type Point = { at: number; bytes?: number; id?: number };
@@ -170,16 +172,16 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
       const gap = at - prior.at;
       row.repeats++;
       row.gapMs += gap;
-      if (bins && prior.at - lastInput >= 30000) bins[7]++;
+      if (bins && prior.at - lastInput >= 30000) bins[inactive]++;
       if (bins && gap <= 1000 && prior.bytes !== undefined && bytes !== undefined) {
-        bins[4]++; bins[5] += prior.bytes;
-        if (gap <= 500) { bins[2]++; bins[3] += prior.bytes; }
-        if (gap <= 250) { bins[0]++; bins[1] += prior.bytes; }
+        bins[long]++; bins[long + 1]! += prior.bytes;
+        if (gap <= 500) { bins[medium]++; bins[medium + 1]! += prior.bytes; }
+        if (gap <= 250) { bins[short]++; bins[short + 1]! += prior.bytes; }
         // Keep the historical 300 ms series comparable across versions.
         if (gap <= 300) {
           row.candidates++;
           row.candidateBytes += prior.bytes;
-          if (prior.bytes >= 262144) bins[6]++;
+          if (prior.bytes >= largeBytes) bins[large]++;
         }
       }
     }

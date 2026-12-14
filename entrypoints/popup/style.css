@@ -65,6 +65,11 @@ dd { margin:0 }
 #analysis[open] { max-height:260px; overflow:auto; padding-right:6px }
 #analysis[open] > summary { position:sticky; top:0; background:var(--paper) }
 #analysis .row { margin-top:8px }
+#action { color:var(--accent) }
+#why,#limit { color:var(--ink); line-height:1.6; overflow-wrap:anywhere }
+#why:empty,#limit:empty { display:none }
+#intervals th:first-child { width:22% }
+#intervals td:last-child { color:var(--accent) }
 #simulation { color:var(--accent); font-weight:600 }
 #shares { display:flex; background:var(--line); height:6px; border-radius:4px; overflow:hidden; margin:8px 0 }
 #shares span,#results th::before { background:var(--accent) }

@@ -1,3 +1,5 @@
+import { patterns as detect } from './patterns.ts';
+import { large, inactive } from './simulation.ts';
 import { stores, trafficSum } from './metrics.ts';
 import type { Snapshot } from './observer.ts';
 
@@ -12,11 +14,8 @@ export function classify(stats: Snapshot) {
   const sampled = sum('sampled');
   const unknown = sum('unknown');
   const v = stats.simulation;
-  const patterns = [];
-  if (stores.reduce((n,k) => n + stats[k].failed, 0) >= 3) patterns.push('errors');
-  if (stats.localStorage.duplicates + stats.sessionStorage.duplicates >= 3) patterns.push('same');
-  if (v ? v[6] : candidateBytes >= 262144) patterns.push('burst');
-  if (v && v[7] >= 3) patterns.push('idle');
+  const patterns = detect(stores.reduce((n,k) => n + stats[k].failed, 0),
+    stats.localStorage.duplicates + stats.sessionStorage.duplicates, v?.[large] ?? 0, v?.[inactive] ?? 0);
   const submitted = exact + sampled + unknown;
   return {
     coverage: submitted ? Math.floor(100 * (exact + sampled) / submitted) : null,
@@ -27,6 +26,23 @@ export function classify(stats: Snapshot) {
       ? Math.round(bytes * 3600000 / stats.elapsedMs) : null,
     patterns, pattern: patterns[0] ?? (candidates ? 'series' : idle ? 'inactive' : repeats ? 'repeat' : 'none'),
   };
+}
+
+// Only suggest controls the current tab can actually use. Never grant
+// a permission, stop an observation or start a comparison on a user's behalf.
+export function nextStep(stats: Snapshot, pattern: string, eligible: boolean,
+  complete: boolean, total: number, automaticControls: boolean) {
+  if (pattern === 'errors') return pattern;
+  const { pilot, traffic } = stats;
+  if (!complete || stats.light) return 'detail';
+  if (pilot.state === 'paused') return;
+  if (pattern === 'same' || pattern === 'idle') return pattern;
+  if (eligible && pilot.state === 'off' && pilot.writes >= 3) return 'timing';
+  if (pattern === 'burst') return pattern;
+  if (!stats.compare && traffic.localStorage.repeats + traffic.sessionStorage.repeats >= 3) return 'compare';
+  if (stats.simulation && pattern === 'series') return 'series';
+  if (automaticControls && stats.automatic && stats.elapsedMs >= 300000 && total <= 5 &&
+      pilot.state === 'off' && !pilot.writes && !stats.compare) return 'light';
 }
 
 const byteFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });

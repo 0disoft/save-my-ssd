@@ -1,3 +1,5 @@
+import { short, medium, long, large, inactive, intervals } from './simulation.ts';
+import { largeBytes } from './patterns.ts';
 import type { Counts, Snapshot, Traffic } from './observer.ts';
 import { counts, traffic } from './counters.ts';
 import { reasons } from './safety.ts';
@@ -58,10 +60,10 @@ export function isSnapshot(data: unknown): data is Snapshot {
     if (s.light || !Array.isArray(v) || v.length !== 8 || Object.keys(v).length !== 8 ||
         !Array.from(v).every(n => Number.isSafeInteger(n) && n >= 0)) return false;
     const sum = (key: keyof Traffic) => trafficSum(s, key);
-    if (v[0] > sum('candidates') || sum('candidates') > v[2] || v[2] > v[4] || v[4] > sum('repeats') ||
-        v[1] > sum('candidateBytes') || sum('candidateBytes') > v[3] || v[3] > v[5] || v[5] > sum('bytes') ||
-        v[6] * 262144 > sum('candidateBytes') || v[7] > Math.min(sum('idle'), sum('repeats')) ||
-        [0,2,4].some(i => !v[i] && v[i+1])) return false;
+    if (v[short] > sum('candidates') || sum('candidates') > v[medium] || v[medium] > v[long] || v[long] > sum('repeats') ||
+        v[short + 1]! > sum('candidateBytes') || sum('candidateBytes') > v[medium + 1]! || v[medium + 1]! > v[long + 1]! || v[long + 1]! > sum('bytes') ||
+        v[large] * largeBytes > sum('candidateBytes') || v[inactive] > Math.min(sum('idle'), sum('repeats')) ||
+        intervals.some(i => !v[i] && v[i+1])) return false;
   }
   return bg.writes <= stores.reduce((n, k) => n + s[k].sets + s[k].adds, 0) &&
     bg.bytes <= trafficSum(s, 'bytes') &&

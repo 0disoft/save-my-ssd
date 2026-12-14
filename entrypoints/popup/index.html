@@ -34,7 +34,8 @@
           </div>
         </div>
         <details id="analysis">
-          <summary data-en="Storage details">저장소별 상세 내역</summary>
+          <summary id="action">저장소별 상세 내역</summary>
+          <p id="why"></p>
           <div class="row"><span data-en="Estimated requests">요청량 추정</span><b id="volume"></b></div>
           <div id="shares" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="breakdown"></p>
@@ -44,14 +45,15 @@
           <p id="also"></p>
           <p id="simulation"></p>
           <table id="intervals" hidden>
-            <caption data-en="Simulated merges · current tab">가상 병합 · 현재 탭</caption>
-            <thead><tr><th data-en="Interval">간격</th><th data-en="Candidates">후보 건수</th><th data-en="Est. size">추정 요청량</th></tr></thead>
+            <caption data-en="Simulated merges · extra bytes vs. previous interval">가상 병합 · 추가량은 직전 간격 대비 증가분</caption>
+            <thead><tr><th data-en="Interval">간격</th><th data-en="Candidates">후보 건수</th><th data-en="Est. size">추정량</th><th data-en="Extra">추가량</th></tr></thead>
             <tbody id="bins">
-              <tr><th>250 ms</th><td></td><td></td></tr>
-              <tr><th>500 ms</th><td></td><td></td></tr>
-              <tr><th>1,000 ms</th><td></td><td></td></tr>
+              <tr><th>250 ms</th><td></td><td></td><td></td></tr>
+              <tr><th>500 ms</th><td></td><td></td><td></td></tr>
+              <tr><th>1,000 ms</th><td></td><td></td><td></td></tr>
             </tbody>
           </table>
+          <p id="limit"></p>
           <p id="pace"></p>
           <p id="activity"></p>
           <table>
@@ -153,6 +155,26 @@
   <script type="module" src="./main.ts"></script>
   <template id="labels">
     <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
+    <span id="text-details" data-ko="저장소별 상세 내역" data-en="Storage details"></span>
+    <span id="text-plateau" data-ko="{0}ms에서 1초 후보량의 95% 이상이 잡혔어요." data-en="{0} ms covers at least 95% of the estimated bytes at 1 s."></span>
+    <span id="text-action-errors" data-ko="저장 실패 확인" data-en="Check failures"></span>
+    <span id="text-why-errors" data-ko="저장이 3회 이상 실패했어요. 아래에서 실패한 저장소를 찾고 사이트 권한과 여유 공간을 확인하세요." data-en="At least three calls failed. Check the affected store below, site permissions and free space."></span>
+    <span id="text-action-same" data-ko="동일 값 비교 결과 보기" data-en="Review duplicate writes"></span>
+    <span id="text-why-same" data-ko="기존과 같은 문자열을 3회 이상 저장했어요. 아래 비교 횟수에서 비중을 확인하세요." data-en="At least three writes matched the previous value. Check the comparison totals below."></span>
+    <span id="text-action-idle" data-ko="백그라운드 활동 확인" data-en="Check background activity"></span>
+    <span id="text-why-idle" data-ko="30초 이상 입력이 없을 때 반복 저장이 3회 이상 있었어요. 숨긴 탭의 요청도 확인하세요." data-en="At least three repeat writes followed 30 seconds of inactivity. Check hidden-tab calls below."></span>
+    <span id="text-action-burst" data-ko="가상 병합 결과 보기" data-en="View simulated merges"></span>
+    <span id="text-why-burst" data-ko="256 KiB 이상으로 추정된 값을 300ms 안에 덮어쓴 기록이 있어요. 간격별 후보량을 비교하세요." data-en="A value estimated at 256 KiB or more was overwritten within 300 ms. Compare the intervals below."></span>
+    <span id="text-action-series" data-ko="간격별 후보량 비교" data-en="Compare intervals"></span>
+    <span id="text-why-series" data-ko="300ms 안에 같은 대상에 연속 저장했어요. 표의 추가량은 직전 간격과의 차이입니다." data-en="Consecutive writes targeted the same destination within 300 ms. Extra bytes are relative to the previous interval."></span>
+    <span id="text-action-timing" data-ko="초안 간격 조정 검토" data-en="Review draft timing"></span>
+    <span id="text-why-timing" data-ko="초안 저장이 3회 이상 완료됐어요. 관측 종료 후 실험 항목을 확인하세요. 강제 종료 시 최근 입력을 잃을 수 있어요." data-en="At least three draft saves completed. Review the experiment after monitoring stops. A crash may lose recent edits."></span>
+    <span id="text-action-compare" data-ko="동일 값 비교 방법" data-en="How to check duplicates"></span>
+    <span id="text-why-compare" data-ko="같은 대상에 3회 이상 반복 저장했어요. 관측을 멈춘 뒤 관측 옵션에서 동일 값 비교를 선택하고 다시 시작하세요." data-en="Web Storage recorded at least three repeat writes. Stop monitoring, select duplicate checks under Monitoring options, then restart."></span>
+    <span id="text-action-light" data-ko="경량 진단 검토" data-en="Review light mode"></span>
+    <span id="text-why-light" data-ko="5분 이상 호출이 5건 이하예요. 반복 분석이 필요 없다면 사이트 설정에서 경량 진단을 선택하세요." data-en="At most five calls in five minutes or more. Choose light monitoring in site settings if you do not need repeat analysis."></span>
+    <span id="text-action-detail" data-ko="상세 진단 방법" data-en="How to get more detail"></span>
+    <span id="text-why-detail" data-ko="경량 또는 미확정 결과로는 판단이 어려워요. 진행 중인 저장이 끝나면 결과를 갱신하거나 수동 관측으로 다시 확인하세요." data-en="Light or incomplete results are inconclusive. Refresh after pending writes finish or start a fresh manual observation."></span>
     <span id="text-errors" data-ko="반복 실패" data-en="Repeated failures"></span>
     <span id="text-same" data-ko="동일 값 재설정" data-en="Identical resets"></span>
     <span id="text-idle" data-ko="유휴 중 반복 저장" data-en="Idle repeats"></span>

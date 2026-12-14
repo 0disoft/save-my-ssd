@@ -58,3 +58,13 @@ test('simultaneous patterns retain independent evidence and stable priority', ()
   assert.equal(result.pattern, 'errors');
   assert.deepEqual(result.patterns, ['errors', 'same', 'burst', 'idle']);
 });
+
+test('even one incomplete day suppresses conclusions without losing measured totals', () => {
+  const rows = [0,1,2].map(i => row(i, 300000, { unchanged: 12 }));
+  rows[2].item.partial = 1;
+  const result = activity(rows, host, dates);
+  assert.equal(result.measured, 2);
+  assert.equal(result.middle, 300000);
+  assert.deepEqual(result.patterns, []);
+  assert.equal(result.pattern, 'uncertain');
+});

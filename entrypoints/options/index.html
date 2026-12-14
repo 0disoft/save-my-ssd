@@ -138,11 +138,11 @@
       <form method="dialog"><button class="secondary" data-en="Close">닫기</button></form>
     </div>
     <div id="patterns">
-      <p id="errors" data-en="Frequent failures. Check available storage and site permissions.">저장 실패가 잦아요. 남은 용량과 사이트 권한을 확인하세요.</p>
-      <p id="same" data-en="Many calls reset identical values. Prioritize other sites first.">동일한 값을 자주 설정합니다. 다른 사이트를 먼저 살펴보세요.</p>
-      <p id="burst" data-en="Large totals and repeat calls on multiple days. Check for a reviewed timing option.">여러 날에 걸쳐 완료량이 크고 반복 호출도 있었어요. 조정 가능한 정책이 있는지 확인하세요.</p>
-      <p id="idle" data-en="Frequent idle writes on multiple days. Check background tabs.">여러 날에 걸쳐 유휴 상태에서 저장이 잦았어요. 백그라운드 탭을 확인하세요.</p>
-      <p id="once" data-en="Only one day had a large total. Check whether it happens again.">완료량이 큰 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
+      <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
+      <p id="same" data-en="At least half of calls reset identical values (three or more). Check duplicate counts in the tab.">전체의 절반 이상이 동일 값 저장이에요(3건 이상). 탭에서 비교 건수를 확인하세요.</p>
+      <p id="burst" data-en="At least two days had both 256 KiB or more in completed writes and repeat calls. Check the current tab for same-target bursts.">완료량이 256 KiB 이상이고 반복 호출도 있던 날이 이틀 이상이에요. 같은 대상의 연속 저장 여부는 현재 탭에서 확인하세요.</p>
+      <p id="idle" data-en="At least ten idle writes per day on two or more days. Check background tabs.">유휴 저장이 10건 이상인 날이 이틀 이상이에요. 백그라운드 탭을 확인하세요.</p>
+      <p id="once" data-en="Completed writes reached 256 KiB on just one day. Check whether it happens again.">완료량이 256 KiB 이상인 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
       <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
     </div>
     <details id="morePatterns" hidden><summary data-en="Other patterns">함께 감지한 패턴</summary><div></div></details>

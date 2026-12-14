@@ -4,8 +4,8 @@ export type Command = 'read' | 'start' | 'compare' | 'stop' | 'disable';
 export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number;
   reason: PauseReason | null; confirmed: boolean; pending: number };
 export type { Counts, Traffic };
-// Per-tab counters: (calls, bytes) at 250/500/1000 ms, large overwrites, idle repeats.
-export type Simulation = [number, number, number, number, number, number, number, number];
+import type { Simulation } from './simulation.ts';
+export type { Simulation };
 export type Snapshot = {
   simulation?: Simulation;
   light: boolean;

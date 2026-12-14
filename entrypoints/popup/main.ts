@@ -5,7 +5,8 @@ import { webSite } from '../../adapters/generic';
 import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
-import { classify, size } from '../../core/classifier';
+import { increments, plateau } from '../../core/simulation';
+import { classify, nextStep, size } from '../../core/classifier';
 import { blockKey, grant, policyFor } from '../../core/registry';
 import { initializeLanguage, labelText } from '../../ui/i18n';
 
@@ -25,7 +26,7 @@ function status(state: Status) {
   id('status').dataset.state = state;
 }
 
-function renderMetrics(stats: Snapshot) {
+function renderMetrics(stats: Snapshot, eligible: boolean) {
   if (stats.automatic && stats.running) {
     setText('source', labelText('automatic'));
     id('source').hidden = false;
@@ -55,10 +56,12 @@ function renderMetrics(stats: Snapshot) {
   setText('simulation', labelText('candidateCount', info.candidates) + ' · ' + size(info.candidateBytes));
   const v = stats.simulation;
   id('intervals').hidden = !v;
-  if (v) for (const [i, row] of Array.from(id('bins').children).entries()) {
-    row.children[1]!.textContent = String(v[2*i]);
-    row.children[2]!.textContent = size(v[2*i+1]!);
-  }
+  if (v) increments(v).forEach(({ count, bytes, extra }, i) => {
+    const row = id('bins').children[i]!;
+    row.children[1]!.textContent = String(count);
+    row.children[2]!.textContent = size(bytes);
+    row.children[3]!.textContent = extra == null ? '—' : '+' + size(extra);
+  });
   setText('also', info.patterns.slice(1).map(k => labelText(k)).join(' · '));
   setText('pace', Math.floor(stats.elapsedMs / 1000) + labelText('s-monitored') +
     (info.hourlyBytes === null ? labelText('minute') : labelText('hourly-estimate') + size(info.hourlyBytes)));
@@ -102,6 +105,18 @@ function renderMetrics(stats: Snapshot) {
     const methods = id('methods').children[i]!.children;
     [row.sets, row.adds, row.deletes, row.clears].forEach((n, j) => methods[j + 1]!.textContent = String(n));
   }
+  const complete = stats.intact && !pending && !info.unknown && !failed && !stats.aborted && !pilot.pending;
+  if (!complete && info.pattern !== 'errors') {
+    setText('pattern', labelText('incomplete'));
+    setText('also', '');
+  }
+  const step = nextStep(stats, info.pattern, eligible, complete, total, !id('automation').hidden);
+  const action = labelText(step ? 'action-' + step : 'details');
+  if (id('action').textContent !== action) id('analysis').scrollTop = 0;
+  setText('action', action);
+  setText('why', step ? labelText('why-' + step) : '');
+  const limit = v && plateau(v, complete);
+  setText('limit', limit ? labelText('plateau', limit) : '');
   setText('calls', total.toLocaleString());
   setText('errors', String(failed));
   id('metrics').hidden = false;
@@ -161,8 +176,12 @@ async function refresh(command: Command = 'read') {
       : (await browser.scripting.executeScript({
           target: { tabId: tab.id }, world: 'MAIN', func: control, args: [result.host, command, site.protocol],
         }))[0]?.result;
+    if (!tab.incognito) await showPolicy(site, () => refresh());
     const current = await activeTab();
-    if (current?.id !== tab.id || current.url !== tab.url) return status('changed');
+    if (current?.id !== tab.id || current.url !== tab.url) {
+      id('automation').hidden = true;
+      return status('changed');
+    }
     if (stats !== null && !isSnapshot(stats)) return status('denied');
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
@@ -172,7 +191,7 @@ async function refresh(command: Command = 'read') {
       setText('pilot-status', locked ? id('reason-locked').textContent :
         known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
     }
-    if (stats) renderMetrics(stats);
+    if (stats) renderMetrics(stats, eligible);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
         setText(api, ok ? labelText('detected') : labelText('unavailable'));
@@ -187,7 +206,6 @@ async function refresh(command: Command = 'read') {
     optimize.checked = false;
     toggle.textContent = running ? labelText('stop-monitoring') : labelText('start-monitoring');
     retry.textContent = running ? labelText('refresh-results') : labelText('retry');
-    if (!tab.incognito) await showPolicy(site, () => refresh());
   } catch {
     status('denied');
   } finally {

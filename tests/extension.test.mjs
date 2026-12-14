@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.10.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.11.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -340,7 +340,14 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   const running = await evaluatePopup("document.querySelector('#retry').click()");
   assert.doesNotMatch(running, /[가-힣]/);
   assert.doesNotMatch(running, /Size coverage/);
-  assert.match(await evaluatePopup("document.querySelector('#analysis summary').click()"), /Size coverage 100%/);
+  assert.match(running, /How to check duplicates/);
+  assert.doesNotMatch(running, /Review draft timing|Compare intervals|Web Storage recorded/);
+  const expanded = await evaluatePopup("document.querySelector('#analysis summary').click()");
+  assert.match(expanded, /Size coverage 100%/);
+  assert.match(expanded, /Web Storage recorded/);
+  assert.match(expanded, /500 ms\s+999\s+4.9 KiB\s+\+0 B/);
+  assert.match(expanded, /250 ms covers at least 95%/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sensitive')), 'draft');
   assert.equal(await options.evaluate(() => window.changes), 0);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);
   await options.locator('#ranking strong').waitFor();
