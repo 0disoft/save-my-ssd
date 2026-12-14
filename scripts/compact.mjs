@@ -9,12 +9,25 @@ export function compact(code) {
   // Keep calls checked by the package audit directly visible.
   const reserved = new Set(['fetch','XMLHttpRequest','WebSocket','EventSource','sendBeacon','eval','importScripts']);
   const used = new Set(), injected = new Set(), members = [];
+  function literal(n, key) {
+    // Limit replacements to simple values. Exclude object keys, directives,
+    // tagged templates, module specifiers and adjacent identifier tokens.
+    if (key && '([,:=!?&|+>'.includes(code[n.start-1]) && !/^\s*:/.test(code.slice(n.end,n.end+16)) &&
+        /^[A-Za-z][a-zA-Z0-9:.-]{3,}$/.test(key) && !reserved.has(key))
+      members.push({ start:n.start, end:n.end, property:{ name:key }, literal:true });
+  }
   new Visitor({
     Identifier(n) { used.add(n.name); },
     Property(n) {
       if (n.key.name !== 'func') return;
       if (n.value.type !== 'Identifier') throw Error('Expected a named injection function');
       injected.add(n.value.name);
+    },
+    Literal(n) {
+      if (typeof n.value === 'string') literal(n, n.value);
+    },
+    TemplateLiteral(n) {
+      if (!n.expressions.length) literal(n, n.quasis[0].value.cooked);
     },
     MemberExpression(n) {
       if (!n.computed && n.property.type === 'Identifier' && n.property.name.length >= 4 && !reserved.has(n.property.name)) members.push(n);
@@ -41,10 +54,11 @@ export function compact(code) {
       } while (used.has(name) && i < 104);
       if (used.has(name)) break;
       const definition = name + '=' + JSON.stringify(key);
-      const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.optional ? 2 : 1), 0);
+      const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.literal ? -2 : m.optional ? 2 : 1), 0);
       if (saving <= definition.length + 1) { i--; continue; }
       defs.push(definition);
       for (const m of nodes) {
+        if (m.literal) { edits.push([m.start, m.end, name]); continue; }
         const start = m.property.start - (m.optional ? 0 : 1);
         if (!m.optional && code[start] !== '.') throw Error('Unexpected member syntax');
         edits.push([start, m.end, '[' + name + ']']);

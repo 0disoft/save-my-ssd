@@ -29,4 +29,10 @@ test('pooled member names preserve public keys, optional chaining, receivers and
   assert.throws(() => compact('const x = {func: importedHandler}'));
   const audit = 'navigator.sendBeacon();'.repeat(6);
   assert.equal(compact(audit), audit);
+  const repeated = 'function job(){return ["onlyInJob","onlyInJob","onlyInJob","onlyInJob"]}({func:job}).func.toString()';
+  const standalone = runInNewContext(compact(repeated));
+  assert.equal(standalone.split('onlyInJob').length,2);
+  assert.deepEqual([...runInNewContext('(' + standalone + ')()')],Array(4).fill('onlyInJob'));
+  const keys = 'const x={"nameLong":1,"valueLong":2};[x.nameLong,x.nameLong,x.nameLong,x.nameLong,"nameLong"]';
+  assert.deepEqual([...runInNewContext(compact(keys))],[1,1,1,1,'nameLong']);
 });

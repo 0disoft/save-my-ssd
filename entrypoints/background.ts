@@ -60,7 +60,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   }
   if (!await allowed(site)) return false;
   const previous = (await local.get(key))[key];
-  const stored = { monitoring: value, grants };
+  const stored = { monitoring: value, grants, ...value === 'adaptive' && { timing: 2 } };
   if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
   if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
   await local.set({ [key]: stored });

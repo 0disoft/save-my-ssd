@@ -17,7 +17,11 @@ export function savedMode(site: WebSite, value: unknown): Mode {
 }
 
 export function approvals(site: WebSite, value: unknown, browser: string) {
-  const list = (value as Settings | undefined)?.grants;
+  // The adapter grant covers the reviewed 250→1000 ms replacement.
+  // Its adaptive limits have independent consent, never inherited from v1.13.
+  const settings = value as (Settings & { timing?: number }) | undefined;
+  if (settings?.monitoring === 'adaptive' && settings.timing !== 2) return [];
+  const list = settings?.grants;
   if (!Array.isArray(list) || savedMode(site, value) === 'off') return [];
   return available(site.origin, browser).map(grant).filter(g => list.includes(g));
 }

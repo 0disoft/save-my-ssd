@@ -21,7 +21,10 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       const batch: Batch = { total: 0, parts: new Map(), point };
       group = batch;
       transactions.set(tx, batch);
-      function finish(committed: boolean) {
+      const revision = gate?.revision;
+      // Keep this block-local even when the serialized MAIN script runs
+      // without module strict mode (Annex B function hoisting).
+      const finish = (committed: boolean) => {
         const area = stats.traffic.indexedDB;
         if (committed) stats.committed++;
         else stats.aborted++;
@@ -31,7 +34,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           stats.indexedDB.succeeded += success;
           stats.indexedDB.failed += part.total - success;
           area.completedBytes += size;
-          if (target && batch.total === 1 && success && stats.running) gate?.completed(unknown ? undefined : bytes);
+          if (target && batch.total === 1 && success && stats.running) gate?.completed(unknown ? undefined : bytes, revision);
           const last = batch.total === 1 && success ? batch.point : undefined;
           const { repeats, candidateBytes } = area;
           if (detailed) record(area, last?.id, last?.at, last?.bytes);
@@ -53,7 +56,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
             log.settle(s);
           }
         }
-      }
+      };
       tx.addEventListener('complete', () => finish(true), { once: true });
       tx.addEventListener('abort', () => finish(false), { once: true });
     }

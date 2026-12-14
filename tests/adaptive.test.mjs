@@ -31,6 +31,38 @@ test('pressure needs repeated large commits or five unsized commits and expires 
   assert.equal(gate.ready(), false);
 });
 
+test('tiers cap added delay until a current commit, and skip IME, paste and deletion', () => {
+  let now = 0;
+  const gate = pressure(() => now);
+  const type = (at,inputType='insertText',isComposing=false) => {
+    now=at;
+    gate.input({inputType,isComposing});
+    return gate.delay();
+  };
+  gate.completed(65536);
+  gate.completed(65536);
+  assert.equal(type(0),250);
+  assert.equal(type(400),500);
+  const old = gate.revision;
+  assert.equal(type(800),1000);
+  assert.equal(type(1500),1000);
+  gate.completed(65536,old);
+  assert.equal(type(2200),800);
+  assert.equal(type(2800),250);
+  assert.equal(type(3300),250);
+  gate.completed(65536,gate.revision);
+  assert.equal(type(3400),1000);
+  assert.equal(type(3500,'insertText',true),250);
+  assert.equal(type(3600),250);
+  assert.equal(type(3700,'insertFromPaste'),250);
+  assert.equal(type(3800,'deleteContentBackward'),250);
+  assert.equal(type(5000),250);
+  const unknown = pressure(() => now);
+  for(let i=0;i<5;i++) unknown.completed();
+  for(let i=0;i<4;i++) unknown.input({inputType:'insertText'});
+  assert.equal(unknown.delay(),500);
+});
+
 test('installed adaptive mode gates real timers without history and keeps monitoring after revocation',
   { timeout: 30000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(),'sms-adaptive-'));
@@ -97,6 +129,30 @@ test('installed adaptive mode gates real timers without history and keeps monito
   assert.deepEqual(await page.evaluate(() => saves),['a','ab','abc','abcd']);
   await visit();
   await large();
+  await large();
+  await page.evaluate(() => {
+    const box = document.querySelector('div');
+    box.oninput = () => { clearTimeout(window.timer); window.timer = caller(); };
+    window.P = () => { window.saved = write('save',box.textContent); };
+  });
+  const client = await page.context().newCDPSession(page);
+  for (const text of ['ㅎ','하','한']) {
+    await client.send('Input.imeSetComposition',{text,selectionStart:1,selectionEnd:1});
+    assert.equal((await state()).pilot.adjusted,0);
+  }
+  await client.send('Input.insertText',{text:'한'});
+  await page.keyboard.insertText('글');
+  await page.keyboard.insertText('입력');
+  assert.ok((await state()).pilot.adjusted > 0);
+  await page.keyboard.press('Backspace');
+  assert.equal((await state()).pilot.pending,0);
+  await page.keyboard.insertText('력');
+  await page.keyboard.insertText('끝');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.evaluate(() => window.saved);
+  assert.equal(await page.evaluate(() => readDraft()),'한글입력끝');
+  await visit();
+  await large();
   await page.evaluate(() => write('abort','x'.repeat(80000)));
   await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='paused');
   assert.ok(await page.evaluate(() => nativeTimers[0] === setTimeout && nativeTimers[1] === clearTimeout));
@@ -104,6 +160,9 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await visit();
   await large();
   await large();
+  await page.keyboard.insertText('x');
+  assert.equal((await state()).pilot.adjusted,0);
+  await page.evaluate(() => clearTimeout(window.timer));
   await page.keyboard.insertText('e');
   assert.equal((await state()).pilot.adjusted,1);
   const revoked=await evaluatePopup(`
@@ -116,7 +175,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
   assert.match(revoked,/조정 승인 없음/);
   await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.reason==='manual',null,{timeout:3000});
   assert.ok((await state()).running);
-  assert.deepEqual(await page.evaluate(() => saves),['e']);
+  assert.deepEqual(await page.evaluate(() => saves),['xe']);
   await visit();
   await large();
   await large();

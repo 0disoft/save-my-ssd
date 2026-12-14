@@ -115,7 +115,7 @@
         </select>
         <button id="apply" type="button" data-en="Apply">적용</button>
       </div>
-      <p id="adaptive-hint" data-en="Only checked rules can adjust frequent writes. Otherwise monitoring stays light.">체크한 항목만 반복 저장 시 조정합니다. 그 외에는 경량 진단만 실행합니다.</p>
+      <p id="adaptive-hint" data-en="Check a rule to allow 500–1,000 ms intervals during repeated typing. Otherwise light monitoring only.">체크한 항목만 연속 입력 시 최대 1초까지 조정합니다. 체크하지 않으면 경량 진단만 합니다.</p>
       <p id="no-rules" data-en="No available rule for this site. Light monitoring only.">이 사이트에 적용할 조정 규칙이 없어 경량 진단만 합니다.</p>
       <p id="monitor-hint" data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
       <div id="grants"></div>
@@ -187,7 +187,7 @@
     <span id="text-inactive" data-ko="유휴 중 저장" data-en="Idle activity"></span>
     <span id="text-repeat" data-ko="반복 저장" data-en="Repeat writes"></span>
     <span id="text-none" data-ko="패턴 미검출" data-en="No pattern"></span>
-    <span id="text-unapproved" data-ko="경량 진단 · 조정 승인 없음" data-en="Light monitoring · No approval"></span>
+    <span id="text-unapproved" data-ko="경량 진단 · 조정 승인 없음 (설정에서 승인)" data-en="Light monitoring · Review timing in settings"></span>
     <span id="text-adaptive" data-ko="반복 저장 확인 중" data-en="Checking for repeated writes"></span>
     <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>

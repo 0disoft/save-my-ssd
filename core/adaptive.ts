@@ -2,8 +2,31 @@
 // sizes need stronger frequency evidence. Never retain a key or payload.
 export function pressure(now: () => number) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
+  let last = -Infinity, deadline = Infinity, streak = 0;
   return {
-    completed(bytes?: number) {
+    revision: 0,
+    input(e: InputEvent) {
+      this.revision++;
+      const at = now();
+      deadline = Math.min(deadline, at + 3000);
+      if (e.isComposing || e.inputType !== 'insertText') {
+        last = -Infinity;
+        streak = 0;
+        return;
+      }
+      streak = at - last <= 800 ? streak + 1 : 1;
+      last = at;
+    },
+    // The site's native debounce may still cancel a timer. Only limit
+    // the extra time we add, never revive a cancelled save.
+    delay() {
+      const at = now();
+      if (streak < 2 || at - last > 100 || !this.ready(at)) return 250;
+      const tier = streak >= 3 && at - large <= 10000 ? 1000 : 500;
+      return Math.max(250, Math.min(tier, deadline - at));
+    },
+    completed(bytes?: number, revision?: number) {
+      if (revision === this.revision) deadline = Infinity;
       const at = now();
       if (at - start > 3000) { start = at; unknown = 0; }
       if (bytes === undefined && ++unknown >= 5) until = at + 10000;
@@ -12,7 +35,7 @@ export function pressure(now: () => number) {
         large = at;
       }
     },
-    ready: () => now() < until,
+    ready: (at = now()) => at < until,
   };
 }
 export type Pressure = ReturnType<typeof pressure>;

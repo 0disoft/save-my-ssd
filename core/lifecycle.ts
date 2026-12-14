@@ -4,7 +4,7 @@ import type { PolicyHandle } from '../core/registry.ts';
 import type { Meter } from '../observers/estimator.ts';
 import type { Hooks } from '../observers/hooks.ts';
 
-export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft: PolicyHandle,
+export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter, draft: PolicyHandle,
   now: () => number, started: number, slot: symbol, route: string | undefined, summaryEvent?: string | null) {
   const listeners = new AbortController();
   const options = { capture: true, signal: listeners.signal };
@@ -15,7 +15,10 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   let comparable = !!route && !stats.light && !stats.compare;
   function input(event: Event) {
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
-        event.target.getAttribute('role') === 'textbox') inputs++;
+        event.target.getAttribute('role') === 'textbox') {
+      inputs++;
+      gate?.input(event as InputEvent);
+    }
   }
   function lock() { pause('locked'); }
   function moved() { comparable = false; }
@@ -48,9 +51,12 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   function start() {
     Object.defineProperty(window, slot, { value: snapshot, configurable: true });
     meter.start();
+    if (gate || summaryEvent && comparable) window.addEventListener('input', input, options);
+    if (gate) window.addEventListener('beforeinput', e => {
+      if (e.isTrusted && (e.isComposing || e.inputType !== 'insertText')) gate.input(e);
+    }, options);
     if (summaryEvent) {
       if (comparable) {
-        window.addEventListener('input', input, options);
         navigation?.addEventListener('currententrychange', moved, options);
       }
       window.addEventListener('beforeunload', checkpoint, options);

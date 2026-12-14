@@ -12,20 +12,21 @@ import { base } from '../scripts/sources.mjs';
 import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
-const paired = process.argv.includes('--paired');
-const interval = Number(process.env.SMS_INTERVAL ?? 500);
-const fixed = paired ? Number(process.env.SMS_INPUTS ?? 4) : 0;
+const compareTiming = process.argv.includes('--timing');
+const paired = compareTiming || process.argv.includes('--paired');
+const interval = Number(process.env.SMS_INTERVAL ?? (compareTiming ? 350 : 500));
+const fixed = paired ? Number(process.env.SMS_INPUTS ?? (compareTiming ? 12 : 4)) : 0;
 const rounds = Number(process.env.SMS_ROUNDS ?? 5);
 if (paired) {
   assert.ok(!process.argv.includes('--matrix') && !process.env.SMS_MODE && !process.env.SMS_SECONDS);
-  assert.ok([100,250,500,1000].includes(interval) && [5,10].includes(rounds));
+  assert.ok([100,250,350,500,1000].includes(interval) && [5,10].includes(rounds));
   assert.ok(Number.isInteger(fixed) && fixed >= 3 && fixed <= 50);
 }
 const seconds = Number(process.env.SMS_SECONDS || 4);
 let tabs = Number(process.env.SMS_TABS || 1);
 const matrix = process.argv.includes('--matrix');
 if (matrix) assert.ok(seconds <= 60, 'Use a single configuration for long runs');
-const kib = Number(process.env.SMS_KIB || (paired ? 1 : 250));
+const kib = Number(process.env.SMS_KIB || (paired && !compareTiming ? 1 : 250));
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
 const modes = ['off', 'light', 'detailed', 'history', 'optimize', 'adaptive'];
@@ -277,7 +278,13 @@ async function measure(engine, mode) {
   } finally { for (const f of cleanup) await f(); }
 }
 
-if (paired) {
+if (compareTiming) {
+  assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
+  const runs = {};
+  for (const m of ['off','optimize','adaptive']) runs[m] = await measure(chrome, m);
+  assert.equal(runs.adaptive.inputs, runs.off.inputs);
+  await writeFile('.output/' + base + '-timing.json', JSON.stringify(runs, null, 2) + '\n');
+} else if (paired) {
   const report = {};
   for (const engine of [chrome, mozilla]) {
     if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;

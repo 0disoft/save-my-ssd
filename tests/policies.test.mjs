@@ -157,6 +157,13 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(await send(popup,adaptive),engine==='chrome');
     if (engine==='chrome') {
       const root = { ...tab,url:adaptive.origin+'/' };
+      const saved = data['auto:' + adaptive.origin];
+      assert.equal(saved.timing,2);
+      delete saved.timing;
+      await start(root);
+      assert.equal(starts.at(-1)[2],null);
+      assert.equal(starts.at(-1)[6],true);
+      assert.equal(await send(popup,adaptive),true);
       await start(root);
       assert.equal(starts.at(-1)[8],true);
       assert.equal(starts.at(-1)[6],true);
