@@ -1,0 +1,17 @@
+# 출시 후보 검증
+
+Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에서 `npm run verify`를 실행합니다. Git과 기존 node_modules는 필요하지 않습니다. 첫 실행에는 npm 패키지와 Playwright 브라우저 다운로드를 위한 네트워크 연결이 필요합니다.
+
+1. scripts/verify.mjs가 별도 임시 디렉터리에 소스만 복사합니다. 기존 빌드와 의존성은 가져오지 않습니다.
+2. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
+3. 단위·브라우저 테스트를 실행합니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
+4. npm run audit:packages가 압축 파일과 빌드 폴더 및 소스를 바이트 단위로 대조합니다. 매니페스트 권한, Firefox 데이터 선언, 아이콘 크기, HTML 참조와 패키지 파일 목록을 검사하고 SHA-256 목록을 생성합니다. 네트워크 호출 패턴 검사는 보조 검사이며 모든 데이터 흐름을 증명하지 않습니다.
+5. npm run bench와 npm run soak로 두 엔진의 합성 성능과 가상 8시간 워크로드를 검사합니다. 지연 예산 위반은 실패이며 CPU 3% 초과는 보고서에 경고로 남깁니다. 실제 8시간 검증은 별도 명령 `npm run soak -- --realtime`으로 실행합니다.
+
+성공한 결과는 `.output/verified/save-my-ssd-버전/`에 복사합니다. chrome.zip 및 firefox.zip은 설치용이고 sources.zip은 검토용입니다. sha256.txt는 세 ZIP의 해시, performance.json은 원시 표본과 측정 조건입니다. 실행이 실패하면 이전 성공 결과가 남아 있을 수 있습니다. 최종 성공 메시지를 확인하세요. 일반 빌드는 `npm ci`와 `npm run build`로 만들 수 있습니다. 아이콘 원본은 public/icon에 포함하며 `npm run icons`로 다시 그릴 수 있습니다.
+
+이 명령은 태그 생성, 원격 푸시, 서명, 스토어 제출을 하지 않습니다. 정식 출시 전에는 실제 사이트의 정책 검증 자료, CPU 예산, 장시간 사용 결과와 Firefox 이탈 시 통계 누락을 검토하세요.
+
+## 정책 변경 절차
+
+adapters/chatgpt.ts의 draftPolicy에 검증일, 검토 자료, 버전, 지원 브라우저와 주소를 둡니다. 검증된 조건은 [실험 기록](benchmarks/chatgpt-v0.4.md)에서 확인합니다. 자산 서명이나 조정 방식을 변경할 때는 자료를 갱신하고 revision을 올립니다. 검증이 불충분하면 enabled를 false로 둡니다. 타이머·트랜잭션 재현 테스트와 이전 버전의 자동 설정이 진단으로 돌아가는 테스트를 다시 실행합니다. 새 규칙은 패키지 업데이트로만 배포합니다.

@@ -5,7 +5,7 @@ import { showPolicy } from './policy';
 import { control, observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
-import { draftRule, supportsPilot } from '../../adapters/chatgpt';
+import { draftPolicy, draftRule, supportsPilot } from '../../adapters/chatgpt';
 import { reasons } from '../../core/safety';
 import { prepareSummary } from '../../core/history';
 import { initializeLanguage, language, t } from '../../ui/i18n';
@@ -170,8 +170,10 @@ async function refresh(command: Command = 'read') {
     if ('host' in result) byId('site').textContent = known ? sites[known].name : result.host;
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
-    const eligible = known && sites[known].policy === 'draft-pilot' && result.apis.indexedDB &&
+    const eligible = known && sites[known].policy === draftPolicy.id && result.apis.indexedDB &&
       supportsPilot(tab.url, import.meta.env.BROWSER);
+    byId('review').textContent = t('정책 ', 'Policy ') + draftPolicy.revision +
+      t(' · 검증일 ', ' · Reviewed ') + draftPolicy.reviewed;
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const summary = !tab.incognito && (command === 'start' || command === 'compare')
       ? await prepareSummary(tab.id, site.origin) : null;

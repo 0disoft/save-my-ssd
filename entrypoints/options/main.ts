@@ -1,5 +1,5 @@
 import { initializeLanguage, language, t } from '../../ui/i18n';
-import { entries, keyFor, modeFor, pauseKey, type Mode } from '../../core/policies';
+import { entries, keyFor, modeFor, savedMode, pauseKey, type Mode } from '../../core/policies';
 import { consent, dailyPrefix, day, recent, validTotals, type Daily } from '../../core/history';
 import { size } from '../../core/classifier';
 
@@ -35,7 +35,10 @@ function renderSites() {
     actions.className = 'actions';
     const select = document.createElement('select');
     select.setAttribute('aria-label', site.origin + t(' 실행 모드', ' mode'));
-    const current = modeFor(site, data[keyFor(site)], engine);
+    const current = savedMode(site, data[keyFor(site)], engine);
+    if (current === 'diagnose' && data[keyFor(site)] !== 'diagnose') {
+      name.append(t(' · 정책 변경으로 진단만 실행', ' · Policy changed, monitoring only'));
+    }
     const labels: Record<Mode, string> = {
       diagnose: t('자동 진단', 'Monitor'), optimize: t('진단 + 초안 간격 조정', 'Monitor + draft timing'),
       off: t('끄고 권한 반납', 'Disable and release access'),

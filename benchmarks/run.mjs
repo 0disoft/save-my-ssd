@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { base, pkg } from '../scripts/sources.mjs';
+import { calls, stores } from '../core/metrics.ts';
 import { chromium, firefox } from 'playwright';
 import { observe } from '../core/observer.ts';
 import { isSnapshot } from '../core/metrics.ts';
@@ -22,6 +25,7 @@ async function run(engine) {
       });
     }
     const rows = [];
+    const workloads = [];
     async function scenario(name, work, expected, p = page) {
       const start = await command(p, 'compare');
       assert.ok(start?.running);
@@ -33,6 +37,9 @@ async function run(engine) {
         assert.equal(result[key], value, name + ' / ' + key);
       }
       rows.push([name, result.bytes, result.candidates, result.candidateBytes, result.idle]);
+      workloads.push({ name, runs: 1, storageCalls: stores.reduce((n, k) => n + calls(stats[k]), 0),
+        estimatedPayloadBytes: result.bytes, unknownSizes: result.unknown,
+        simulatedCandidates: result.candidates, simulatedCandidateBytes: result.candidateBytes });
     }
 
     for (const count of [10, 100, 1000]) {
@@ -127,9 +134,12 @@ async function run(engine) {
       ({ scenario, bytes, candidates, simulatedBytes, idle })));
     console.log('Median ms per 1000 localStorage calls (baseline / observed):', medians.join(' / '));
     console.log('p95 paired batch overhead (ms/call):', p95.toFixed(5));
-    assert.ok(p95 <= 0.2);
+    let rendererCpu = null;
     if (cdp) {
       const [base, on] = cpu.map(a => quantile(a, 0.5));
+      rendererCpu = { baselineMs: base, observedMs: on, deltaPercent: (on / base - 1) * 100,
+        targetPercent: 3, withinTarget: on <= base * 1.03 };
+      if (!rendererCpu.withinTarget) console.warn('Advisory: renderer CPU increase exceeds 3%');
       console.log('Renderer task CPU ms per 1000 calls:', base.toFixed(3), on.toFixed(3),
         'delta %', ((on / base - 1) * 100).toFixed(1));
     }
@@ -142,8 +152,26 @@ async function run(engine) {
       return { bytes, ms: window.realNow() - start };
     });
     console.log('JSON + UTF8 reference only, 30 x 768 KiB:', costs.ms.toFixed(2), 'ms,', costs.bytes, 'B');
+    return {
+      engine: engine.name(), browserVersion: browser.version(), workloads,
+      timing: { workload: 'localStorage.setItem, short strings, comparison off', callsPerBatch: 1000,
+        warmupPairs: 2, pairs: samples[0].length, baselineMs: samples[0], observedMs: samples[1],
+        p95BatchAverageExtraMsPerCall: p95, targetMs: 0.2, withinTarget: p95 <= 0.2,
+        rendererCpu, cpuSamplesMs: cdp ? { baseline: cpu[0], observed: cpu[1] } : null },
+      serializationReference: { iterations: 30, ...costs },
+      fileWriteBytes: null, physicalSsdWriteBytes: null,
+    };
   } finally {
     await browser.close();
   }
 }
-for (const engine of [chromium, firefox]) await run(engine);
+const results = [];
+for (const engine of [chromium, firefox]) results.push(await run(engine));
+mkdirSync('.output', { recursive: true });
+const report = { version: pkg.version, generatedAt: new Date().toISOString(), node: process.version,
+  platform: process.platform, arch: process.arch, target: 'https://chatgpt.com/fixture',
+  synthetic: true, optimizationEnabled: false,
+  notes: 'Routes intercepted locally. Null means unmeasured. CPU uses Chromium renderer threadTicks. Candidates are simulated only.',
+  results };
+writeFileSync('.output/' + base + '-performance.json', JSON.stringify(report, null, 2) + '\n');
+assert.ok(results.every(r => r.timing.withinTarget), 'Latency budget exceeded');

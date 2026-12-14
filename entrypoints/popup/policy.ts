@@ -1,5 +1,5 @@
 import type { WebSite } from '../../adapters/generic';
-import { keyFor, modeFor, pauseKey } from '../../core/policies';
+import { keyFor, modeFor, savedMode, pauseKey } from '../../core/policies';
 import { t } from '../../ui/i18n';
 
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
@@ -16,13 +16,18 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
-    const active = modeFor(site, (await browser.storage.local.get(key))[key], engine);
+    const stored = (await browser.storage.local.get(key))[key];
+    const active = savedMode(site, stored, engine);
     if (disableOnly && active === 'off') return;
     if (origin.textContent !== site.origin) {
       panel.open = false;
       feedback.textContent = '';
     }
     origin.textContent = site.origin;
+    if (active === 'diagnose' && stored !== 'diagnose') {
+      feedback.textContent = t('정책 변경으로 진단만 실행합니다. 간격 조정은 다시 선택하세요.',
+        'Policy changed. Monitoring only until you enable timing again.');
+    }
     pilot.hidden = modeFor(site, 'optimize', engine) !== 'optimize';
     pilot.disabled = pilot.hidden || disableOnly;
     mode.querySelector<HTMLOptionElement>('[value="diagnose"]')!.disabled = disableOnly;

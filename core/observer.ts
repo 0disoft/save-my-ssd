@@ -325,7 +325,11 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
             !!frames[i + 2]?.includes(schedule.draft + ')') &&
             schedule.callers.some(c => frames[i + 3]?.includes(c + ')')) &&
             Function.prototype.toString.call(fn) === schedule.callback;
-          if (!match && stack.includes(schedule.draft)) pause('scheduler');
+          // Changed asset hashes also invalidate the reviewed draft stack.
+          if (!match && (stack.includes(schedule.draft) || stack.includes(schedule.scheduler) ||
+              (stack.includes(schedule.assetBase) && Function.prototype.toString.call(fn) === schedule.callback))) {
+            pause('scheduler');
+          }
         }
       } catch { pause('scheduler'); }
       if (!match || pilot.state !== 'active') return original();

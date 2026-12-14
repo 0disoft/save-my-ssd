@@ -1,6 +1,6 @@
 import { webSite, type WebSite } from '../adapters/generic';
 import { draftRule, supportsPilot } from '../adapters/chatgpt';
-import { entries, keyFor, modeFor, pauseKey, registration } from '../core/policies';
+import { approvedMode, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
 import { prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
 
@@ -51,10 +51,11 @@ async function update(origin: string, value: unknown) {
   }
   if (!await allowed(site)) return false;
   const previous = (await browser.storage.local.get(key))[key];
-  await browser.storage.local.set({ [key]: value });
+  const stored = value === 'optimize' ? approvedMode : value;
+  await browser.storage.local.set({ [key]: stored });
   try {
     await reconcile();
-    return (await browser.storage.local.get(key))[key] === value;
+    return (await browser.storage.local.get(key))[key] === stored;
   } catch {
     if (previous === undefined) await browser.storage.local.remove(key);
     else await browser.storage.local.set({ [key]: previous });
@@ -69,7 +70,7 @@ async function setPaused(origin: string, paused: boolean) {
   const site = webSite(origin);
   if (!site || site.origin !== origin || !await allowed(site)) return false;
   const key = keyFor(site);
-  if (modeFor(site, (await browser.storage.local.get(key))[key], engine) === 'off') return false;
+  if (savedMode(site, (await browser.storage.local.get(key))[key], engine) === 'off') return false;
   if (paused) await browser.storage.local.set({ [pauseKey(site)]: true });
   else await browser.storage.local.remove(pauseKey(site));
   try {
@@ -86,7 +87,7 @@ async function start(url: string, tabId: number) {
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
   const settings = await browser.storage.local.get([key, pauseKey(site)]);
-  const mode = modeFor(site, settings[key], engine);
+  const mode = savedMode(site, settings[key], engine);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
   const pilot = mode === 'optimize' && supportsPilot(url, engine);
   const summary = await prepareSummary(tabId, site.origin);

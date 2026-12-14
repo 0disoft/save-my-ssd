@@ -58,12 +58,15 @@ test('ChatGPT scheduler preserves cancellation, immediate flush and fallback', a
   await command('stop');
 });
 
-test('changed draft signature keeps the original timer and disables adjustment', async t => {
+for (const [kind, patch] of [
+  ['callback', { callback: 'changed' }],
+  ['assets', { scheduler: 'unknown', draft: 'unknown' }],
+]) test('changed draft ' + kind + ' keeps the original timer and disables adjustment', async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   await setupDraftFixture(page);
-  const changed = { ...draftRule, callback: 'changed' };
+  const changed = { ...draftRule, ...patch };
   const command = action => page.evaluate('(' + observe.toString() + ')("chatgpt.com","' +
     action + '",' + JSON.stringify(changed) + ')');
   await command('start');

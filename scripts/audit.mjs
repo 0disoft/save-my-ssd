@@ -1,0 +1,62 @@
+import { relative } from 'node:path';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, globSync } from 'node:fs';
+import { unzipSync } from 'fflate';
+import { auditManifest } from './manifest.mjs';
+import { base, hash, pkg, sources } from './sources.mjs';
+
+const sums = [];
+function archive(kind, expected) {
+  const name = base + '-' + kind + '.zip';
+  const bytes = readFileSync('.output/' + name);
+  const seen = new Set();
+  const files = unzipSync(bytes, { filter: file => {
+    assert.ok(!seen.has(file.name), 'Duplicate ' + file.name);
+    seen.add(file.name);
+    return true;
+  } });
+  assert.deepEqual(Object.keys(files).sort(), expected.map(([path]) => path).sort());
+  for (const [path, contents] of expected) assert.equal(hash(files[path]), hash(contents), path);
+  sums.push(hash(bytes) + '  ' + name);
+  return files;
+}
+
+for (const engine of ['chrome', 'firefox']) {
+  const cwd = '.output/' + engine + '-mv3';
+  const expected = globSync('**/*', { cwd, withFileTypes: true }).filter(e => e.isFile())
+    .map(e => [e.parentPath, e.name]).map(([dir, name]) => {
+      const path = dir + '/' + name;
+      return [relative(cwd, path).replaceAll('\\', '/'), readFileSync(path)];
+    });
+  const files = archive(engine, expected);
+  const read = name => Buffer.from(files[name]).toString('utf8');
+  const manifest = JSON.parse(read('manifest.json'));
+  auditManifest(manifest, engine, pkg.version);
+  const required = new Set(['manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
+  for (const [size, path] of Object.entries(manifest.icons)) {
+    const image = Buffer.from(files[path]);
+    assert.equal(image.readUInt32BE(0), 0x89504e47);
+    assert.equal(image.readUInt32BE(16), Number(size));
+    assert.equal(image.readUInt32BE(20), Number(size));
+    required.add(path);
+  }
+  for (const html of ['popup.html', 'options.html']) {
+    const refs = [...read(html).matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(refs.some(r => r.endsWith('.js')) && refs.some(r => r.endsWith('.css')));
+    for (const ref of refs) {
+      assert.match(ref, /^\/(chunks\/[\w-]+\.js|assets\/[\w-]+\.css)$/);
+      required.add(ref.slice(1));
+    }
+  }
+  assert.deepEqual(new Set(Object.keys(files)), required);
+  for (const path of required) {
+    if (path.endsWith('.js')) assert.doesNotMatch(read(path),
+      /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval|importScripts)\s*\(/, path);
+  }
+}
+const src = archive('sources', sources());
+for (const name of ['package-lock.json', 'scripts/verify.mjs', 'tests/firefox.test.mjs', 'PRIVACY.md', 'RELEASE.md', 'CHANGELOG.md']) {
+  assert.ok(src[name]?.length, name);
+}
+writeFileSync('.output/' + base + '-sha256.txt', sums.join('\n') + '\n');
+console.log(sums.join('\n'));

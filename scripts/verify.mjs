@@ -1,0 +1,34 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { base, sources } from './sources.mjs';
+
+// This entry point deliberately uses only Node builtins, before npm ci.
+const cwd = mkdtempSync(join(tmpdir(), 'sms-verify-'));
+const npm = (...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {
+  cwd, stdio: 'inherit', windowsHide: true,
+});
+try {
+  for (const [name, bytes] of sources()) {
+    const file = join(cwd, name);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, bytes);
+  }
+  npm('ci', '--no-audit', '--no-fund');
+  npm('exec', '--offline', '--', 'playwright', 'install', 'chromium', 'firefox');
+  npm('run', 'check');
+  npm('test'); // pretest builds both packages from this clean directory
+  npm('run', 'audit:packages');
+  npm('run', 'bench');
+  npm('run', 'soak');
+  const target = join('.output', 'verified', base);
+  mkdirSync(target, { recursive: true });
+  for (const suffix of ['chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json']) {
+    const name = base + '-' + suffix;
+    cpSync(join(cwd, '.output', name), join(target, name));
+  }
+  console.log('Verified artifacts:', target);
+} finally {
+  rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
+}
