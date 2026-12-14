@@ -84,5 +84,34 @@ for (const engine of [chromium, firefox]) {
       gapMs: 0, candidates: 0, candidateBytes: 0,
     });
     assert.doesNotMatch(JSON.stringify(end), /secret|private/);
+    const light = await page.evaluate('(' + observe.toString() +
+      ')("claude.ai","start",null,"https:",true,null,true)');
+    assert.ok(light.light && light.automatic);
+    await page.evaluate(async () => {
+      localStorage.setItem('key', '한글'.repeat(100));
+      localStorage.setItem('key', '한글'.repeat(100));
+      try { localStorage.setItem('bad'); } catch { /* native error */ }
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('fixture');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = reject;
+      });
+      const tx = db.transaction('items', 'readwrite');
+      tx.objectStore('items').put({ private: 'sensitive' }, 'one');
+      tx.objectStore('items').put(new Uint8Array(42), 'two');
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = reject; });
+      db.close();
+    });
+    const summary = await run('stop');
+    assert.ok(isSnapshot(summary));
+    assert.equal(summary.localStorage.failed, 1);
+    assert.equal(summary.localStorage.succeeded, 2);
+    assert.equal(summary.traffic.localStorage.bytes, 1200);
+    assert.equal(summary.traffic.localStorage.sampled, 2);
+    assert.equal(summary.traffic.localStorage.repeats, 0);
+    assert.equal(summary.indexedDB.succeeded, 2);
+    assert.equal(summary.traffic.indexedDB.unknown, 1);
+    assert.equal(summary.traffic.indexedDB.bytes, 42);
+    assert.doesNotMatch(JSON.stringify(summary), /sensitive|private/);
   });
 }

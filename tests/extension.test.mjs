@@ -124,7 +124,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.10.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.11.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -247,6 +247,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await page.goto('https://fixture.example/next');
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
     assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).automatic));
+    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).light));
     const control = await ctx.newPage();
     await control.goto(url.replace('popup.html', 'options.html'));
     control.setDefaultTimeout(5000);
@@ -292,6 +293,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
     assert.equal(daily.calls, rounds);
     assert.equal(daily.sessions, rounds);
+    assert.equal(daily.detail.lightSessions, rounds);
     const extra = await ctx.newPage();
     await extra.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
     await extra.goto('https://fixture.example/close');

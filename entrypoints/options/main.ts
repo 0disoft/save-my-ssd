@@ -41,10 +41,11 @@ function renderSites() {
       name.append(t(' · 정책 변경으로 진단만 실행', ' · Policy changed, monitoring only'));
     }
     const labels: Record<Mode, string> = {
-      diagnose: t('자동 진단', 'Monitor'), optimize: t('진단 + 초안 간격 조정', 'Monitor + draft timing'),
+      diagnose: t('자동 진단 · 경량', 'Monitor · Light'), detailed: t('자동 진단 · 상세', 'Monitor · Detailed'),
+      optimize: t('진단 + 초안 간격 조정', 'Monitor + draft timing'),
       off: t('끄고 권한 반납', 'Disable and release access'),
     };
-    for (const value of ['diagnose', 'optimize', 'off'] as const) {
+    for (const value of ['diagnose', 'detailed', 'optimize', 'off'] as const) {
       if (modeFor(site, value, engine) === value) select.add(new Option(labels[value], value));
     }
     select.value = current;
@@ -97,7 +98,7 @@ function renderHistory() {
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value)));
   const values = days.map(() => 0);
   let calls = 0, bytes = 0, failures = 0;
-  let sessions = 0, legacy = 0, unfinished = 0, limited = 0;
+  let light = 0, sessions = 0, legacy = 0, unfinished = 0, limited = 0;
   for (const key of Object.keys(data).sort().reverse()) {
     if (!enabled.checked || !recent(key)) continue;
     const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
@@ -112,6 +113,7 @@ function renderHistory() {
     sessions += item.sessions;
     legacy += item.legacySessions;
     unfinished += item.partial + Object.keys(item.open).length;
+    light += item.detail?.lightSessions ?? 0;
     limited += item.detail?.limited ?? 0;
     const row = document.createElement('tr');
     for (const text of [date, host, number(item.calls), size(item.bytes), number(item.unknown), number(item.failures)]) {
@@ -124,6 +126,7 @@ function renderHistory() {
   id('empty').hidden = Boolean(rows.childElementCount);
   id('quality').textContent = [
     t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
+    light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
     unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
     limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
     legacy ? t('이전 기록 ' + number(legacy) + '회는 세부 항목 미측정', number(legacy) + ' legacy sessions without detail') : '',

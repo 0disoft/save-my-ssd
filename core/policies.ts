@@ -1,14 +1,14 @@
 import { webSite, type WebSite } from '../adapters/generic.ts';
 import { draftPolicy, supportsPilot } from '../adapters/chatgpt.ts';
 
-export type Mode = 'off' | 'diagnose' | 'optimize';
+export type Mode = 'off' | 'diagnose' | 'detailed' | 'optimize';
 export const prefix = 'auto:';
 export const keyFor = (site: WebSite) => prefix + site.origin;
 export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
 
 export function modeFor(site: WebSite, value: unknown, browserName: string): Mode {
   if (value === 'optimize' && supportsPilot(site.origin, browserName)) return value;
-  return value === 'diagnose' ? value : 'off';
+  return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }
 
 export const approvedMode = 'optimize@' + draftPolicy.id + '/' + draftPolicy.revision;
@@ -18,7 +18,7 @@ export function savedMode(site: WebSite, value: unknown, browserName: string): M
   if (value === approvedMode && supportsPilot(site.origin, browserName)) return 'optimize';
   if (site.origin + '/' === draftPolicy.url && typeof value === 'string' &&
       (value === 'optimize' || value.startsWith('optimize@'))) return 'diagnose';
-  return value === 'diagnose' ? value : 'off';
+  return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }
 
 export function entries(settings: Record<string, unknown>, browserName: string) {

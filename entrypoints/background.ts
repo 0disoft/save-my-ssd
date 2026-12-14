@@ -1,3 +1,4 @@
+import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
 import { draftRule, supportsPilot } from '../adapters/chatgpt';
 import { approvedMode, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
@@ -82,7 +83,7 @@ async function setPaused(origin: string, paused: boolean) {
   }
 }
 
-async function start(url: string, tabId: number) {
+async function start(url: string, tabId: number, current: () => boolean) {
   const site = webSite(url);
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
@@ -90,22 +91,19 @@ async function start(url: string, tabId: number) {
   const mode = savedMode(site, settings[key], engine);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
   const pilot = mode === 'optimize' && supportsPilot(url, engine);
+  if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin);
+  if (!current()) return false;
   await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, 'start', pilot ? draftRule : null, site.protocol, true, summary],
+    args: [site.host, 'start', pilot ? draftRule : null, site.protocol, true, summary, mode === 'diagnose'],
   });
   return true;
 }
 
 export default defineBackground(() => {
-  // Serialize permission changes, settings and starts across simultaneous tabs.
-  let tail = Promise.resolve();
-  const enqueue = (work: () => Promise<unknown>) => {
-    const next = tail.then(work).catch(() => false);
-    tail = next.then(() => {});
-    return next;
-  };
+  const enqueue = createDispatch();
+  const pending = new Map<number, object>();
   // MV3 workers can be recreated without onStartup. Repair registrations before
   // handling the first request, including after an interrupted settings change.
   let restoring = false;
@@ -129,8 +127,9 @@ export default defineBackground(() => {
     }
     if (message?.type === 'summary' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
+      if (!webSite(url)) return;
       void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged)).then(reply);
+        message.date, message.final, message.acknowledged), 'history:' + new URL(url).hostname).then(reply);
       return true;
     }
     if (options && message?.type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {
@@ -139,7 +138,13 @@ export default defineBackground(() => {
     }
     if (message?.type === 'auto-start' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
-      void enqueue(() => start(url, tabId)).then(reply);
+      const ticket = {};
+      pending.set(tabId, ticket);
+      const current = () => pending.get(tabId) === ticket;
+      void enqueue(() => start(url, tabId, current), 'tab:' + tabId).then(ok => {
+        if (current()) pending.delete(tabId);
+        reply(ok);
+      });
       return true;
     }
     if (message?.type === 'set-mode' && (options || sender.url === browser.runtime.getURL('/popup.html')) &&

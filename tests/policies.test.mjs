@@ -79,6 +79,10 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(await start(tab), true);
     assert.equal(starts.length, 1);
     assert.equal(starts[0][2], null);
+    assert.equal(starts[0][6], true);
+    assert.equal(await save('detailed'), true);
+    assert.deepEqual(await Promise.all([start(tab), start(tab)]), [false, true]);
+    assert.equal(starts.at(-1)[6], false);
     registered.clear();
     restart();
     assert.equal(await start(tab), true);

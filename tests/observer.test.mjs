@@ -135,11 +135,12 @@ test('rejects malformed, excessive or inconsistent page statistics', () => {
   const flow = { bytes: 1, exact: 1, sampled: 0, unknown: 0, idle: 0, repeats: 0, gapMs: 0,
     candidates: 0, candidateBytes: 0 };
   const valid = { running: true, compare: false, intact: true, committed: 1, aborted: 0,
-    automatic: false, background: { writes: 0, bytes: 0, idle: 0 },
+    light: false, automatic: false, background: { writes: 0, bytes: 0, idle: 0 },
     pilot: { state: 'off', writes: 0, adjusted: 0, reason: null, pending: 0 },
     elapsedMs: 10, traffic: { indexedDB: flow, localStorage: flow, sessionStorage: flow },
     indexedDB: row, localStorage: row, sessionStorage: row };
   assert.ok(isSnapshot(valid));
+  assert.equal(isSnapshot({ ...valid, light: true, compare: true }), false);
   for (const change of [{ reason: 'quota' }, { state: 'paused', reason: '__proto__' },
     { state: 'paused', reason: 'private data' }, { pending: -1 }, { pending: 1 }]) {
     assert.equal(isSnapshot({ ...valid, pilot: { ...valid.pilot, ...change } }), false);

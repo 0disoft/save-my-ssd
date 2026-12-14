@@ -5,7 +5,7 @@ import { mergeDaily, readDaily, validTotals } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
   indexedDB: 2, localStorage: 5, sessionStorage: 3, repeats: 3, candidateBytes: 50,
-  adjusted: 0, pilotSessions: 0, paused: 0, limited: 0 };
+  adjusted: 0, lightSessions: 0, pilotSessions: 0, paused: 0, limited: 0 };
 const first = crypto.randomUUID();
 const second = crypto.randomUUID();
 const save = (url, token, data, id = first, final = true) => saveSummary(url, token, data, id, day(), final);
@@ -18,6 +18,18 @@ test('legacy totals stay separate from partial v2 coverage and corrupt data is p
   assert.equal(next.calls, 13);
   assert.deepEqual(next.detail, totals);
   assert.equal(mergeDaily({ ...legacy, version: 7 }, first, totals, true), null);
+});
+
+test('v0.10 detail and pending checkpoints count as detailed sessions', () => {
+  const row = mergeDaily(undefined, first, totals, false);
+  delete row.detail.lightSessions;
+  delete row.open[first].lightSessions;
+  const closed = mergeDaily(row, first, totals, true);
+  assert.equal(closed.detail.lightSessions, 0);
+  assert.equal(closed.calls, totals.calls);
+  const mixed = mergeDaily(closed, second, { ...totals, lightSessions: 1, repeats: 0, candidateBytes: 0 }, true);
+  assert.equal(mixed.detail.lightSessions, 1);
+  assert.equal(mixed.sessions, 2);
 });
 
 test('interleaved checkpoints, retries and late messages are idempotent', () => {

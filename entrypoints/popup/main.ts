@@ -94,6 +94,11 @@ function renderMetrics(stats: Snapshot) {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
   }).join(' · ');
+  if (stats.light) {
+    byId('pattern').textContent = t('경량 진단', 'Light mode');
+    byId('simulation').textContent = t('반복 분석은 상세 진단에서 사용할 수 있습니다.', 'Switch to detailed monitoring for repeat analysis.');
+    byId('activity').textContent = t('30초 이상 유휴 중 ' + info.idle + '건', 'Idle ≥30s ' + info.idle + ' calls');
+  }
   const db = stats.indexedDB;
   const pending = calls(db) - db.succeeded - db.failed;
   const coverage = info.coverage === null ? t('산출 대상 없음', 'No values submitted') :

@@ -13,8 +13,9 @@ function counter(n: unknown): n is number {
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
-  if (!data || typeof data !== 'object' || Object.keys(data).length !== 13) return false;
+  if (!data || typeof data !== 'object' || Object.keys(data).length !== 14) return false;
   const s = data as Snapshot;
+  if (typeof s.light !== 'boolean' || (s.light && (s.compare || s.pilot?.state !== 'off'))) return false;
   const bg = s.background;
   if (typeof s.automatic !== 'boolean' || !bg || typeof bg !== 'object' || Object.keys(bg).length !== 3 ||
       !counter(bg.writes) || !counter(bg.bytes) || !counter(bg.idle) || bg.idle > bg.writes) return false;
@@ -40,6 +41,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
         (!s.compare && row.compared > 0)) return false;
     const finished = row.succeeded + row.failed;
     if (!validTraffic(s.traffic[store], row, store === 'indexedDB', s.elapsedMs)) return false;
+    if (s.light && s.traffic[store].repeats) return false;
     return store === 'indexedDB'
       ? finished <= calls(row) && row.compared === 0 && s.committed + s.aborted <= calls(row)
       : finished === calls(row) && row.adds === 0;

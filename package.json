@@ -1,15 +1,15 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
-    "check": "wxt prepare && tsc --noEmit",
-    "build": "wxt zip && wxt zip -b firefox --mv3 && node scripts/archive.mjs",
+    "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
+    "build": "node scripts/engine.mjs && wxt zip && wxt zip -b firefox --mv3 && node scripts/archive.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "pretest": "npm run build",
-    "bench": "node benchmarks/run.mjs",
-    "soak": "node benchmarks/soak.mjs",
+    "bench": "node scripts/engine.mjs && node benchmarks/run.mjs",
+    "soak": "node scripts/engine.mjs && node benchmarks/soak.mjs",
     "icons": "node scripts/icons.mjs",
     "audit:packages": "node scripts/audit.mjs",
     "verify": "node scripts/verify.mjs"
@@ -18,6 +18,7 @@
     "@types/node": "^26.6.12",
     "fflate": "0.8.4",
     "playwright": "^1.66.0",
+    "rolldown": "1.4.0",
     "typescript": "^7.0.2",
     "wxt": "^0.21.5"
   }

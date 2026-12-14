@@ -10,7 +10,7 @@ export function sources() {
   const paths = globSync([
     'package.json', 'package-lock.json', 'tsconfig.json', 'wxt.config.ts', 'sites.ts', 'readiness.ts',
     'README.md', 'STORAGE.md', 'PRIVACY.md', 'CHANGELOG.md', 'RELEASE.md',
-    '{adapters,core,ui}/**/*.ts', 'entrypoints/**/*.{ts,html,css}', 'public/icon/*.png',
+    '{adapters,core,ui,observers}/**/*.ts', 'entrypoints/**/*.{ts,html,css}', 'public/icon/*.png',
     '{scripts,tests,benchmarks}/**/*.mjs', 'benchmarks/*.md',
   ]);
   return paths.map(p => p.replaceAll('\\', '/')).sort().map(name => {

@@ -122,6 +122,7 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   assert.equal(daily.sessions, expected);
   assert.equal(daily.calls, expected);
   assert.equal(daily.detail.localStorage, expected);
+  assert.equal(daily.detail.lightSessions, expected);
   assert.equal(await run('browser.permissions.contains({origins:["http://127.0.0.1/*"]})'), false);
   await navigate(page, origin + '/off');
   assert.equal(await evaluate(page, active), false);

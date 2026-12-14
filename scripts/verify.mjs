@@ -20,6 +20,7 @@ try {
   npm('run', 'check');
   npm('test'); // pretest builds both packages from this clean directory
   npm('run', 'audit:packages');
+  execFileSync(process.execPath, ['benchmarks/startup.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'bench');
   npm('run', 'soak');
   const target = join('.output', 'verified', base);

@@ -2,7 +2,7 @@
 const base = ['calls', 'bytes', 'failures', 'unknown'] as const;
 export const fields = [...base, 'durationMs', 'indexedDB', 'localStorage', 'sessionStorage',
   'dbBytes', 'localBytes', 'sessionBytes', 'repeats', 'candidateBytes', 'adjusted',
-  'pilotSessions', 'paused', 'limited'] as const;
+  'pilotSessions', 'paused', 'limited', 'lightSessions'] as const;
 type Base = Record<typeof base[number], number>;
 export type Totals = Record<typeof fields[number], number>;
 type Legacy = Base & { sessions: number };
@@ -30,12 +30,19 @@ export function validTotals(value: unknown, sessions = 1): value is Totals {
     r.indexedDB + r.localStorage + r.sessionStorage === r.calls &&
     r.dbBytes + r.localBytes + r.sessionBytes === r.bytes &&
     r.repeats <= r.calls && r.candidateBytes <= r.bytes &&
-    r.pilotSessions <= sessions && r.paused <= r.pilotSessions && r.limited <= sessions;
+    (r.lightSessions < sessions || (!r.repeats && !r.candidateBytes)) &&
+    r.lightSessions + r.pilotSessions <= sessions && r.paused <= r.pilotSessions && r.limited <= sessions;
 }
 
 export function readDaily(value: unknown): Daily | null {
   if (!value || typeof value !== 'object') return null;
-  const r = value as Daily;
+  let r = value as Daily;
+  // v0.10 measured every session in detail, including its saved checkpoints.
+  if (r.version === 2 && r.detail && !Object.hasOwn(r.detail, 'lightSessions') && r.open) {
+    const upgrade = (old: Totals) => ({ ...old, lightSessions: 0 });
+    r = { ...r, detail: upgrade(r.detail),
+      open: Object.fromEntries(Object.entries(r.open).map(([id, old]) => [id, upgrade(old)])) };
+  }
   if (!validBase(r) || !counter(r.sessions) || !r.sessions || r.sessions > r.calls) return null;
   if (!('version' in value) && Object.keys(value).length === 5) {
     return { ...r, version: 2, legacySessions: r.sessions, partial: 0, detail: null, open: {}, closed: [] };
@@ -79,7 +86,7 @@ export function mergeDaily(value: unknown, id: string, totals: Totals, final: bo
       next.closed = [...row.closed.slice(-31), oldest];
     }
     delete next.open[id];
-    next.open[id] = totals;
+    next.open[id] = { ...totals };
   }
   return readDaily(next);
 }

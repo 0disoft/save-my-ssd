@@ -72,11 +72,13 @@
       <div class="policy-row">
         <select id="mode" aria-label="사이트 자동 실행 모드" data-label="Automatic monitoring mode">
           <option value="off" data-en="Off">자동 실행 끔</option>
-          <option value="diagnose" data-en="Monitor">자동 진단</option>
+          <option value="diagnose" data-en="Monitor · Light">자동 진단 · 경량</option>
+          <option value="detailed" data-en="Monitor · Detailed">자동 진단 · 상세</option>
           <option value="optimize" id="pilot-mode" data-en="Monitor + draft timing" hidden disabled>진단 + 초안 간격 조정</option>
         </select>
         <button id="apply" type="button" data-en="Apply">적용</button>
       </div>
+      <p data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
       <p id="risk" hidden data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits.">새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
       <p role="status" id="policy-feedback"></p>

@@ -30,7 +30,9 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     }
     pilot.hidden = modeFor(site, 'optimize', engine) !== 'optimize';
     pilot.disabled = pilot.hidden || disableOnly;
-    mode.querySelector<HTMLOptionElement>('[value="diagnose"]')!.disabled = disableOnly;
+    for (const option of mode.options) {
+      if (option.value === 'diagnose' || option.value === 'detailed') option.disabled = disableOnly;
+    }
     mode.value = active;
     const paused = (await browser.storage.local.get(pauseKey(site)))[pauseKey(site)];
     title.textContent = t('사이트 설정 · ', 'Site settings · ') + (paused ? t('일시 중지', 'Paused') : mode.selectedOptions[0]?.textContent);
