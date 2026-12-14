@@ -60,3 +60,12 @@ body { max-height: 590px; overflow-y: auto }
 #pilot-status { color: var(--accent); font-weight: 600; font-size: 12px }
 #safety, #status[data-state="safe"] { color: var(--warning) }
 #disable { margin-top: 9px; background: var(--paper); color: var(--accent); padding: 6px; font-size: 13px }
+h1, #origin { min-width: 0; overflow-wrap: anywhere; word-break: break-all }
+#status { flex: none }
+#automation { padding: 10px 0; border-top: 1px solid var(--line); margin-top: 6px }
+#automation p, #source { font-size: 12px }
+.policy-row { display: flex; gap: 8px; margin-top: 10px }
+#mode { flex: 1; min-width: 0; padding: 6px; font: inherit; border: 1px solid var(--line); border-radius: 8px }
+#apply { width: auto; padding: 7px 16px }
+#automation #risk, #policy-feedback { color: var(--warning) }
+#background.frequent { color: var(--warning); font-weight: 600 }

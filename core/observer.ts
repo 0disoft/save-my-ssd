@@ -10,6 +10,8 @@ export type Traffic = {
   repeats: number; gapMs: number; candidates: number; candidateBytes: number;
 };
 export type Snapshot = {
+  automatic: boolean;
+  background: { writes: number; bytes: number; idle: number };
   pilot: Pilot;
   elapsedMs: number;
   traffic: Record<'indexedDB' | 'localStorage' | 'sessionStorage', Traffic>;
@@ -25,20 +27,23 @@ export type Snapshot = {
 
 // This whole function runs in MAIN via scripting.executeScript. Keep it self-contained.
 // No runtime messaging, storage writes, request payload copies or periodic tasks.
-export function observe(host: string, command: Command, rule?: DraftRule | null): Snapshot | null {
-  if (location.protocol !== 'https:' || location.host !== host || window !== window.top) return null;
-  const slot = Symbol.for('save-my-ssd.observer.v5');
+export function observe(host: string, command: Command, rule?: DraftRule | null,
+  protocol = 'https:', automatic = false): Snapshot | null {
+  if (!['https:', 'http:'].includes(protocol) || location.protocol !== protocol ||
+      location.host !== host || window !== window.top) return null;
+  const slot = Symbol.for('save-my-ssd.observer.v6');
   const scope = window as Window & { [slot]?: (stop: boolean, disable?: boolean) => Snapshot };
   const existing = scope[slot];
   if (existing) return existing(command === 'stop', command === 'disable');
   if (command !== 'start' && command !== 'compare') return null;
-  if (['v2','v3','v4'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
+  if (['v2','v3','v4','v5'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
 
   const counts = (): Counts => ({ sets: 0, adds: 0, deletes: 0, clears: 0,
     succeeded: 0, failed: 0, compared: 0, duplicates: 0 });
   const traffic = (): Traffic => ({ bytes: 0, exact: 0, sampled: 0, unknown: 0, idle: 0,
     repeats: 0, gapMs: 0, candidates: 0, candidateBytes: 0 });
   const stats: Snapshot = {
+    automatic, background: { writes: 0, bytes: 0, idle: 0 },
     pilot: { state: rule && location.href === 'https://chatgpt.com/' ? 'waiting' : 'off',
       writes: 0, adjusted: 0, reason: null, pending: 0 },
     elapsedMs: 0,
@@ -119,6 +124,11 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
 
   function measure(row: Traffic, value: unknown, at: number, web = false) {
     if (at - lastInput >= 30000) row.idle++;
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) {
+      stats.background.writes++;
+      if (at - lastInput >= 30000) stats.background.idle++;
+    }
     let bytes: number | undefined;
     try {
       if (!web || typeof value === 'string') bytes = estimate(value);
@@ -128,6 +138,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
       return;
     }
     row.bytes += bytes;
+    if (hidden) stats.background.bytes += bytes;
     if ((typeof value === 'string' && value.length <= 256) || value instanceof Blob ||
         value instanceof ArrayBuffer || ArrayBuffer.isView(value)) row.exact++;
     else row.sampled++;
@@ -197,7 +208,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
   // A Web Lock excludes racing pilots. Presence messages also protect an
   // observation-only tab. Messages can only cause a fallback, never activation.
   function coordinate() {
-    if (host !== 'chatgpt.com') return;
+    if (location.origin !== 'https://chatgpt.com') return;
     try {
       channel = new BroadcastChannel('save-my-ssd.draft.v5');
       channel.onmessage = ({ data }) => {
@@ -326,7 +337,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
   }
 
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if (host !== 'chatgpt.com' || args[1] !== 'codex.browser.persistedAtomState' ||
+    if (location.origin !== 'https://chatgpt.com' || args[1] !== 'codex.browser.persistedAtomState' ||
         store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
     const value = args[0];
     if (pilot.state !== 'off') {
@@ -469,6 +480,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
     }
     if (scope[slot] === snapshot) delete scope[slot];
     window.removeEventListener('pagehide', stop, true);
+    window.removeEventListener('save-my-ssd:stop-auto-v6', stop, true);
   }
   function snapshot(end: boolean, disable = false): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
@@ -478,7 +490,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
     if (disable) pause('manual');
     if (end) stop();
     stats.elapsedMs = now() - started;
-    return { ...stats, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
+    return { ...stats, background: { ...stats.background }, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
       localStorage: { ...stats.traffic.localStorage }, sessionStorage: { ...stats.traffic.sessionStorage } },
       indexedDB: { ...stats.indexedDB },
       localStorage: { ...stats.localStorage }, sessionStorage: { ...stats.sessionStorage } };
@@ -504,6 +516,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
     Object.defineProperty(scope, slot, { value: snapshot, configurable: true });
     for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
     window.addEventListener('pagehide', stop, { once: true, capture: true });
+    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v6', stop, { once: true, capture: true });
     coordinate();
     return snapshot(false);
   } catch (error) {

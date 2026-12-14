@@ -25,7 +25,7 @@ async function command(page, action, enable = true) {
 async function arm(page) {
   await command(page, 'start');
   await page.evaluate(() => write());
-  await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v5')](false).pilot.state === 'active');
+  await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v6')](false).pilot.state === 'active');
 }
 
 async function paused(page, reason) {

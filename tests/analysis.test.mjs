@@ -27,12 +27,15 @@ for (const engine of [chromium, firefox]) {
       localStorage.removeItem('draft');
       localStorage.setItem('draft', 'a');
       window.clock = 60000;
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
       sessionStorage.setItem('draft', 'b');
       document.dispatchEvent(new Event('input', { bubbles: true }));
       sessionStorage.setItem('different', 'c');
+      delete document.visibilityState;
     });
     const stats = await run('read');
     assert.ok(isSnapshot(stats));
+    assert.deepEqual(stats.background, { writes: 2, bytes: 2, idle: 1 });
     assert.deepEqual(stats.traffic.localStorage, {
       bytes: 8206, exact: 3, sampled: 1, unknown: 0, idle: 0, repeats: 2,
       gapMs: 601, candidates: 1, candidateBytes: 10,

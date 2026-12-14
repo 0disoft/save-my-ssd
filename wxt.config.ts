@@ -11,8 +11,9 @@ export default defineConfig({
       },
     }),
     name: 'Save My SSD',
-    description: 'AI 채팅 저장 활동을 분석하고 호환되는 ChatGPT 새 채팅에서 초안 저장 간격을 선택적으로 조정합니다.',
-    permissions: ['activeTab', 'scripting'],
+    description: '웹사이트별 저장 요청과 유휴 활동을 분석합니다. 선택한 사이트에서만 자동 진단을 실행합니다.',
+    permissions: ['activeTab', 'scripting', 'storage'],
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: 'Save My SSD · 현재 탭 확인' },
   }),
 });

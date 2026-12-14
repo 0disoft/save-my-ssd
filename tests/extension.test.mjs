@@ -2,12 +2,12 @@ import { setupDraftFixture } from './draft-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
 
-async function openPopup(t, prepare) {
-  const dir = resolve('.output/chrome-mv3');
+async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3')) {
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true,
     args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + dir],
@@ -48,13 +48,13 @@ async function openPopup(t, prepare) {
       return document.body.innerText;
     }
     await session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({
-      id: 1, method: 'Runtime.evaluate', params: {
+      id: 1, method: 'Runtime.evaluate', params: { userGesture: true,
         expression: '(async()=>{' + expression + ';return (' + readPopup.toString() + ')()})()', awaitPromise: true,
       },
     }) });
     return response;
   }
-  return { evaluatePopup, page, ctx };
+  return { evaluatePopup, page, ctx, url };
 }
 
 test('Chromium toolbar checks storage APIs without touching the chat', { timeout: 15000 }, async t => {
@@ -74,7 +74,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     localStorage.setItem('draft', 'original');
     sessionStorage.clear();
   });
-  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v5')](false));
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
@@ -83,7 +83,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
-  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v5')]), 'undefined');
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v6')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -91,13 +91,15 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
 });
 
 for (const browser of ['chrome', 'firefox']) {
-  test(browser + ' package is popup-only with temporary tab access', async () => {
+  test(browser + ' package requests only optional host access and has no static content script', async () => {
     const dir = resolve('.output/' + browser + '-mv3');
     const manifest = JSON.parse(await readFile(resolve(dir, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, 3);
     assert.equal(manifest.action.default_popup, 'popup.html');
-    assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting']);
-    for (const key of ['host_permissions', 'content_scripts', 'background']) {
+    assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'scripting', 'storage']);
+    assert.deepEqual(manifest.optional_host_permissions.sort(), ['http://*/*', 'https://*/*']);
+    assert.ok(manifest.background);
+    for (const key of ['host_permissions', 'content_scripts']) {
       assert.equal(manifest[key], undefined);
     }
     const html = await readFile(resolve(dir, 'popup.html'), 'utf8');
@@ -120,7 +122,9 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.5.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.6.0' }) },
+      storage: { local: { get: async () => ({}) } },
+      permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
       scripting: { executeScript: async ({ func, args }) => {
         if (++window.calls === 1) throw Error('denied');
@@ -141,6 +145,13 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('[data-state="ready"]').waitFor();
   assert.equal(await page.locator('#site').innerText(), 'Claude');
   assert.equal(await page.locator('dd[data-ok="true"]').count(), 3);
+  await page.locator('#policy-title').click();
+  await page.locator('#mode').selectOption('diagnose');
+  await page.locator('#apply').click();
+  await page.getByText(/권한 요청을 취소/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.requested), ['https://claude.ai/*']);
+  assert.equal(await page.locator('#pilot-mode').isDisabled(), true);
+  await page.locator('#policy-title').click();
   assert.deepEqual(await page.evaluate(() => [
     document.querySelector('textarea').value, localStorage.getItem('draft'),
   ]), ['untouched', 'original']);
@@ -160,7 +171,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('#toggle').click();
   await page.locator('[data-state="stopped"]').waitFor();
   const before = await page.evaluate(() => window.calls);
-  await page.evaluate(() => { window.tab.url = 'https://example.org/'; });
+  await page.evaluate(() => { window.tab.url = 'about:config'; });
   await page.locator('#retry').click();
   await page.locator('[data-state="unsupported"]').waitFor();
   assert.equal(await page.locator('#apis').isVisible(), false);
@@ -189,4 +200,63 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await evaluatePopup("document.querySelector('#toggle').click()");
   assert.deepEqual(await page.evaluate(() => saves), ['test']);
   assert.ok(await page.evaluate(() => original[0] === setTimeout && original[1] === clearTimeout));
+});
+
+test('Chromium diagnoses a generic HTTP origin without host grants', { timeout: 15000 }, async t => {
+  const { evaluatePopup, page } = await openPopup(t, async tab => {
+    await tab.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await tab.goto('http://example.org:8080/private/path?key=secret');
+  });
+  const text = await evaluatePopup('');
+  assert.match(text, /example.org:8080/);
+  assert.doesNotMatch(text, /private|secret|간격 조정/);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
+  await page.evaluate(() => localStorage.setItem('key', 'hello'));
+  assert.match(await evaluatePopup("document.querySelector('#retry').click()"), /5 B/);
+});
+
+// Test an approved synthetic origin without accepting any real permission prompt.
+test('Chromium registers, scopes and removes automatic observation', { timeout: 20000 }, async t => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'sms-grant-'));
+  try {
+    await cp(resolve('.output/chrome-mv3'), dir, { recursive: true });
+    const path = resolve(dir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(path, 'utf8'));
+    manifest.host_permissions = ['https://fixture.example/*'];
+    await writeFile(path, JSON.stringify(manifest));
+    const { page, evaluatePopup, ctx, url } = await openPopup(t, async tab => {
+      await tab.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+      await tab.goto('https://fixture.example/first');
+    }, dir);
+    assert.match(await evaluatePopup(''), /자동 실행 끔/);
+    const enabled = await evaluatePopup(`
+      document.querySelector('#automation').open = true;
+      const mode = document.querySelector('#mode');
+      mode.value = 'diagnose';
+      mode.dispatchEvent(new Event('change'));
+      document.querySelector('#apply').click();
+      while (mode.disabled) await new Promise(r => setTimeout(r, 25));
+    `);
+    assert.match(enabled, /사이트 설정 · 자동 진단/);
+    await page.goto('https://fixture.example:8888/other-port');
+    await page.waitForLoadState('networkidle');
+    assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v6')]), 'undefined');
+    await page.goto('https://fixture.example/next');
+    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).automatic));
+    const control = await ctx.newPage();
+    await control.goto(url);
+    // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.
+    await control.evaluate(() => chrome.storage.local.remove('auto:https://fixture.example'));
+    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await control.evaluate(() => chrome.runtime.sendMessage({
+      type: 'set-mode', origin: 'https://fixture.example', mode: 'off',
+    }));
+    assert.deepEqual(await control.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
+    await ctx.close();
+  } finally {
+    assert.equal(resolve(dir, '..'), resolve(tmpdir()));
+    assert.match(dir.slice(resolve(tmpdir()).length + 1), /^sms-grant-[a-z0-9]+$/i);
+    await rm(dir, { recursive: true, force: true });
+  }
 });

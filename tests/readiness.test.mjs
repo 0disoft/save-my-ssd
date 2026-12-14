@@ -29,8 +29,8 @@ test('no injection for unavailable tabs, other origins or unsupported browsers',
   for (const missing of [undefined, {}, { id: 1 }, { url: tab.url }, { ...tab, id: -1 }]) {
     assert.equal((await checkTab(async () => missing, inspect, 'chrome')).state, 'unavailable');
   }
-  for (const url of ['https://chatgpt.com.example.org/', 'http://claude.ai/', 'https://constructor/',
-    'https://chatgpt.com:9443/', 'about:config', 'chrome://extensions', 'bad url', 'https://grok.com@example.org/']) {
+  for (const url of ['https://addons.mozilla.org/', 'https://chromewebstore.google.com/',
+    'file:///test', 'about:config', 'chrome://extensions', 'bad url', 'https://grok.com@example.org/']) {
     assert.equal((await checkTab(async () => ({ id: 1, url }), inspect, 'firefox')).state, 'unsupported');
   }
   assert.equal((await checkTab(active, inspect, 'unknown')).state, 'unsupported');

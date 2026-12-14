@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { webSite } from '../adapters/generic.ts';
+import { keyFor, modeFor, registration } from '../core/policies.ts';
+
+test('generic origins are normalized without paths, wildcard access or special schemes', () => {
+  const site = webSite('https://Notes.Example:9443/chat/private?q=secret#title');
+  assert.equal(keyFor(site), 'auto:https://notes.example:9443');
+  assert.deepEqual(registration(site).matches, ['https://notes.example/*']);
+  assert.notEqual(keyFor(site), keyFor(webSite('https://notes.example/')));
+  for (const url of ['about:blank', 'ftp://ftp.example', 'file:///doc', 'chrome-extension://id/page',
+    'blob:https://chatgpt.com/id', 'https://*.example/', 'https://user@example.org']) assert.equal(webSite(url), undefined);
+  for (const url of ['http://chatgpt.com/', 'https://chatgpt.com.evil/', 'https://chatgpt.com:8888/']) {
+    assert.equal(modeFor(webSite(url), 'optimize', 'chrome'), 'off');
+  }
+});
+
+for (const engine of ['chrome', 'firefox']) {
+  test(engine + ' background reconciles permissions, origins, browser modes and registration failures', async () => {
+    const handlers = {};
+    const listener = key => ({ addListener: fn => { handlers[key] = fn; } });
+    const data = {};
+    const grants = new Set();
+    const registered = new Map();
+    const starts = [];
+    const popup = { url: 'extension://test/popup.html', id: 'test' };
+    const origin = 'https://site.example';
+    const pattern = origin + '/*';
+    const tab = { url: origin + '/path', id: 'test', frameId: 0, tab: { id: 3 } };
+    const mock = {
+      runtime: { id: 'test', getURL: path => 'extension://test' + path,
+        onStartup: listener('startup'), onInstalled: listener('install'), onMessage: listener('message') },
+      storage: { local: {
+        get: async key => key === null ? { ...data } : { [key]: data[key] },
+        set: async entry => Object.assign(data, entry),
+        remove: async key => { delete data[key]; },
+      } },
+      permissions: { onRemoved: listener('removed'),
+        contains: async ({ origins }) => grants.has(origins[0]),
+        remove: async ({ origins }) => grants.delete(origins[0]) },
+      scripting: {
+        getRegisteredContentScripts: async () => [...registered.values()],
+        registerContentScripts: async ([item]) => {
+          if (item.matches[0].includes('broken')) throw Error('registration');
+          registered.set(item.id, item);
+        },
+        unregisterContentScripts: async ({ ids }) => ids.forEach(id => registered.delete(id)),
+        executeScript: async params => { starts.push(params.args); },
+      },
+    };
+    runInNewContext(await readFile('.output/' + engine + '-mv3/background.js', 'utf8'), { browser: mock, URL });
+    const send = (sender, msg) => new Promise(resolve => {
+      if (!handlers.message(msg, sender, resolve)) resolve(false);
+    });
+    const save = (mode, address = origin) => send(popup, { type: 'set-mode', origin: address, mode });
+    const start = sender => send(sender, { type: 'auto-start' });
+    assert.equal(await save('diagnose'), false);
+    grants.add(pattern);
+    assert.equal(await save('optimize'), false);
+    assert.equal(await save('diagnose'), true);
+    assert.equal(registered.size, 1);
+    for (const changed of [{ frameId: 1 }, { tab: { id: 3, incognito: true } }, { url: origin + ':8080/' },
+      { id: 'other' }, { url: 'https://other.example/' }]) assert.equal(await start({ ...tab, ...changed }), false);
+    assert.equal(await start(tab), true);
+    assert.equal(starts.length, 1);
+    assert.equal(starts[0][2], null);
+    registered.clear();
+    handlers.install({ reason: 'update' });
+    await start(tab);
+    assert.equal(registered.size, 1);
+    handlers.removed({ origins: [pattern] });
+    assert.equal(await start(tab), false);
+    assert.equal(registered.size, 0);
+    assert.deepEqual(data, {});
+    assert.equal(await save('diagnose', origin + ':8080'), true);
+    assert.equal(await save('diagnose'), true);
+    assert.equal(await save('off'), true);
+    assert.equal(registered.size, 1);
+    assert.ok(grants.has(pattern));
+    assert.equal(await save('off', origin + ':8080'), true);
+    assert.equal(registered.size, 0);
+    assert.ok(!grants.has(pattern));
+    grants.add('https://broken.example/*');
+    assert.equal(await save('diagnose', 'https://broken.example'), false);
+    assert.deepEqual(data, {});
+    assert.ok(!grants.has('https://broken.example/*'));
+    grants.add('https://chatgpt.com/*');
+    assert.equal(await save('optimize', 'https://chatgpt.com'), engine === 'chrome');
+    if (engine === 'chrome') {
+      await start({ ...tab, url: 'https://chatgpt.com/c/id' });
+      assert.equal(starts.at(-1)[2], null);
+      await start({ ...tab, url: 'https://chatgpt.com/' });
+      assert.ok(starts.at(-1)[2]?.scheduler);
+    }
+  });
+}

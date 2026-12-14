@@ -19,6 +19,7 @@
       <p id="message">사이트를 확인하고 있습니다.</p>
       <p id="pilot-status" hidden></p>
       <p id="safety" hidden></p>
+      <p id="source" hidden></p>
       <button id="disable" type="button" hidden>간격 조정만 끄기</button>
       <dl id="apis" hidden>
         <div><dt>IndexedDB</dt><dd id="indexedDB"></dd></div>
@@ -46,6 +47,7 @@
         </table>
         <p id="transactions"></p>
         <p id="duplicates"></p>
+        <p id="background"></p>
         <details><summary>메서드별 호출</summary><div id="methods"></div></details>
       </div>
     </section>
@@ -59,6 +61,21 @@
       <button id="retry" disabled>현재 탭 다시 확인</button>
       <button id="toggle" hidden>관측 시작</button>
     </div>
+    <details id="automation" hidden>
+      <summary id="policy-title">사이트 자동 실행</summary>
+      <p id="origin"></p>
+      <div class="policy-row">
+        <select id="mode" aria-label="사이트 자동 실행 모드">
+          <option value="off">자동 실행 끔</option>
+          <option value="diagnose">자동 진단</option>
+          <option value="optimize" id="pilot-mode" hidden disabled>진단 + 초안 간격 조정</option>
+        </select>
+        <button id="apply" type="button">적용</button>
+      </div>
+      <p id="risk" hidden>새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
+      <p>다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
+      <p role="status" id="policy-feedback"></p>
+    </details>
     <p class="notice">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
   </main>
   <script type="module" src="./main.ts"></script>

@@ -13,8 +13,11 @@ function counter(n: unknown): n is number {
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
-  if (!data || typeof data !== 'object' || Object.keys(data).length !== 11) return false;
+  if (!data || typeof data !== 'object' || Object.keys(data).length !== 13) return false;
   const s = data as Snapshot;
+  const bg = s.background;
+  if (typeof s.automatic !== 'boolean' || !bg || typeof bg !== 'object' || Object.keys(bg).length !== 3 ||
+      !counter(bg.writes) || !counter(bg.bytes) || !counter(bg.idle) || bg.idle > bg.writes) return false;
   const pilot = s.pilot;
   if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 5 ||
       !['off', 'waiting', 'active', 'paused'].includes(pilot.state) ||
@@ -29,7 +32,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       Object.keys(s.traffic).length !== stores.length) return false;
   if (typeof s.running !== 'boolean' || typeof s.compare !== 'boolean' ||
       typeof s.intact !== 'boolean' || !counter(s.committed) || !counter(s.aborted)) return false;
-  return stores.every(store => {
+  const valid = stores.every(store => {
     const row = s[store];
     if (!row || typeof row !== 'object' || Object.keys(row).length !== fields.length ||
         !fields.every(key => counter(row[key]))) return false;
@@ -41,6 +44,9 @@ export function isSnapshot(data: unknown): data is Snapshot {
       ? finished <= calls(row) && row.compared === 0 && s.committed + s.aborted <= calls(row)
       : finished === calls(row) && row.adds === 0;
   });
+  return valid && bg.writes <= stores.reduce((n, k) => n + s[k].sets + s[k].adds, 0) &&
+    bg.bytes <= stores.reduce((n, k) => n + s.traffic[k].bytes, 0) &&
+    bg.idle <= stores.reduce((n, k) => n + s.traffic[k].idle, 0);
 }
 
 function validTraffic(t: Traffic, row: Counts, db: boolean, elapsed: number) {

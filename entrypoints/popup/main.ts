@@ -1,5 +1,7 @@
 import { checkTab, inspectAPIs } from '../../readiness';
-import { sites } from '../../sites';
+import { sites, siteFor } from '../../sites';
+import { webSite } from '../../adapters/generic';
+import { showPolicy } from './policy';
 import { observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
@@ -12,7 +14,7 @@ const messages = {
   blocked: ['확인 제한', '저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.'],
   unavailable: ['접근 불가', '일반 웹페이지에서 팝업을 다시 열어 주세요.'],
   denied: ['확인 실패', '사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.'],
-  unsupported: ['대상 외', '지원 사이트 · ' + Object.values(sites).map(site => site.name).join(', ')],
+  unsupported: ['대상 외', '일반 HTTP·HTTPS 웹페이지에서 사용할 수 있습니다. 브라우저 내부 페이지와 확장 스토어는 제외됩니다.'],
   changed: ['탭 변경', '페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.'],
   running: ['관측 중', '팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.'],
   limited: ['관측 제한', '일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.'],
@@ -36,6 +38,10 @@ function status(state: keyof typeof messages) {
 }
 
 function renderMetrics(stats: Snapshot) {
+  if (stats.automatic && stats.running) {
+    byId('source').textContent = '사이트 설정으로 시작했습니다. 관측 중지는 현재 문서에만 적용됩니다.';
+    byId('source').hidden = false;
+  }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
     const label = !stats.running ? '종료' : pilot.state === 'off' ? '관측만' :
@@ -59,6 +65,11 @@ function renderMetrics(stats: Snapshot) {
     (info.hourlyBytes === null ? '1분 이상 표본이 필요합니다.' : '시간당 환산 ' + size(info.hourlyBytes));
   byId('activity').textContent = '30초 이상 유휴 중 ' + info.idle + '건 · 반복 ' + info.repeats + '건' +
     (info.meanGap === null ? '' : ' · 평균 간격 ' + info.meanGap + 'ms');
+  const bg = stats.background;
+  byId('background').textContent = '숨긴 탭 요청 ' + bg.writes + '건 · 추정 ' + size(bg.bytes) +
+    ' · 이 중 유휴 ' + bg.idle + '건';
+  byId('background').classList.toggle('frequent', bg.idle >= 10);
+  if (bg.idle >= 10) byId('background').append(' · 백그라운드 유휴 저장 반복');
   byId('breakdown').textContent = stores.map(key => {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
@@ -104,6 +115,7 @@ let running = false;
 async function refresh(command: Command = 'read') {
   if (toggle.disabled) return;
   retry.disabled = toggle.disabled = true;
+  byId('source').hidden = byId('automation').hidden = true;
   disable.hidden = byId('safety').hidden = true;
   byId('pilot-status').hidden = byId('experiment').hidden = true;
   toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
@@ -121,21 +133,25 @@ async function refresh(command: Command = 'read') {
     if (!tab) return status('unavailable');
     const result = await checkTab(
       activeTab,
-      async (tabId, host) => {
+      async (tabId, host, protocol) => {
         const [frame] = await browser.scripting.executeScript({
-          target: { tabId }, func: inspectAPIs, args: [host],
+          target: { tabId }, func: inspectAPIs, args: [host, protocol],
         });
         return frame?.result;
       },
       import.meta.env.BROWSER, tab,
     );
-    if ('host' in result) byId('site').textContent = sites[result.host].name;
-    if (!('apis' in result) || tab?.id == null || !tab.url) return status(result.state);
-    const eligible = sites[result.host].policy === 'draft-pilot' && result.apis.indexedDB &&
+    const site = tab.url && webSite(tab.url);
+    const known = tab.url && siteFor(tab.url);
+    if ('host' in result) byId('site').textContent = known ? sites[known].name : result.host;
+    if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
+    if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
+    const eligible = known && sites[known].policy === 'draft-pilot' && result.apis.indexedDB &&
       supportsPilot(tab.url, import.meta.env.BROWSER);
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const [frame] = await browser.scripting.executeScript({
-      target: { tabId: tab.id }, world: 'MAIN', func: observe, args: [result.host, command, enable ? draftRule : null],
+      target: { tabId: tab.id }, world: 'MAIN', func: observe,
+      args: [result.host, command, enable ? draftRule : null, site.protocol],
     });
     const current = await activeTab();
     if (current?.id !== tab.id || current.url !== tab.url) return status('changed');
@@ -159,6 +175,7 @@ async function refresh(command: Command = 'read') {
     optimize.checked = false;
     toggle.textContent = running ? '관측 중지' : '관측 시작';
     retry.textContent = running ? '결과 갱신' : '다시 확인';
+    if (!tab.incognito) await showPolicy(site, () => refresh());
   } catch {
     status('denied');
   } finally {
