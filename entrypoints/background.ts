@@ -1,7 +1,7 @@
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
-import { draftRule, supportsPilot } from '../adapters/chatgpt';
-import { approvedMode, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
+import { grant, policyFor } from '../core/registry';
+import { entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
 import { changeHost, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
 
@@ -52,7 +52,7 @@ async function update(origin: string, value: unknown) {
   }
   if (!await allowed(site)) return false;
   const previous = (await browser.storage.local.get(key))[key];
-  const stored = value === 'optimize' ? approvedMode : value;
+  const stored = value === 'optimize' ? grant(policyFor(origin, engine)!) : value;
   await browser.storage.local.set({ [key]: stored });
   try {
     await reconcile();
@@ -90,13 +90,13 @@ async function start(url: string, tabId: number, current: () => boolean) {
   const settings = await browser.storage.local.get([key, pauseKey(site)]);
   const mode = savedMode(site, settings[key], engine);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
-  const pilot = mode === 'optimize' && supportsPilot(url, engine);
+  const pilot = mode === 'optimize' && policyFor(url, engine);
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin);
   if (!current()) return false;
   await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, 'start', pilot ? draftRule : null, site.protocol, true, summary, mode === 'diagnose'],
+    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode === 'diagnose'],
   });
   return true;
 }
@@ -106,11 +106,11 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   const tab = await browser.tabs.get(tabId);
   const site = tab.url && webSite(tab.url);
   if (!site || !tab.active || site.origin !== origin) return null;
-  const rule = enable && supportsPilot(tab.url!, engine) ? draftRule : null;
+  const policy = enable && policyFor(tab.url!, engine);
   const event = tab.incognito ? null : await prepareSummary(tabId, origin);
   const [frame] = await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, command, rule, site.protocol, false, event],
+    args: [site.host, command, policy ? grant(policy) : null, site.protocol, false, event],
   });
   return frame?.result ?? null;
 }

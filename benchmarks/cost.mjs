@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { observe, control } from '../core/observer.ts';
-import { draftRule } from '../adapters/chatgpt.ts';
+import { draftPolicy } from '../adapters/chatgpt.ts';
+import { grant } from '../core/registry.ts';
+const approval = grant(draftPolicy);
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
 const quantile = (a, q) => [...a].sort((x, y) => x - y)[Math.ceil(q * a.length) - 1];
@@ -91,7 +93,7 @@ export async function measureDraft(browser) {
   for (const enabled of [false, true]) {
     const page = await browser.newPage();
     await setupDraftFixture(page);
-    await invoke(page, observe, ['chatgpt.com', 'start', enabled ? draftRule : null]);
+    await invoke(page, observe, ['chatgpt.com', 'start', enabled ? approval : null]);
     await page.evaluate(() => write());
     if (enabled) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v6')](false).pilot.state === 'active');
     await page.locator('div').focus();

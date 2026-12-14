@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { auditManifest } from '../scripts/manifest.mjs';
 import { pkg } from '../scripts/sources.mjs';
 import { draftPolicy } from '../adapters/chatgpt.ts';
-import { savedMode, approvedMode } from '../core/policies.ts';
+import { grant } from '../core/registry.ts';
+const approvedMode = grant(draftPolicy);
+import { savedMode } from '../core/policies.ts';
 import { webSite } from '../adapters/generic.ts';
 
 test('package review rejects changes to access, injection and data declarations', () => {
@@ -22,7 +24,7 @@ test('only an explicit grant for the current reviewed policy enables timing', ()
   const site = webSite(draftPolicy.url);
   assert.ok(readFileSync(draftPolicy.evidence, 'utf8').includes(draftPolicy.reviewed));
   assert.equal(savedMode(site, approvedMode, 'chrome'), 'optimize');
-  for (const old of ['optimize', 'optimize@draft-pilot/0', 'optimize@unknown/1']) {
+  for (const old of ['optimize', 'optimize@draft-pilot/0', 'optimize@draft-pilot/1', 'optimize@unknown/1']) {
     assert.equal(savedMode(site, old, 'chrome'), 'diagnose');
   }
   assert.equal(savedMode(site, approvedMode, 'firefox'), 'diagnose');

@@ -1,10 +1,10 @@
 import type { Snapshot } from '../core/observer.ts';
-import type { DraftRuntime } from '../adapters/chatgpt-runtime.ts';
+import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter } from './estimator.ts';
 
 export function installWeb(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint }: Meter,
-  { pause, storageError }: DraftRuntime, now: () => number) {
+  { pause, storageError }: PolicyHandle, now: () => number) {
   function storage(key: 'localStorage' | 'sessionStorage') {
     try { return window[key]; } catch { return undefined; }
   }

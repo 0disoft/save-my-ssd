@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { draftRule } from '../adapters/chatgpt.ts';
+import { draftPolicy } from '../adapters/chatgpt.ts';
+import { grant } from '../core/registry.ts';
+const approval = grant(draftPolicy);
 import { observe } from '../core/observer.ts';
 import { isSnapshot } from '../core/metrics.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
@@ -17,7 +19,7 @@ async function fixture(t) {
 
 async function command(page, action, enable = true) {
   const result = await page.evaluate('(' + observe.toString() + ')("chatgpt.com","' +
-    action + '",' + JSON.stringify(enable ? draftRule : null) + ')');
+    action + '",' + JSON.stringify(enable ? approval : null) + ')');
   if (result !== null) assert.ok(isSnapshot(result));
   return result;
 }
@@ -202,4 +204,30 @@ test('renderer crash preserves only the last committed draft and releases the lo
   assert.equal(await next.evaluate(() => readDraft()), 'committed');
   await arm(next);
   await command(next, 'stop');
+});
+
+
+test('long Korean IME input is confirmed only after the adjusted transaction completes', async t => {
+  const page = await fixture(t);
+  await arm(page);
+  const client = await page.context().newCDPSession(page);
+  await page.locator('div').focus();
+  await page.evaluate(() => {
+    window.P = () => { window.saved = write('save', document.querySelector('div').textContent); };
+    document.querySelector('div').oninput = () => { clearTimeout(window.timer); window.timer = caller(); };
+  });
+  for (const text of ['ㅎ', '하', '한']) {
+    await client.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
+  }
+  await client.send('Input.insertText', { text: '한' });
+  const tail = '글 입력 확인 '.repeat(1000) + '끝';
+  await page.keyboard.insertText(tail);
+  const before = (await command(page, 'read')).pilot;
+  assert.ok(before.adjusted > 0);
+  assert.equal(before.confirmed, false);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.evaluate(() => window.saved);
+  assert.equal((await command(page, 'read')).pilot.confirmed, true);
+  assert.equal(await page.evaluate(() => readDraft()), '한' + tail);
+  await command(page, 'stop');
 });

@@ -1,5 +1,5 @@
 import { webSite, type WebSite } from '../adapters/generic.ts';
-import { draftPolicy, supportsPilot } from '../adapters/chatgpt.ts';
+import { forOrigin, grant, policyFor } from './registry.ts';
 
 export type Mode = 'off' | 'diagnose' | 'detailed' | 'optimize';
 export const prefix = 'auto:';
@@ -7,16 +7,15 @@ export const keyFor = (site: WebSite) => prefix + site.origin;
 export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
 
 export function modeFor(site: WebSite, value: unknown, browserName: string): Mode {
-  if (value === 'optimize' && supportsPilot(site.origin, browserName)) return value;
+  if (value === 'optimize' && policyFor(site.origin, browserName)) return value;
   return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }
 
-export const approvedMode = 'optimize@' + draftPolicy.id + '/' + draftPolicy.revision;
-
 // A saved grant covers only the reviewed revision. Legacy settings retain diagnosis.
 export function savedMode(site: WebSite, value: unknown, browserName: string): Mode {
-  if (value === approvedMode && supportsPilot(site.origin, browserName)) return 'optimize';
-  if (site.origin + '/' === draftPolicy.url && typeof value === 'string' &&
+  const policy = policyFor(site.origin, browserName);
+  if (policy && value === grant(policy)) return 'optimize';
+  if (forOrigin(site.origin) && typeof value === 'string' &&
       (value === 'optimize' || value.startsWith('optimize@'))) return 'diagnose';
   return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }

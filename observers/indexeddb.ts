@@ -1,10 +1,10 @@
 import type { Snapshot } from '../core/observer.ts';
-import type { DraftRuntime } from '../adapters/chatgpt-runtime.ts';
+import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter, Point } from './estimator.ts';
 
 export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint }: Meter,
-  { pause, storageError, onRequest }: DraftRuntime, now: () => number) {
+  { pause, storageError, onRequest }: PolicyHandle, now: () => number) {
 
   // Only counts are held per live transaction. A request success alone is not a commit.
   type Batch = { total: number; errors: number; point?: Point };

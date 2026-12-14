@@ -1,64 +1,12 @@
+import { openPopup } from './chromium.mjs';
 import { observe } from '../core/observer.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chromium, firefox } from 'playwright';
+import { firefox } from 'playwright';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
-
-async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3')) {
-  const ctx = await chromium.launchPersistentContext('', {
-    channel: 'chromium', headless: true,
-    args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + dir],
-  });
-  t.after(() => ctx.close());
-  const session = await ctx.browser().newBrowserCDPSession();
-  const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
-  const page = ctx.pages()[0];
-  await prepare(page, ctx, 'chrome-extension://' + id + '/options.html');
-  const { targetInfos } = await session.send('Target.getTargets', {filter:[{type:'tab'}]});
-  const { targetId } = targetInfos.find(t => t.url === page.url());
-  await session.send('Extensions.triggerAction', { id, targetId });
-  const url = 'chrome-extension://' + id + '/popup.html';
-  // Toolbar popups are separate CDP targets, outside context.pages().
-  let popup;
-  for (let i = 0; i < 100 && !popup; i++) {
-    const targets = await session.send('Target.getTargets');
-    popup = targets.targetInfos.find(t => t.url === url);
-    if (!popup) await delay(50);
-  }
-  assert.ok(popup, 'toolbar popup did not open');
-  const { sessionId } = await session.send('Target.attachToTarget', { targetId: popup.targetId });
-  async function evaluatePopup(expression) {
-    const response = new Promise((resolve, reject) => {
-      const receive = event => {
-        const message = JSON.parse(event.message);
-        if (event.sessionId !== sessionId || message.id !== 1) return;
-        session.off('Target.receivedMessageFromTarget', receive);
-        if (message.error || message.result.exceptionDetails) reject(Error(event.message));
-        else resolve(message.result.result.value);
-      };
-      session.on('Target.receivedMessageFromTarget', receive);
-    });
-    async function readPopup() {
-      // refresh sets status before it finishes loading the site's policy.
-      while (!document.querySelector('#status[data-state]:not([data-state="checking"])') ||
-          !document.querySelector('#toggle:enabled')) {
-        await new Promise(resolve => setTimeout(resolve, 30));
-      }
-      return document.body.innerText;
-    }
-    await session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({
-      id: 1, method: 'Runtime.evaluate', params: { userGesture: true,
-        expression: '(async()=>{' + expression + ';return (' + readPopup.toString() + ')()})()', awaitPromise: true,
-      },
-    }) });
-    return response;
-  }
-  return { evaluatePopup, page, ctx, url };
-}
 
 test('Chromium toolbar checks storage APIs without touching the chat', { timeout: 15000 }, async t => {
   const { evaluatePopup, page, ctx } = await openPopup(t, async page => {
@@ -127,7 +75,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.12.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.13.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -188,17 +136,18 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
 });
 
 test('built Chromium pilot is opt-in and stops the native scheduling experiment', { timeout: 15000 }, async t => {
-  const { evaluatePopup, page } = await openPopup(t, setupDraftFixture);
+  const { evaluatePopup, page } = await openPopup(t, page => setupDraftFixture(page));
   assert.match(await evaluatePopup(''), /초안 저장 간격 조정/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
   assert.ok(await page.evaluate(() => original[0] === setTimeout));
   await evaluatePopup("document.querySelector('#toggle').click()");
   const enabled = await evaluatePopup("document.querySelector('#optimize').click(); document.querySelector('#toggle').click()");
-  assert.match(enabled, /호환성 확인 대기/);
+  assert.match(enabled, /대상 저장 확인 중/);
   await page.evaluate(() => write());
   await page.locator('div').focus();
   await page.keyboard.insertText('test');
   const measured = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(measured, /조정 후 저장 확인 중/);
   assert.match(measured, /대상 저장 1회 · 예약 조정 1회/);
   const disabled = await evaluatePopup("document.querySelector('#disable').click()");
   assert.match(disabled, /안전 모드/);

@@ -1,3 +1,4 @@
+import { forOrigin } from '../core/registry.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkTab, inspectAPIs } from '../readiness.ts';
@@ -11,7 +12,7 @@ const all = { indexedDB: true, localStorage: true, sessionStorage: true };
 for (const host of ['chatgpt.com','gemini.google.com','claude.ai','grok.com','chat.deepseek.com']) {
   test(host + ' is recognized with its declared policy', async () => {
     assert.equal(siteFor('https://' + host + ':443/some/path?q=test#hash'), host);
-    assert.equal(sites[host].policy, host === 'chatgpt.com' ? 'draft-pilot' : null);
+    assert.equal(forOrigin("https://" + host)?.id ?? null, host === 'chatgpt.com' ? 'draft-pilot' : null);
     for (const browser of ['chrome', 'firefox']) {
       const result = await checkTab(async () => ({ id: 0, url: 'https://' + host }), async (id, target) => {
         assert.equal(id, 0);

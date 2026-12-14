@@ -1,5 +1,5 @@
 import { include, validExtra } from './impact.ts';
-import { supportsPilot } from '../adapters/chatgpt.ts';
+import { policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, mergeDaily, sessionId, validTotals } from './daily.ts';
 
@@ -87,7 +87,7 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   const next = mergeDaily(settings[key], id, totals, final, acknowledged);
   if (!next) return false;
   if (final && validExtra(extra, totals)) {
-    next.insight = include(next.insight, totals, extra, supportsPilot(url, engine));
+    next.insight = include(next.insight, totals, extra, policyFor(url, engine));
   }
   await browser.storage.local.set({ [key]: next });
   return true;

@@ -1,4 +1,4 @@
-import { draftRule } from '../adapters/chatgpt.ts';
+import { draftRule as originalRule } from '../adapters/chatgpt.ts';
 
 // Synthetic scripts with call sites at the reviewed positions. No site code or account data.
 function script(frames) {
@@ -11,7 +11,8 @@ function script(frames) {
   return lines.join('\n');
 }
 
-export async function setupDraftFixture(page) {
+export async function setupDraftFixture(page, patch = {}) {
+  const draftRule = { ...originalRule, ...patch };
   const scripts = new Map();
   const url = frame => frame.replace(/:\d+:\d+$/, '');
   scripts.set(url(draftRule.scheduler), script([
@@ -48,7 +49,8 @@ export async function setupDraftFixture(page) {
     window.write = (mode, text) => new Promise(resolve => {
       const tx = db.transaction('records', 'readwrite');
       tx.oncomplete = tx.onabort = () => resolve();
-      const value = mode === 'unknown' ? {} :
+      const value = mode === 'unknown' ? {} : mode === 'wrongType' ?
+        { 'composer-prompt-drafts-v2': new Date(), 'chatgpt-conversation-prompt-drafts-v2': {} } :
         { 'composer-prompt-drafts-v2': { text }, 'chatgpt-conversation-prompt-drafts-v2': { text } };
       const store = tx.objectStore('records');
       if (mode === 'reset') store.delete('codex.browser.persistedAtomState');

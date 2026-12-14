@@ -1,15 +1,15 @@
 import type { Snapshot, Counts } from './observer.ts';
-import type { DraftRuntime } from '../adapters/chatgpt-runtime.ts';
+import type { PolicyHandle } from '../core/registry.ts';
 import type { Meter } from '../observers/estimator.ts';
 import type { Hooks } from '../observers/hooks.ts';
 
-export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft: DraftRuntime,
-  now: () => number, started: number, slot: symbol, summaryEvent?: string | null) {
+export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft: PolicyHandle,
+  now: () => number, started: number, slot: symbol, route: string | undefined, summaryEvent?: string | null) {
   const { pilot, automatic } = stats;
   const { pause } = draft;
   let lastReport = '';
   let inputs = 0;
-  let comparable = location.href === 'https://chatgpt.com/' && !stats.light && !stats.compare;
+  let comparable = !!route && !stats.light && !stats.compare;
   function input(event: Event) {
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
         event.target.getAttribute('role') === 'textbox') inputs++;
@@ -46,7 +46,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     const db = stats.indexedDB;
     const settled = count(db) === db.succeeded + db.failed;
     const extra = final ? { idle: traffic.reduce((n, r) => n + r.idle, 0),
-      inputs: settled && comparable && location.href === 'https://chatgpt.com/' ? inputs : 0,
+      inputs: settled && comparable && location.href === route ? inputs : 0,
       writes: pilot.writes } : {};
     const detail = (final ? 'F' : 'C') + JSON.stringify({ ...totals, ...extra, durationMs: now() - started });
     window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));

@@ -20,7 +20,8 @@ export function isSnapshot(data: unknown): data is Snapshot {
   if (typeof s.automatic !== 'boolean' || !bg || typeof bg !== 'object' || Object.keys(bg).length !== 3 ||
       !counter(bg.writes) || !counter(bg.bytes) || !counter(bg.idle) || bg.idle > bg.writes) return false;
   const pilot = s.pilot;
-  if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 5 ||
+  if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 6 ||
+      typeof pilot.confirmed !== 'boolean' || (pilot.confirmed && (!pilot.adjusted || pilot.writes < 2)) ||
       !['off', 'waiting', 'active', 'paused'].includes(pilot.state) ||
       !counter(pilot.adjusted) || !counter(pilot.writes) ||
       (pilot.state === 'off' && pilot.adjusted !== 0)) return false;

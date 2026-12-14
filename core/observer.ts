@@ -1,7 +1,7 @@
 import type { PauseReason } from './safety.ts';
 export type Command = 'read' | 'start' | 'compare' | 'stop' | 'disable';
 export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number;
-  reason: PauseReason | null; pending: number };
+  reason: PauseReason | null; confirmed: boolean; pending: number };
 export type Counts = { sets: number; adds: number; deletes: number; clears: number;
   succeeded: number; failed: number; compared: number; duplicates: number };
 export type Traffic = {
@@ -26,10 +26,13 @@ export type Snapshot = {
 };
 
 // Send only a small control function for an already installed observer.
+// v0.12 observers in open tabs have no confirmation flag.
 export function control(host: string, command: 'read' | 'stop' | 'disable', protocol: string): Snapshot | null {
   if (window !== top || location.host !== host || location.protocol !== protocol) return null;
   const current = Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'));
-  return typeof current === 'function' ? current(command === 'stop', command === 'disable') : null;
+  const result = typeof current === 'function' ? current(command === 'stop', command === 'disable') : null;
+  if (result?.pilot && !('confirmed' in result.pilot)) result.pilot.confirmed = false;
+  return result;
 }
 
 // Built as one self-contained function for scripting.executeScript.

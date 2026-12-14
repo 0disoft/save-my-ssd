@@ -1,5 +1,5 @@
 import type { Totals } from './daily.ts';
-import { draftPolicy } from '../adapters/chatgpt.ts';
+import type { OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
 type Pair = { monitor?: Sample; adjusted?: Sample };
@@ -23,18 +23,18 @@ function add(a: Sample | undefined, b: Sample): Sample {
 }
 
 // Fixed strata keep no per-session input history. Only accepted final reports count.
-export function include(old: Insight | undefined, t: Totals, e: Extra, eligible: boolean): Insight {
+export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: OptimizationPolicy): Insight {
   const result: Insight = {
     idle: (old?.idle ?? 0) + e.idle, sessions: (old?.sessions ?? 0) + 1,
     detailedCalls: (old?.detailedCalls ?? 0) + (t.lightSessions ? 0 : t.calls),
     repeats: (old?.repeats ?? 0) + t.repeats, groups: { ...old?.groups },
   };
-  if (!eligible || t.lightSessions || t.limited || t.paused || t.failures || !e.writes ||
+  if (!policy || t.lightSessions || t.limited || t.paused || t.failures || !e.writes ||
       t.durationMs < 10000 || e.inputs < 10 || Boolean(t.pilotSessions) !== Boolean(t.adjusted)) return result;
   const duration = Math.floor(Math.log2(t.durationMs / 10000));
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
   if (duration > 11 || rate < 0 || rate > 10) return result;
-  const key = draftPolicy.revision + '/' + duration + '/' + rate;
+  const key = policy.revision + '/' + duration + '/' + rate;
   const mode = t.adjusted ? 'adjusted' : 'monitor';
   const pair = { ...result.groups[key] };
   pair[mode] = add(pair[mode], { sessions: 1, inputs: e.inputs, writes: e.writes, ms: t.durationMs,
@@ -43,11 +43,11 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, eligible:
   return result;
 }
 
-export function compare(rows: Insight[]) {
+export function compare(rows: Insight[], policy: OptimizationPolicy) {
   const groups = new Map<string, Pair>();
   for (const row of rows) {
     for (const [key, pair] of Object.entries(row.groups)) {
-      if (!key.startsWith(draftPolicy.revision + '/') || !pair) continue;
+      if (!key.startsWith(policy.revision + '/') || !pair) continue;
       const group = groups.get(key) ?? {};
       for (const mode of ['monitor', 'adjusted'] as const) {
         const item = pair[mode];

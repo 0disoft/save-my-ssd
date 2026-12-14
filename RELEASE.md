@@ -14,4 +14,4 @@ Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에�
 
 ## 정책 변경 절차
 
-adapters/chatgpt.ts의 draftPolicy에 검증일, 검토 자료, 버전, 지원 브라우저와 주소를 둡니다. 검증된 조건은 [실험 기록](benchmarks/chatgpt-v0.4.md)에서 확인합니다. 자산 서명이나 조정 방식을 변경할 때는 자료를 갱신하고 revision을 올립니다. 검증이 불충분하면 enabled를 false로 둡니다. 타이머·트랜잭션 재현 테스트와 이전 버전의 자동 설정이 진단으로 돌아가는 테스트를 다시 실행합니다. 새 규칙은 패키지 업데이트로만 배포합니다.
+core/registry.ts의 policies에 출처별 정책을 하나씩 등록하고 core/runtime.ts의 factories에 같은 ID의 실행기를 연결합니다. 백그라운드는 승인 문자열만 넘기며 MAIN에서 주소와 버전을 다시 검사합니다. adapters/chatgpt.ts의 draftPolicy에 검증일, 검토 자료, 버전, 지원 브라우저와 주소를 둡니다. 검증된 조건은 [실험 기록](benchmarks/chatgpt-v0.4.md)에서 확인합니다. 자산 서명이나 조정 방식을 변경할 때는 자료를 갱신하고 revision을 올립니다. 검증이 불충분하면 enabled를 false로 둡니다. 타이머·트랜잭션 재현 테스트와 이전 버전의 자동 설정이 진단으로 돌아가는 테스트를 다시 실행합니다. 새 규칙은 패키지 업데이트로만 배포합니다.

@@ -1,3 +1,4 @@
+import { policies } from '../../core/registry';
 import { compare } from '../../core/impact';
 import { entry, rank, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix } from '../../core/history';
@@ -169,9 +170,13 @@ export function renderHistory() {
       return tr;
     } };
   }));
-  const chat = rows.filter(r => r.host === 'chatgpt.com');
-  id('impact').hidden = import.meta.env.BROWSER !== 'chrome' || !chat.length;
-  const { matched, result } = compare(chat.flatMap(r => r.item.insight ? [r.item.insight] : []));
+  const policy = policies.find(p => p.enabled && p.browser === import.meta.env.BROWSER &&
+    rows.some(r => r.host === new URL(p.url).hostname));
+  id('impact').hidden = !policy;
+  if (!policy) return;
+  const host = new URL(policy.url).hostname;
+  id('impactHost').textContent = host;
+  const { matched, result } = compare(rows.flatMap(r => r.host === host && r.item.insight ? [r.item.insight] : []), policy);
   id('rates').hidden = !result;
   id('sample').textContent = t('모드별 비교 표본 ' + matched + '회', matched + ' matched sessions per mode') +
     (result ? t(' · 디스크 절감률이 아닙니다.', ' · Not disk savings.') : t(' · 최소 3회 필요', ' · 3 required'));

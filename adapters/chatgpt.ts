@@ -4,7 +4,7 @@ const base = 'https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/';
 // Increment the revision whenever the reviewed signatures or behavior change.
 export const draftPolicy = {
   id: 'draft-pilot',
-  revision: '1',
+  revision: '2',
   reviewed: '2026-12-14',
   browser: 'chrome',
   url: 'https://chatgpt.com/',
@@ -23,9 +23,5 @@ export const draftRule = {
   ],
   callback: '()=>{P(e,o)}',
 };
-export type DraftRule = typeof draftRule;
 
-export function supportsPilot(url: string, browser: string) {
-  return draftPolicy.enabled && browser === draftPolicy.browser && URL.canParse(url) &&
-    new URL(url).href === draftPolicy.url;
-}
+export const signatures = [draftRule] as const;

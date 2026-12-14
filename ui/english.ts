@@ -9,6 +9,7 @@ export const englishReasons: Record<PauseReason, string> = {
   lifecycle: 'The tab was frozen or restored.',
   schema: 'The storage format changed.',
   reset: 'A storage reset or deletion was detected.',
+  assets: 'Script version differs from the reviewed build.',
   scheduler: 'The draft scheduler changed.',
   changed: 'Monitoring changed or became unreliable.',
   quota: 'Storage is full. Keep a separate copy of your draft.',

@@ -1,19 +1,16 @@
-import { draftPolicy } from './adapters/chatgpt.ts';
-
 // Detection is independent of whether a verified optimization exists.
 type Site = {
   name: string;
   browsers: readonly ('chrome' | 'firefox')[];
-  policy: string | null;
 };
 
 const supported = ['chrome', 'firefox'] as const;
 export const sites = {
-  'chatgpt.com': { name: 'ChatGPT', browsers: supported, policy: draftPolicy.id },
-  'gemini.google.com': { name: 'Gemini', browsers: supported, policy: null },
-  'claude.ai': { name: 'Claude', browsers: supported, policy: null },
-  'grok.com': { name: 'Grok', browsers: supported, policy: null },
-  'chat.deepseek.com': { name: 'DeepSeek', browsers: supported, policy: null },
+  'chatgpt.com': { name: 'ChatGPT', browsers: supported },
+  'gemini.google.com': { name: 'Gemini', browsers: supported },
+  'claude.ai': { name: 'Claude', browsers: supported },
+  'grok.com': { name: 'Grok', browsers: supported },
+  'chat.deepseek.com': { name: 'DeepSeek', browsers: supported },
 } as const satisfies Record<string, Site>;
 
 export type Host = keyof typeof sites;

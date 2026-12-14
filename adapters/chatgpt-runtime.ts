@@ -1,5 +1,5 @@
 import type { Snapshot } from '../core/observer.ts';
-import type { DraftRule } from './chatgpt.ts';
+import { draftPolicy, signatures } from './chatgpt.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
@@ -25,7 +25,6 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
   // A Web Lock excludes racing pilots. Presence messages also protect an
   // observation-only tab. Messages can only cause a fallback, never activation.
   function coordinate() {
-    if (location.origin !== 'https://chatgpt.com') return;
     try {
       channel = new BroadcastChannel('save-my-ssd.draft.v5');
       channel.onmessage = ({ data }) => {
@@ -54,7 +53,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     }
     return fallback;
   }
-  function installScheduler(schedule: DraftRule) {
+  function activate() {
     const first = hooks.length;
     const pending = new Map<number, () => void>();
     const cancel = window.clearTimeout.bind(window);
@@ -81,7 +80,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     }
     function leave() {
       inputAt = -Infinity;
-      if (location.href !== 'https://chatgpt.com/') pause('navigation');
+      if (location.href !== draftPolicy.url) pause('navigation');
       else flush();
     }
     function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
@@ -119,23 +118,28 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
           typeof fn !== 'function' || args.length !== 2) return original();
       let match = false;
       try {
-        if (location.href !== 'https://chatgpt.com/') pause('navigation');
+        if (location.href !== draftPolicy.url) pause('navigation');
         else if (!navigator.onLine) pause('offline');
         else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
         else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
             document.activeElement?.getAttribute('role') === 'textbox') {
           const stack = new Error().stack ?? '';
           const frames = stack.split('\n');
-          const i = frames.findIndex(f => f.includes(schedule.scheduler + ')'));
-          match = i > 0 && !!frames[i + 1]?.includes(schedule.update + ')') &&
-            !!frames[i + 2]?.includes(schedule.draft + ')') &&
-            schedule.callers.some(c => frames[i + 3]?.includes(c + ')')) &&
-            Function.prototype.toString.call(fn) === schedule.callback;
-          // Changed asset hashes also invalidate the reviewed draft stack.
-          if (!match && (stack.includes(schedule.draft) || stack.includes(schedule.scheduler) ||
-              (stack.includes(schedule.assetBase) && Function.prototype.toString.call(fn) === schedule.callback))) {
-            pause('scheduler');
+          const at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')');
+          const callback = Function.prototype.toString.call(fn);
+          let known = false, candidate = false;
+          // All four frames must come from the same reviewed signature.
+          for (const s of signatures) {
+            known ||= stack.includes(s.draft) || stack.includes(s.scheduler);
+            candidate ||= stack.includes(s.assetBase) && callback === s.callback;
+            const i = frames.findIndex(f => at(f, s.scheduler));
+            if (i > 0 && at(frames[i + 1], s.update) && at(frames[i + 2], s.draft) &&
+                s.callers.some(c => at(frames[i + 3], c)) && callback === s.callback) {
+              match = true;
+              break;
+            }
           }
+          if (!match && (known || candidate)) pause(known ? 'scheduler' : 'assets');
         }
       } catch { pause('scheduler'); }
       if (!match || pilot.state !== 'active') return original();
@@ -158,13 +162,15 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
   }
 
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if (location.origin !== 'https://chatgpt.com' || args[1] !== 'codex.browser.persistedAtomState' ||
+    if (args[1] !== 'codex.browser.persistedAtomState' ||
         store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
     const value = args[0];
     if (!stats.light) {
-      const valid = ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {
+      const record = (v: unknown) => !!v && typeof v === 'object' &&
+        (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+      const valid = record(value) && ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {
         const field = value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, key)?.value;
-        return field && typeof field === 'object' && !Array.isArray(field);
+        return record(field);
       });
       if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') {
         schemaKnown = false;
@@ -180,6 +186,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
+      if (pilot.state === 'active' && generation > 0 && generation === lastRun) pilot.confirmed = true;
       committedRun = Math.max(committedRun, generation);
       confirmed(generation);
       if (ownsLock && pilot.state === 'waiting') pilot.state = 'active';
@@ -198,13 +205,12 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     channel?.close();
   }
   function checkPage() {
-    if (location.href !== 'https://chatgpt.com/') pause('navigation');
+    if (location.href !== draftPolicy.url) pause('navigation');
     if (!navigator.onLine) pause('offline');
   }
   function comparable() {
     return schemaKnown && (pilot.state === 'off' ||
       (pilot.state === 'active' && !pilot.pending && lastRun > 0 && committedRun === lastRun));
   }
-  return { stop, checkPage, coordinate, pause, installScheduler, onRequest, storageError, comparable };
+  return { stop, checkPage, coordinate, pause, activate, onRequest, storageError, comparable };
 }
-export type DraftRuntime = ReturnType<typeof createDraftRuntime>;

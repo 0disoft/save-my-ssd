@@ -113,7 +113,7 @@ for (const engine of ['chrome', 'firefox']) {
       await start({ ...tab, url: 'https://chatgpt.com/c/id' });
       assert.equal(starts.at(-1)[2], null);
       await start({ ...tab, url: 'https://chatgpt.com/' });
-      assert.ok(starts.at(-1)[2]?.scheduler);
+      assert.equal(starts.at(-1)[2], 'optimize@draft-pilot/2');
       for (const old of ['optimize', 'optimize@draft-pilot/0']) {
         data['auto:https://chatgpt.com'] = old;
         restart();
@@ -122,7 +122,7 @@ for (const engine of ['chrome', 'firefox']) {
       }
       assert.equal(await save('optimize', 'https://chatgpt.com'), true);
       assert.equal(await start({ ...tab, url: 'https://chatgpt.com/' }), true);
-      assert.ok(starts.at(-1)[2]?.scheduler);
+      assert.equal(starts.at(-1)[2], 'optimize@draft-pilot/2');
     }
   });
 }

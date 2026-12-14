@@ -5,7 +5,7 @@ import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
-import { draftPolicy, supportsPilot } from '../../adapters/chatgpt';
+import { policyFor } from '../../core/registry';
 import { reasons } from '../../core/safety';
 import { initializeLanguage, language, t } from '../../ui/i18n';
 import { englishReasons, englishPatterns } from '../../ui/english';
@@ -60,8 +60,11 @@ function renderMetrics(stats: Snapshot) {
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
     const label = !stats.running ? t('종료','Stopped') : pilot.state === 'off' ? t('관측만','Monitor only') :
-      pilot.state === 'paused' ? t('조정 중단','Timing disabled') : pilot.adjusted ?
-        t('간격 조정 중','Timing enabled') : t('호환성 확인 대기','Checking compatibility');
+      pilot.state === 'paused' ? t('조정 중단','Timing disabled') : pilot.confirmed ?
+        t('조정 후 저장 확인','Write confirmed after adjustment') : pilot.adjusted ?
+        t('조정 후 저장 확인 중','Waiting for adjusted write') : pilot.state === 'active' ?
+        t('대상 저장 확인 · 예약 경로 검증 대기','Write verified · Waiting for scheduler') :
+        t('대상 저장 확인 중','Checking target writes');
     byId('pilot-status').textContent = label + t(' · 대상 저장 ' + pilot.writes + '회 · 예약 조정 ' + pilot.adjusted + '회',
       ' · Target writes ' + pilot.writes + ' · Adjusted ' + pilot.adjusted);
     if (pilot.pending) byId('pilot-status').append(t(' · 대기 ' + pilot.pending + '건', ' · Pending ' + pilot.pending));
@@ -180,10 +183,10 @@ async function refresh(command: Command = 'read') {
     if ('host' in result) byId('site').textContent = known ? sites[known].name : result.host;
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
-    const eligible = known && sites[known].policy === draftPolicy.id && result.apis.indexedDB &&
-      supportsPilot(tab.url, import.meta.env.BROWSER);
-    byId('review').textContent = t('정책 ', 'Policy ') + draftPolicy.revision +
-      t(' · 검증일 ', ' · Reviewed ') + draftPolicy.reviewed;
+    const policy = policyFor(tab.url, import.meta.env.BROWSER);
+    const eligible = !!policy && result.apis.indexedDB;
+    byId('review').textContent = policy ? t('정책 ', 'Policy ') + policy.revision +
+      t(' · 검증일 ', ' · Reviewed ') + policy.reviewed : '';
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const stats = command === 'start' || command === 'compare'
       ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, enable })
@@ -196,6 +199,10 @@ async function refresh(command: Command = 'read') {
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
+    if (known && !eligible) {
+      byId('pilot-status').hidden = false;
+      byId('pilot-status').textContent = t('진단 전용 · 이 환경은 조정 미지원', 'Monitor only · Timing unavailable here');
+    }
     if (stats) renderMetrics(stats);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
