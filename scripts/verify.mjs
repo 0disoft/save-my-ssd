@@ -22,6 +22,7 @@ try {
   npm('run', 'audit:packages');
   execFileSync(process.execPath, ['benchmarks/startup.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'bench');
+  execFileSync(process.execPath, ['--experimental-strip-types', 'benchmarks/history.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'soak');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });

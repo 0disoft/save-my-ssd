@@ -136,7 +136,7 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   return frame?.result ?? null;
 }
 
-export default defineBackground(() => {
+function main() {
   const dispatch = createDispatch();
   let ready = false;
   const enqueue = (work: () => Promise<unknown>, key?: string) => dispatch(async () => {
@@ -221,4 +221,6 @@ export default defineBackground(() => {
       return true;
     }
   });
-});
+}
+
+export default defineBackground({ type: 'module', main });

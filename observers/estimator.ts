@@ -7,11 +7,33 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
   function visibility() { background = document.visibilityState === 'hidden'; }
   let lastInput = started;
   const events = ['keydown', 'pointerdown', 'input', 'wheel'];
-  function activity() { lastInput = now(); }
+  // Only light mode can coalesce clock reads: it needs a 30 s idle flag,
+  // never a gap between writes. Sample again at the next microtask, after
+  // activity, every 64 writes, and on every call near the threshold.
+  let remaining = 0, sampledAt = started, scheduled = false;
+  function invalidate() { remaining = 0; scheduled = false; }
+  function activity() { lastInput = now(); remaining = 0; }
+  function lightTime() {
+    if (!remaining) {
+      sampledAt = now();
+      if (sampledAt - lastInput < 29000) {
+        remaining = 63;
+        if (!scheduled) { scheduled = true; queueMicrotask(invalidate); }
+      } else if (sampledAt - lastInput >= 30000) remaining = Infinity;
+    } else remaining--;
+    return sampledAt;
+  }
 
   // Count UTF-8 bytes directly. Sample long strings without allocating a second copy.
   function utf8(value: string) {
     const length = value.length;
+    // A successful RegExp test would leave the payload in the page's
+    // legacy RegExp.input. Check short ASCII strings without a match object.
+    if (length <= 64) {
+      let i = 0;
+      while (i < length && value.charCodeAt(i) < 128) i++;
+      if (i === length) return length;
+    }
     const samples = Math.min(length, light ? 64 : 256);
     let bytes = 0;
     const runs = length <= samples ? 1 : 8;
@@ -74,6 +96,19 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     return total;
   }
 
+  // The common foreground string path is exact and needs no object
+  // traversal, candidate tracking or background accounting.
+  function lightSet(row: Traffic, value: string) {
+    const at = lightTime();
+    if (!background && at - lastInput < 30000 && value.length <= 64 &&
+        row.bytes <= 1e12 - value.length * 3) {
+      const bytes = utf8(value);
+      row.bytes += bytes;
+      row.completedBytes += bytes;
+      row.exact++;
+    } else row.completedBytes += measure(row, value, at, true) ?? 0;
+  }
+
   function measure(row: Traffic, value: unknown, at: number, web = false) {
     if (at - lastInput >= 30000) row.idle++;
     const hidden = light ? background : document.visibilityState === 'hidden';
@@ -109,10 +144,10 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
     return hash;
   }
-  const previous = new Map<Traffic, Point>();
-  if (!light) for (const row of Object.values(stats.traffic)) previous.set(row, { at: 0 });
+  const previous = light ? undefined : new Map<Traffic, Point>();
+  if (previous) for (const row of Object.values(stats.traffic)) previous.set(row, { at: 0 });
   function record(row: Traffic, id?: number, at = 0, bytes?: number) {
-    const prior = previous.get(row);
+    const prior = previous?.get(row);
     if (!prior) return;
     if (id !== undefined && prior.id === id && at >= prior.at) {
       const gap = at - prior.at;
@@ -132,10 +167,10 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
   }
   function stop() {
-    previous.clear();
+    previous?.clear();
     if (light) document.removeEventListener('visibilitychange', visibility, true);
     for (const name of events) window.removeEventListener(name, activity, true);
   }
-  return { measure, record, fingerprint, start, stop };
+  return { lightSet, lightTime, measure, record, fingerprint, start, stop };
 }
 export type Meter = ReturnType<typeof createMeter>;

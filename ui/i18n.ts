@@ -9,10 +9,11 @@ export async function initializeLanguage() {
   } catch { /* Korean is the default even if settings are unavailable. */ }
   document.documentElement.lang = language;
   if (language === 'en') {
-    for (const el of document.querySelectorAll<HTMLElement>('[data-en]:not([data-ko])')) el.textContent = el.dataset.en!;
+    for (const el of document.querySelectorAll<HTMLElement>('[data-en]')) el.textContent = el.dataset.en!;
     for (const el of document.querySelectorAll<HTMLElement>('[data-label]')) el.setAttribute('aria-label', el.dataset.label!);
   }
   document.body.hidden = false;
 }
 
-export const labelText = (id: string) => document.getElementById('text-' + id)!.dataset[language]!;
+const labels = document.querySelector<HTMLTemplateElement>('#labels')!.content;
+export const labelText = (id: string) => labels.getElementById('text-' + id)!.dataset[language]!;

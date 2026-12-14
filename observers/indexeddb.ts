@@ -4,9 +4,10 @@ import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter, Point } from './estimator.ts';
 
-export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint }: Meter,
+export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint, lightTime }: Meter,
   { pause, storageError, onRequest }: PolicyHandle, now: () => number, log: Journal) {
 
+  const detailed = !stats.light;
   // Only counts are held per live transaction. A request success alone is not a commit.
   type Part = { total: number; errors: number; bytes: number; unknown: number };
   type Batch = { total: number; parts: Map<Segment | undefined, Part>; point?: Point };
@@ -31,7 +32,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           area.completedBytes += size;
           const last = batch.total === 1 && success ? batch.point : undefined;
           const { repeats, candidateBytes } = area;
-          record(area, last?.id, last?.at, last?.bytes);
+          if (detailed) record(area, last?.id, last?.at, last?.bytes);
           if (s) {
             const t = s.totals;
             t.completed += success;
@@ -48,8 +49,11 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       tx.addEventListener('abort', () => finish(false), { once: true });
     }
     group.total++;
-    const part = group.parts.get(segment) ?? { total: 0, errors: 0, bytes: 0, unknown: 0 };
-    group.parts.set(segment, part);
+    let part = group.parts.get(segment);
+    if (!part) {
+      part = { total: 0, errors: 0, bytes: 0, unknown: 0 };
+      group.parts.set(segment, part);
+    }
     part.total++;
     part.bytes += bytes;
     part.unknown += unknown;
@@ -84,7 +88,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
         throw error;
       }
       try {
-        const at = now();
+        const at = detailed ? now() : lightTime();
         const idle = stats.traffic.indexedDB.idle;
         const sized = method === 'sets' || method === 'adds';
         const bytes = sized
@@ -96,7 +100,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           t.dbBytes += bytes ?? 0;
           segment.idle += stats.traffic.indexedDB.idle - idle;
         }
-        track(request, segment, bytes ?? 0, unknown, !stats.light && method === 'sets' ? { at, bytes } : undefined);
+        track(request, segment, bytes ?? 0, unknown, detailed && method === 'sets' ? { at, bytes } : undefined);
         onRequest(method, receiver as IDBObjectStore, args, request);
       } catch { stats.intact = false; pause('changed'); }
       return request;

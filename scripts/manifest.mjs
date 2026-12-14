@@ -10,7 +10,7 @@ export function auditManifest(m, engine, version) {
     permissions: ['activeTab', 'scripting', 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: 'Save My SSD', default_popup: 'popup.html' },
-    background: firefox ? { scripts: ['background.js'] } : { service_worker: 'background.js' },
+    background: firefox ? { scripts: ['background.js'], type: 'module' } : { service_worker: 'background.js', type: 'module' },
     options_ui: { open_in_tab: true, page: 'options.html' },
     ...(firefox && { browser_specific_settings: { gecko: {
       id: 'save-my-ssd@save-my-ssd.local', data_collection_permissions: { required: ['none'] },

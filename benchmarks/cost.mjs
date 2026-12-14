@@ -10,7 +10,8 @@ const median = a => quantile(a, 0.5);
 const invoke = (page, fn, args) => page.evaluate('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')');
 
 // Use a fresh document with the real performance clock, isolated from virtual input spacing.
-export async function measureCost(context, chromium) {
+export async function measureCost(context, chromium, continuous = true) {
+  console.log(continuous ? 'Continuous observation' : 'Reinstall per batch');
   const page = await context.newPage();
   await page.goto('https://chatgpt.com/fixture');
   const cdp = chromium ? await context.newCDPSession(page) : null;
@@ -22,36 +23,43 @@ export async function measureCost(context, chromium) {
   const count = 1000;
   const batches = 15;
   const trials = 3;
-  for (let round = -3; round < trials * batches; round++) {
+  // Keep the original reinstallation workload as a separate cold-start series.
+  // Rotate the order in both workloads. In a continuous trial the same hooks
+  // remain installed throughout warmup and all 15 measured batches.
+  const block = continuous ? batches : 1;
+  const warmup = continuous ? 1 : 0;
+  for (let round = continuous ? 0 : -3; round < trials * batches / block; round++) {
     for (let i = 0; i < modes.length; i++) {
       const mode = modes[(i + round + 3) % modes.length];
       if (mode !== 'baseline') await invoke(page, observe,
         ['chatgpt.com', 'start', null, 'https:', true, null, mode === 'light']);
-      const before = cdp && await taskTime();
-      const ms = await page.evaluate(n => {
-        const start = performance.now();
-        for (let i = 0; i < n; i++) localStorage.setItem('speed', String(i));
-        return performance.now() - start;
-      }, count);
-      const cpu = cdp && await taskTime() - before;
-      const individual = await page.evaluate(() => {
-        const values = [];
-        for (let i = 0; i < 200; i++) {
+      for (let batch = -warmup; batch < block; batch++) {
+        const before = cdp && await taskTime();
+        const ms = await page.evaluate(n => {
           const start = performance.now();
-          localStorage.setItem('speed', String(i));
-          values.push(performance.now() - start);
+          for (let i = 0; i < n; i++) localStorage.setItem('speed', String(i));
+          return performance.now() - start;
+        }, count);
+        const cpu = cdp && await taskTime() - before;
+        const individual = await page.evaluate(() => {
+          const values = [];
+          for (let i = 0; i < 200; i++) {
+            const start = performance.now();
+            localStorage.setItem('speed', String(i));
+            values.push(performance.now() - start);
+          }
+          return values;
+        });
+        if (round >= 0 && batch >= 0) {
+          series[mode].batchMs.push(ms);
+          if (cdp) series[mode].cpuMs.push(cpu);
+          series[mode].individual.push(...individual);
         }
-        return values;
-      });
+      }
       if (mode !== 'baseline') {
         const end = await invoke(page, control, ['chatgpt.com', 'stop', 'https:']);
-        assert.equal(end.localStorage.sets, count + individual.length);
+        assert.equal(end.localStorage.sets, (count + 200) * (block + warmup));
         assert.equal(end.light, mode === 'light');
-      }
-      if (round >= 0) {
-        series[mode].batchMs.push(ms);
-        if (cdp) series[mode].cpuMs.push(cpu);
-        series[mode].individual.push(...individual);
       }
     }
   }
@@ -68,7 +76,7 @@ export async function measureCost(context, chromium) {
       return (mid(cpuMs) / mid(base.cpuMs) - 1) * 100;
     }) : [];
     const rendererCpu = cdp ? { cpuMs, trialDeltaPercent: deltas, deltaPercent: median(deltas),
-      targetPercent: target, withinTarget: median(deltas) <= target } : null;
+      rangePercent: [Math.min(...deltas), Math.max(...deltas)], targetPercent: target, withinTarget: median(deltas) <= target } : null;
     if (rendererCpu && !rendererCpu.withinTarget) console.warn('CPU budget exceeded:', mode, rendererCpu.deltaPercent);
     // v0.10 release run used virtual timestamps inside the observer. Report
     // differences as historical context, not a like-for-like regression gate.
@@ -83,7 +91,7 @@ export async function measureCost(context, chromium) {
   }
   await page.close();
   return { workload: 'localStorage.setItem, short strings, comparison off', callsPerBatch: count,
-    warmupRounds: 3, trials, batchesPerTrial: batches, modes: timings };
+    continuous, warmupRounds: 3, trials, batchesPerTrial: batches, modes: timings };
 }
 
 // Separately exercise trusted input and a matching timer. The fixture cancels
@@ -110,4 +118,78 @@ export async function measureDraft(browser) {
     await page.close();
   }
   return runs;
+}
+
+// Retry a budget miss in fresh documents. Compare like modes only.
+export function repeatedOverruns(samples) {
+  return ['light', 'detailed'].filter(mode => samples.length > 0 && samples.every(
+    sample => sample.modes[mode].rendererCpu?.withinTarget === false));
+}
+
+export async function measureSeries(context, chromium, continuous) {
+  const samples = [await measureCost(context, chromium, continuous)];
+  while (samples.length < 3 && repeatedOverruns(samples).length)
+    samples.push(await measureCost(context, chromium, continuous));
+  return samples;
+}
+
+// Include the MAIN journal but not extension IPC. Await transaction completion
+// so a fast return from put() alone cannot look like a successful write.
+export async function measureStorage(context) {
+  const page = await context.newPage();
+  await page.goto('https://chatgpt.com/fixture');
+  await page.evaluate(async () => {
+    window.db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('cost');
+      request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    addEventListener('cost-report', e => {
+      if (e.detail.startsWith('F')) window.finalReport = JSON.parse(e.detail.slice(1));
+    });
+  });
+  const results = [];
+  const count = 200;
+  for (const store of ['localStorage', 'indexedDB']) {
+    const series = [];
+    for (const mode of ['baseline', 'light', 'lightHistory', 'detailed', 'detailedHistory']) {
+      const history = mode.endsWith('History');
+      if (mode !== 'baseline') await invoke(page, observe, ['chatgpt.com', 'start', null, 'https:', true,
+        history ? 'cost-report' : null, mode.startsWith('light')]);
+      const batchMs = await page.evaluate(async ({ count, store }) => {
+        window.finalReport = null;
+        const values = [];
+        for (let i = 0; i < 10; i++) {
+          const start = performance.now();
+          if (store === 'localStorage') {
+            for (let j = 0; j < count; j++) localStorage.setItem('draft', String(j));
+          } else {
+            await new Promise((resolve, reject) => {
+              const tx = window.db.transaction('drafts', 'readwrite');
+              tx.oncomplete = resolve;
+              tx.onabort = () => reject(tx.error);
+              const drafts = tx.objectStore('drafts');
+              for (let j = 0; j < count; j++) drafts.put(String(j), 'draft');
+            });
+          }
+          if (i) values.push(performance.now() - start);
+        }
+        return values;
+      }, { count, store });
+      if (mode !== 'baseline') {
+        const end = await invoke(page, control, ['chatgpt.com', 'stop', 'https:']);
+        assert.equal(end[store].succeeded, count * 10);
+        const final = await page.evaluate(() => window.finalReport);
+        if (history) assert.equal(final.completed, end[store].succeeded);
+        else assert.equal(final, null);
+      }
+      const medianMs = median(batchMs);
+      series.push({ mode, batchMs, medianMs, minMs: Math.min(...batchMs), maxMs: Math.max(...batchMs),
+        extraMsPerCall: (medianMs - (series[0]?.medianMs ?? medianMs)) / count });
+    }
+    results.push({ store, count, series });
+  }
+  await page.close();
+  return results;
 }

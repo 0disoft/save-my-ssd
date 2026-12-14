@@ -50,7 +50,7 @@ function button(host: string, action: 'delete' | 'exclude' | 'allow') {
   const b = document.createElement('button');
   b.className = action === 'delete' ? 'danger' : 'secondary';
   b.textContent = action === 'delete' ? labelText('delete-history') :
-    action === 'exclude' ? t('기록 제외', 'Exclude') : t('제외 해제', 'Allow');
+    action === 'exclude' ? labelText('exclude') : labelText('allow');
   b.setAttribute('aria-label', host + ' ' + b.textContent);
   b.onclick = () => manage(host, action);
   return b;
@@ -96,7 +96,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       const item = readDaily(data[k]);
       const line = document.createElement('p');
       line.textContent = k.slice(legacyPrefix.length).replace(':', ' · ') + ' · ' +
-        (item ? number(item.calls) + t('회 · ', ' calls · ') + size(item.bytes) : '—');
+        (item ? number(item.calls) + labelText('calls') + size(item.bytes) : '—');
       return line;
     }));
   }
@@ -185,8 +185,8 @@ export function renderHistory() {
   id('results').hidden = !rows.length;
   id('empty').hidden = Boolean(rows.length);
   id('quality').textContent = [
-    t('요청량 ', 'Requested ') + size(requested), t('완료 ', 'Completed ') + number(completed),
-    t('미확정 ', 'Pending ') + number(calls - failures - completed),
+    labelText('requested') + size(requested), labelText('completed') + number(completed),
+    labelText('pending') + number(calls - failures - completed),
     labelText('unchanged') + number(unchanged), labelText('not-compared') + number(untested),
     labelText('unknown') + number(unknown),
     labelText('segments') + number(sessions),
@@ -228,12 +228,12 @@ export function renderHistory() {
       meter.setAttribute('aria-hidden', 'true');
       const amount = document.createElement('b');
       amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
-        mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? t('/시간', '/h') : '');
+        mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? labelText('perHour') : '');
       const more = document.createElement('details');
       more.name = 'actions';
       const summary = document.createElement('summary');
       summary.textContent = '•••';
-      summary.setAttribute('aria-label', host + t(' 관리', ' actions'));
+      summary.setAttribute('aria-label', host + labelText('actions'));
       const actions = document.createElement('div');
       actions.append(button(host, 'delete'), button(host, 'exclude'));
       more.append(summary, actions);

@@ -1,3 +1,5 @@
+import { repeatedOverruns } from '../benchmarks/cost.mjs';
+import { worker } from '../scripts/worker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
@@ -18,14 +20,36 @@ for (const browser of ['chrome', 'firefox']) {
     const scripts = (await readdir(dir, { recursive: true })).filter(p => p.endsWith('.js'));
     let total = 0;
     for (const script of scripts) total += (await stat(join(dir, script))).size;
-    // The entire background bundle includes the observer, history listener and
-    // registration code, so counting all of it gives a conservative upper bound.
-    const site = (await stat(join(dir, 'background.js'))).size +
-      (await stat(join(dir, 'content-scripts/auto.js'))).size;
+    const background = (await worker(browser)).bytes;
+    const bootstrap = (await stat(join(dir, 'content-scripts/auto.js'))).size;
+    const site = background + bootstrap;
+    const uiOnly = total - site;
     const command = Buffer.byteLength(control.toString());
-    t.diagnostic(JSON.stringify({ site, total, command, observer: Buffer.byteLength(observe.toString()) }));
+    t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
     assert.ok(site <= 50_000);
-    assert.ok(total <= 75_000);
+    assert.ok(total <= 75_000 * 0.95, "Keep 5% free for policy updates");
     assert.ok(command <= 512);
+  });
+}
+
+test('CPU gate requires repeated overruns of the same measured mode', () => {
+  const sample = (light, detailed) => ({ modes: { light: { rendererCpu: { withinTarget: light } },
+    detailed: { rendererCpu: { withinTarget: detailed } } } });
+  const light = sample(false, true), detailed = sample(true, false);
+  assert.deepEqual(repeatedOverruns([light, detailed]), []);
+  assert.deepEqual(repeatedOverruns([light, light, sample(false, false)]), ['light']);
+  assert.deepEqual(repeatedOverruns([{ modes: { light: {}, detailed: {} } }]), []);
+});
+
+for (const dir of ['popup', 'options']) {
+  test(dir + ' static labels exist in both languages and have unique keys', async () => {
+    const root = 'entrypoints/' + dir + '/';
+    const html = await readFile(root + 'index.html', 'utf8');
+    const labels = [...html.matchAll(/id="text-([^"]+)" data-ko="[^"]+" data-en="[^"]*"/g)].map(m => m[1]);
+    assert.equal(new Set(labels).size, labels.length);
+    for (const file of (await readdir(root)).filter(f => f.endsWith('.ts'))) {
+      const source = await readFile(root + file, 'utf8');
+      for (const [, key] of source.matchAll(/labelText\('([^']+)'\)/g)) assert.ok(labels.includes(key), key);
+    }
   });
 }

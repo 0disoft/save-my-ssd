@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { worker } from '../scripts/worker.mjs';
 import { runInNewContext } from 'node:vm';
 import { webSite } from '../adapters/generic.ts';
 import { keyFor, modeFor, registration } from '../core/policies.ts';
@@ -51,7 +51,7 @@ for (const engine of ['chrome', 'firefox']) {
         executeScript: async params => { starts.push(params.args); },
       },
     };
-    const source = await readFile('.output/' + engine + '-mv3/background.js', 'utf8');
+    const { source } = await worker(engine);
     const restart = () => runInNewContext(source, { browser: mock, URL });
     restart();
     const send = (sender, msg) => new Promise(resolve => {

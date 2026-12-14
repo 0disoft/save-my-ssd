@@ -4,7 +4,7 @@ import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter } from './estimator.ts';
 
-export function installWeb(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint }: Meter,
+export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure, record, fingerprint, lightTime, lightSet }: Meter,
   { pause, storageError }: PolicyHandle, now: () => number, log: Journal) {
   function storage(key: 'localStorage' | 'sessionStorage') {
     try { return window[key]; } catch { return undefined; }
@@ -36,7 +36,7 @@ export function installWeb(stats: Snapshot, { hook }: Hooks, { measure, record, 
         if (equal) row.duplicates++;
         try {
           if (method === 'sets') {
-            const at = now();
+            const at = stats.light ? lightTime() : now();
             const { idle, repeats, candidateBytes } = area;
             const bytes = measure(area, args[1], at, true);
             if (!equal) area.completedBytes += bytes ?? 0;
@@ -69,7 +69,42 @@ export function installWeb(stats: Snapshot, { hook }: Hooks, { measure, record, 
 
   if (!local && !session) return;
   const proto = Storage.prototype;
-  hook(proto, 'setItem', web('sets'));
+  // A plain method avoids the Proxy argument array on every setItem.
+  // Forward unusual arities untouched, including missing-argument errors.
+  const set = web('sets');
+  if (stats.compare || log.begin) hook(proto, 'setItem', set);
+  else replace(proto, 'setItem', target => {
+    const invoke = Function.prototype.call.bind(target);
+    return ({
+      setItem(this: Storage, key: unknown, value: unknown) {
+        if (!stats.running) return apply(target, this, arguments);
+        if (arguments.length !== 2 || typeof value !== 'string')
+          return set(target, this, Array.from(arguments));
+        const row = this === local ? stats.localStorage : this === session ? stats.sessionStorage : null;
+        if (!row) return apply(target, this, arguments);
+        row.sets++;
+        let result;
+        try { result = invoke(this, key, value); }
+        catch (error) {
+          row.failed++;
+          pause(storageError(error));
+          throw error;
+        }
+        row.succeeded++;
+        const area = this === local ? stats.traffic.localStorage : stats.traffic.sessionStorage;
+        try {
+          if (stats.light) lightSet(area, value);
+          else {
+            const at = now();
+            const bytes = measure(area, value, at, true);
+            area.completedBytes += bytes ?? 0;
+            record(area, fingerprint(key), at, bytes);
+          }
+        } catch { stats.intact = false; pause('changed'); }
+        return result;
+      },
+    }).setItem;
+  });
   hook(proto, 'removeItem', web('deletes'));
   hook(proto, 'clear', web('clears'));
 }

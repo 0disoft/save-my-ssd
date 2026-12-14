@@ -1,6 +1,6 @@
 import { blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
-import { initializeLanguage, language, labelText, t } from '../../ui/i18n';
+import { initializeLanguage, language, labelText } from '../../ui/i18n';
 import { entries, keyFor, savedMode, pauseKey, type Mode } from '../../core/policies';
 import { initHistory, updateHistory, renderHistory } from './history';
 
@@ -46,7 +46,7 @@ function renderSites() {
     const actions = document.createElement('div');
     actions.className = 'actions';
     const select = document.createElement('select');
-    select.setAttribute('aria-label', site.origin + t(' 실행 모드', ' mode'));
+    select.setAttribute('aria-label', site.origin + labelText('mode'));
     const current = savedMode(site, data[keyFor(site)]);
     if ((data[keyFor(site)] as {review?: boolean})?.review) {
       name.append(labelText('changed'));
@@ -60,7 +60,7 @@ function renderSites() {
     }
     select.value = current;
     const save = document.createElement('button');
-    save.textContent = t('적용', 'Apply');
+    save.textContent = labelText('apply');
     save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
     save.disabled = true;
     const selected = grantControls(actions, site, data[keyFor(site)], select, save, data);
@@ -80,7 +80,7 @@ function renderSites() {
     const paused = data[pauseKey(site)] === true;
     const pause = document.createElement('button');
     pause.className = 'pause';
-    pause.textContent = paused ? t('재개', 'Resume') : t('일시 중지', 'Pause');
+    pause.textContent = paused ? labelText('resume') : labelText('pause');
     pause.setAttribute('aria-label', site.origin + ' ' + pause.textContent);
     pause.onclick = async () => {
       pause.disabled = true;

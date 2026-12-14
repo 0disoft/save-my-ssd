@@ -5,18 +5,21 @@ export type Call = (target: Function, receiver: unknown, args: unknown[]) => unk
 export const apply = Reflect.apply;
 export function createHooks(stats: Snapshot) {
   const hooks: { intact: () => boolean; undo: () => void }[] = [];
-  function hook(proto: object, key: string, call: Call) {
+  function replace(proto: object, key: string, wrap: (target: Function) => Function) {
     const desc = Object.getOwnPropertyDescriptor(proto, key);
     if (!desc || typeof desc.value !== 'function') throw Error('Unavailable method');
-    const wrapped = new Proxy(desc.value, {
-      apply(target, receiver, args) {
-        return stats.running ? call(target, receiver, args) : apply(target, receiver, args);
-      },
-    });
+    const wrapped = wrap(desc.value);
     const intact = () => Object.getOwnPropertyDescriptor(proto, key)?.value === wrapped;
     Object.defineProperty(proto, key, { ...desc, value: wrapped });
     hooks.push({ intact, undo() { if (intact()) Object.defineProperty(proto, key, desc); } });
   }
-  return { hook, hooks };
+  function hook(proto: object, key: string, call: Call) {
+    replace(proto, key, original => new Proxy(original, {
+      apply(target, receiver, args) {
+        return stats.running ? call(target, receiver, args) : apply(target, receiver, args);
+      },
+    }));
+  }
+  return { hook, hooks, replace };
 }
 export type Hooks = ReturnType<typeof createHooks>;

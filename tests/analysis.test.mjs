@@ -84,6 +84,36 @@ for (const engine of [chromium, firefox]) {
       gapMs: 0, candidates: 0, candidateBytes: 0,
     });
     assert.doesNotMatch(JSON.stringify(end), /secret|private/);
+    // A synchronous burst shares the idle clock, never across user activity
+    // or a microtask boundary. Detailed observation still times every write.
+    await page.evaluate(() => { window.clock = 0; });
+    await page.evaluate('(' + observe.toString() +
+      ')("claude.ai","start",null,"https:",true,null,true)');
+    const native = await page.evaluate(async () => {
+      const set = Storage.prototype.setItem;
+      let conversions = 0;
+      for (let i = 0; i < 130; i++) localStorage.setItem('burst', 'x');
+      await Promise.resolve();
+      window.clock = 29999;
+      sessionStorage.setItem('a', 'a');
+      window.clock = 30000;
+      sessionStorage.setItem('b', 'b');
+      document.dispatchEvent(new Event('input', { bubbles: true }));
+      sessionStorage.setItem('c', 'c');
+      localStorage.setItem('key', { toString() { conversions++; return 'object'; } });
+      /marker/.test('marker');
+      localStorage.setItem('key', '한😀', 'extra');
+      if (RegExp.input !== 'marker') throw Error('Observation changed page RegExp state');
+      let thrown;
+      try { set.call({}, 'key', 'value'); } catch (error) { thrown = error.name; }
+      return [set.length, conversions, thrown, localStorage.getItem('key')];
+    });
+    assert.deepEqual(native, [2, 1, 'TypeError', '한😀']);
+    const burst = await run('stop');
+    assert.ok(isSnapshot(burst));
+    assert.equal(burst.traffic.sessionStorage.idle, 1);
+    assert.equal(burst.traffic.localStorage.bytes, 137);
+    assert.equal(burst.traffic.localStorage.unknown, 1);
     const light = await page.evaluate('(' + observe.toString() +
       ')("claude.ai","start",null,"https:",true,null,true)');
     assert.ok(light.light && light.automatic);

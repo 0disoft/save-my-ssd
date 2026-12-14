@@ -62,6 +62,7 @@ try {
   }, item);
   assert.equal(metrics.calls, '100,000');
   console.log(metrics);
+  assert.ok(metrics.filterP95ms <= 50 && metrics.updateP95ms <= 16, 'History latency budget exceeded');
 } finally {
   await browser.close();
 }

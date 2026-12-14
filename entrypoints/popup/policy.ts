@@ -2,7 +2,7 @@ import { available, blockKey, grant } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import type { WebSite } from '../../adapters/generic';
 import { keyFor, savedMode, pauseKey } from '../../core/policies';
-import { labelText, t } from '../../ui/i18n';
+import { labelText } from '../../ui/i18n';
 
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
 const apply = document.querySelector<HTMLButtonElement>('#apply')!;
@@ -34,7 +34,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     }
     mode.value = active;
     const paused = (await browser.storage.local.get(pauseKey(site)))[pauseKey(site)];
-    title.textContent = labelText('site-settings') + (paused ? t('일시 중지', 'Paused') : mode.selectedOptions[0]?.textContent);
+    title.textContent = labelText('site-settings') + (paused ? labelText('paused') : mode.selectedOptions[0]?.textContent);
     choices.replaceChildren();
     const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);
     risk.hidden = !choices.childElementCount;

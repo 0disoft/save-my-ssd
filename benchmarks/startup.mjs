@@ -1,6 +1,6 @@
 // Exercise the actual built message handler with a repeatable 5 ms injection delay.
 import { runInNewContext } from 'node:vm';
-import { readFileSync } from 'node:fs';
+import { worker } from '../scripts/worker.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
@@ -24,7 +24,7 @@ export async function measureStarts(engine, count, ms = 5) {
       },
     },
   };
-  runInNewContext(readFileSync('.output/' + engine + '-mv3/background.js', 'utf8'), { browser, URL });
+  runInNewContext((await worker(engine)).source, { browser, URL });
   const start = performance.now();
   const result = await Promise.all(Array.from({ length: count }, (_, id) => new Promise(resolve => {
     receive({ type: 'auto-start' }, { id: 'bench', url: origin, frameId: 0, tab: { id } }, resolve);

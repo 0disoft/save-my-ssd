@@ -172,7 +172,7 @@
     </details>
   </dialog>
   <script type="module" src="./main.ts"></script>
-  <div hidden>
+  <template id="labels">
     <span id="text-saveError" data-ko="저장하지 못했습니다. 권한과 저장 공간을 확인하세요." data-en="Could not save. Check permissions and available space."></span>
     <span id="text-unlock" data-ko=" · 잠금 해제" data-en=" · Unlock"></span>
     <span id="text-unlockPrompt" data-ko="다시 승인할 수 있도록 잠금을 풀까요?" data-en="Allow new approvals for this policy?"></span>
@@ -211,6 +211,18 @@
     <span id="text-lower" data-ko="저장 빈도 감소일 " data-en="Days with fewer writes per input "></span>
     <span id="text-writes" data-ko="비교 구간의 완료 건수 " data-en="Completed writes in comparable groups "></span>
     <span id="text-perMinute" data-ko=" · 분당 전체 IndexedDB 추정량 " data-en=" · Estimated IndexedDB per minute "></span>
-  </div>
+    <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>
+    <span id="text-apply" data-ko="적용" data-en="Apply"></span>
+    <span id="text-resume" data-ko="재개" data-en="Resume"></span>
+    <span id="text-pause" data-ko="일시 중지" data-en="Pause"></span>
+    <span id="text-exclude" data-ko="기록 제외" data-en="Exclude"></span>
+    <span id="text-allow" data-ko="제외 해제" data-en="Allow"></span>
+    <span id="text-calls" data-ko="회 · " data-en=" calls · "></span>
+    <span id="text-requested" data-ko="요청량 " data-en="Requested "></span>
+    <span id="text-completed" data-ko="완료 " data-en="Completed "></span>
+    <span id="text-pending" data-ko="미확정 " data-en="Pending "></span>
+    <span id="text-perHour" data-ko="/시간" data-en="/h"></span>
+    <span id="text-actions" data-ko=" 관리" data-en=" actions"></span>
+  </template>
 </body>
 </html>

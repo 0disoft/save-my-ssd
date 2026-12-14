@@ -1,4 +1,4 @@
-import { measureCost, measureDraft } from './cost.mjs';
+import { measureSeries, measureStorage, repeatedOverruns, measureDraft } from './cost.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { base, pkg } from '../scripts/sources.mjs';
@@ -104,7 +104,9 @@ async function run(engine) {
     }, { bytes: 3, candidates: 0 });
 
     console.log(engine.name(), browser.version(), workloads.length, 'scenarios passed');
-    const timing = await measureCost(context, engine === chromium);
+    const cold = await measureSeries(context, engine === chromium, false);
+    const continuous = await measureSeries(context, engine === chromium, true);
+    const storage = await measureStorage(context);
     const draftExperiment = engine === chromium ? await measureDraft(browser) : null;
     const costs = await page.evaluate(() => {
       const payload = { draft: '한글'.repeat(128 * 1024) };
@@ -117,7 +119,7 @@ async function run(engine) {
     console.log('JSON + UTF8 reference only, 30 x 768 KiB:', costs.ms.toFixed(2), 'ms,', costs.bytes, 'B');
     return {
       engine: engine.name(), browserVersion: browser.version(), workloads,
-      timing, draftExperiment,
+      timing: cold[0], retries: cold.slice(1), continuous, storage, draftExperiment,
       serializationReference: { iterations: 30, ...costs },
       fileWriteBytes: null, physicalSsdWriteBytes: null,
     };
@@ -134,4 +136,10 @@ const report = { version: pkg.version, generatedAt: new Date().toISOString(), no
   notes: 'Routes intercepted locally. Null means unmeasured. CPU uses Chromium renderer threadTicks. Candidates are simulated only.',
   results };
 writeFileSync('.output/' + base + '-performance.json', JSON.stringify(report, null, 2) + '\n');
-assert.ok(results.every(r => Object.values(r.timing.modes).every(m => m.withinTarget)), 'Latency budget exceeded');
+for (const result of results) {
+  for (const samples of [[result.timing, ...result.retries], result.continuous]) {
+    assert.ok(samples.every(r => Object.values(r.modes).every(m => m.withinTarget)), 'Latency budget exceeded');
+    assert.deepEqual(repeatedOverruns(samples), [], 'Repeated Chromium CPU budget overrun');
+  }
+  assert.ok(result.storage.every(r => r.series.every(m => m.extraMsPerCall <= 0.2)), 'Storage latency overrun');
+}

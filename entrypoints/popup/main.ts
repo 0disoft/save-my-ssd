@@ -33,7 +33,7 @@ function renderMetrics(stats: Snapshot) {
   }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
-    const label = !stats.running ? t('종료','Stopped') : pilot.state === 'off' ? t('관측만','Monitor only') :
+    const label = !stats.running ? labelText('stopped') : pilot.state === 'off' ? labelText('monitor-only') :
       pilot.state === 'paused' ? labelText('timing-disabled') : pilot.confirmed ?
         labelText('confirmed') : pilot.adjusted ?
         labelText('waiting') : pilot.state === 'active' ?
@@ -89,7 +89,7 @@ function renderMetrics(stats: Snapshot) {
     'Transactions committed ' + stats.committed + ' · Aborted ' + stats.aborted + ' · Pending requests ' + pending);
   byId('duplicates').textContent = stats.compare
     ? labelText('duplicates') + (local.duplicates + session.duplicates) +
-      labelText('checked') + (local.compared + session.compared) + t('회','')
+      labelText('checked') + (local.compared + session.compared) + labelText('countUnit')
     : labelText('unchecked');
   byId('shares').replaceChildren();
   byId('results').replaceChildren();
@@ -131,9 +131,9 @@ async function refresh(command: Command = 'read') {
   disable.hidden = byId('safety').hidden = true;
   byId('pilot-status').hidden = byId('experiment').hidden = true;
   toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
-  retry.textContent = t('다시 확인','Retry');
-  byId('site').textContent = t('현재 탭','Current tab');
-  byId('status').textContent = t('확인 중','Checking');
+  retry.textContent = labelText('retry');
+  byId('site').textContent = labelText('current-tab');
+  byId('status').textContent = labelText('checkingStatus');
   byId('status').dataset.state = 'checking';
   byId('message').textContent = labelText('checkingSite');
   try {
@@ -162,7 +162,7 @@ async function refresh(command: Command = 'read') {
     const key = policy && blockKey(grant(policy));
     const locked = key && (await browser.storage.local.get(key))[key];
     const eligible = !!policy && !locked && result.apis.indexedDB;
-    byId('review').textContent = policy ? t('정책 ', 'Policy ') + policy.revision +
+    byId('review').textContent = policy ? labelText('policy') + policy.revision +
       labelText('reviewed') + policy.reviewed : '';
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const stats = command === 'start' || command === 'compare'
@@ -183,7 +183,7 @@ async function refresh(command: Command = 'read') {
     if (stats) renderMetrics(stats);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
-        byId(api).textContent = ok ? t('확인됨','Detected') : labelText('unavailable');
+        byId(api).textContent = ok ? labelText('detected') : labelText('unavailable');
         byId(api).dataset.ok = String(ok);
       }
       byId('apis').hidden = false;
@@ -194,7 +194,7 @@ async function refresh(command: Command = 'read') {
     byId('experiment').hidden = !eligible || running;
     optimize.checked = false;
     toggle.textContent = running ? labelText('stop-monitoring') : labelText('start-monitoring');
-    retry.textContent = running ? labelText('refresh-results') : t('다시 확인','Retry');
+    retry.textContent = running ? labelText('refresh-results') : labelText('retry');
     if (!tab.incognito) await showPolicy(site, () => refresh());
   } catch {
     status('denied');
