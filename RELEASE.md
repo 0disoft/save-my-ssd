@@ -25,6 +25,10 @@ Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에�
 - 같은 일별 키를 storage.session에서도 사용해 ID와 탭 번호를 연결합니다. 세션이 사라졌을 때 기존 기록을 정상 종료로 변환하지 않습니다. 탭의 응답은 표시 전용입니다.
 - 같은 출처의 직렬 작업 안에서 마지막 보고를 한 번 재시도하며 동의 토큰과 삭제 세대를 다시 검사합니다. 만료 자료만 삭제하고 대응표 정리는 기존 전역 정리 시점에 맡깁니다.
 
+## v1.8 후보 검증
+
+[검증 기록](benchmarks/draft-v1.8.md)에 따라 npm run build 후 npm run review:drafts로 재현합니다. adapters/draft-review.ts와 core/review.ts는 테스트 전용입니다. 후보 설정 변경만으로 배포 정책을 활성화할 수 없습니다. 로그인된 환경에서 브라우저 및 경로별 검증을 마친 뒤 별도 검토를 거쳐 등록합니다.
+
 ## 정책 변경 절차
 
 core/registry.ts의 policies에 브라우저, 정규화된 HTTPS 주소, ID, revision, scope, action을 등록합니다. 여섯 값이 승인·잠금·비교 단위입니다. Chrome의 https://chatgpt.com/ 전용 draft-pilot 2판은 기존 키를 유지합니다. 같은 브라우저와 주소에 여러 활성 정책을 등록하면 승인 목록에서 제외되고 검증이 실패합니다.

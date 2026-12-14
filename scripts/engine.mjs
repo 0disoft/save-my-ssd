@@ -17,6 +17,15 @@ async function bundle(input, name) {
 const common = await bundle('core/engine.ts', 'common');
 const adapter = await bundle('core/runtime.ts', 'adapter');
 await mkdir('.generated', { recursive: true });
+// The review entry is deliberately outside the module graph of both packages.
+const trial = await bundle('core/review.ts', 'trial');
+await writeFile('.generated/review.js', `
+export function review(browser, ...args) { ${common}
+  ${trial}
+  trial(browser, args[7] = crypto.randomUUID());
+  return common(...args);
+}
+`);
 // The composed entry is for standalone fixtures only. WXT removes it from both workers.
 await writeFile('.generated/observer.js', `
 export function observePage(...args) { ${common}

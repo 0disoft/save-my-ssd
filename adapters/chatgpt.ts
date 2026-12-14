@@ -30,9 +30,9 @@ export const draftRule = {
 export const signatures = [draftRule] as const;
 
 // Never combine the scheduler of one reviewed build with another build's caller.
-export function matchDraft(stack: string, callback: string, rules: readonly typeof draftRule[] = signatures) {
+export function matchDraft(stack: string, callback: string, rules: readonly typeof draftRule[] = signatures,
+  at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')')) {
   const frames = stack.split('\n');
-  const at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')');
   let known = false, candidate = false;
   for (const s of rules) {
     known ||= stack.includes(s.draft) || stack.includes(s.scheduler);

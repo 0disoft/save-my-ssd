@@ -11,7 +11,7 @@ function script(frames) {
   return lines.join('\n');
 }
 
-export async function setupDraftFixture(page, patch = {}) {
+export async function setupDraftFixture(page, patch = {}, path = '/') {
   const draftRule = { ...originalRule, ...patch };
   const scripts = new Map();
   const url = frame => frame.replace(/:\d+:\d+$/, '');
@@ -28,7 +28,7 @@ export async function setupDraftFixture(page, patch = {}) {
     return route.fulfill(body ? { contentType: 'application/javascript', body } :
       { contentType: 'text/html', body: '<div role="textbox" contenteditable="true"></div>' });
   });
-  await page.goto('https://chatgpt.com/');
+  await page.goto('https://chatgpt.com' + path);
   for (const src of scripts.keys()) await page.addScriptTag({ url: src });
   await page.evaluate(async () => {
     window.original = [setTimeout, clearTimeout];

@@ -3,7 +3,9 @@ import { draftUrl, matchDraft } from './chatgpt.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
-export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now: () => number) {
+export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now: () => number,
+  route: string = draftUrl, matchTimer: (stack: string, callback: string) => ReturnType<typeof matchDraft> = matchDraft,
+  validScope?: (drafts: object) => boolean) {
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
@@ -80,7 +82,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     }
     function leave() {
       inputAt = -Infinity;
-      if (location.href !== draftUrl) pause('navigation');
+      if (location.href !== route) pause('navigation');
       else flush();
     }
     function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
@@ -97,7 +99,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     window.addEventListener('beforeinput', input, options);
     window.addEventListener('input', input, options);
     window.addEventListener('keydown', enter, options);
-    for (const name of ['blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange']) {
+    for (const name of ['beforeunload', 'blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange']) {
       window.addEventListener(name, leave, options);
     }
     window.addEventListener('offline', () => pause('offline'), options);
@@ -105,8 +107,9 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     window.addEventListener('pageshow', event => { if (event.persisted) pause('lifecycle'); }, options);
     // The Navigation API covers pushState/replaceState without wrapping the site's history.
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
-    navigation?.addEventListener('navigate', () => pause('navigation'), options);
-    navigation?.addEventListener('currententrychange', leave, options);
+    if (!navigation) return pause('navigation');
+    navigation.addEventListener('navigate', () => pause('navigation'), options);
+    navigation.addEventListener('currententrychange', leave, options);
     hook(window, 'clearTimeout', (target, receiver, args) => {
       if (typeof args[0] === 'number' && pending.delete(args[0])) pilot.pending = pending.size;
       return apply(target, receiver, args);
@@ -118,12 +121,12 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
           typeof fn !== 'function' || args.length !== 2) return original();
       let match = false;
       try {
-        if (location.href !== draftUrl) pause('navigation');
+        if (location.href !== route) pause('navigation');
         else if (!navigator.onLine) pause('offline');
         else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
         else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
             document.activeElement?.getAttribute('role') === 'textbox') {
-          const result = matchDraft(new Error().stack ?? '', Function.prototype.toString.call(fn));
+          const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
           if (result === true) match = true;
           else if (result) pause(result);
         }
@@ -133,6 +136,8 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
       const run = () => {
         if (!pending.delete(id)) return;
         pilot.pending = pending.size;
+        // A delayed callback must never read a different conversation's editor.
+        if (location.href !== route) return pause('navigation');
         lastRun++;
         try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
         if (stats.running && pilot.state === 'active' && watchdog === undefined) {
@@ -158,7 +163,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
         (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
       const valid = record(value) && ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {
         const field = value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, key)?.value;
-        return record(field);
+        return record(field) && (!validScope || key !== 'chatgpt-conversation-prompt-drafts-v2' || validScope(field));
       });
       if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') {
         schemaKnown = false;
@@ -193,7 +198,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     channel?.close();
   }
   function checkPage() {
-    if (location.href !== draftUrl) pause('navigation');
+    if (location.href !== route) pause('navigation');
     if (!navigator.onLine) pause('offline');
   }
   function comparable() {

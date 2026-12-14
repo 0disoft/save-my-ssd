@@ -2,9 +2,11 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-**v1.7.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.8.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
+
+v1.8에서는 대화 이동이나 탭 종료 전에 대기 중인 초안 저장을 처리합니다. Firefox와 기존 대화는 실사이트 검증이 부족해 진단만 제공합니다. [검증 결과와 남은 조건](benchmarks/draft-v1.8.md)
 
 v1.6에서는 일반 사이트에 공통 관측 코드만 주입합니다. Chrome의 ChatGPT 탭은 중복 조정을 막기 위해 같은 출처에서 서로의 관측 여부를 확인합니다. 기존 새 채팅 승인은 유지되며 브라우저나 적용 주소가 바뀌면 재사용하지 않습니다.
 

@@ -162,7 +162,8 @@ async function refresh(command: Command = 'read') {
     running = stats?.running ?? false;
     if (known && !eligible) {
       id('pilot-status').hidden = false;
-      setText('pilot-status', locked ? id('reason-locked').textContent : labelText('unsupported'));
+      setText('pilot-status', locked ? id('reason-locked').textContent :
+        known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
     }
     if (stats) renderMetrics(stats);
     else {

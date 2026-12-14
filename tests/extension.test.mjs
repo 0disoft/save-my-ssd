@@ -17,6 +17,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   });
   const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
+  assert.match(text, /Chrome 기본 새 채팅/);
   assert.match(text, /API 확인됨/);
   assert.doesNotMatch(text, /IndexedDB/);
   assert.match(await evaluatePopup("document.querySelector('#advanced summary').click()"), /IndexedDB/);
@@ -76,7 +77,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.7.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.8.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
