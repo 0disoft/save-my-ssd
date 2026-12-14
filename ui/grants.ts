@@ -26,7 +26,11 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
     save.disabled = previous === mode.value && choices.every(c => c.defaultChecked === c.checked);
   };
   for (const c of choices) c.onchange = refresh;
-  mode.onchange = refresh;
+  mode.onchange = () => {
+    // Leaving adaptive mode must not silently remove its pressure guard.
+    if (previous === 'adaptive') for (const c of choices) c.checked = false;
+    refresh();
+  };
   refresh();
   return selected;
 }

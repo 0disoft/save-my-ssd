@@ -1,3 +1,4 @@
+import type { Pressure } from '../core/adaptive.ts';
 import type { Journal, Segment } from '../core/journal.ts';
 import type { Snapshot } from '../core/observer.ts';
 import type { PolicyHandle } from '../core/registry.ts';
@@ -5,7 +6,7 @@ import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter, Point } from './estimator.ts';
 
 export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint, lightTime }: Meter,
-  { pause, storageError, isTarget, onRequest }: PolicyHandle, now: () => number, log: Journal) {
+  { pause, storageError, isTarget, onRequest }: PolicyHandle, now: () => number, log: Journal, gate?: Pressure) {
 
   const detailed = !stats.light;
   // Only counts are held per live transaction. A request success alone is not a commit.
@@ -30,6 +31,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           stats.indexedDB.succeeded += success;
           stats.indexedDB.failed += part.total - success;
           area.completedBytes += size;
+          if (target && batch.total === 1 && success && stats.running) gate?.completed(unknown ? undefined : bytes);
           const last = batch.total === 1 && success ? batch.point : undefined;
           const { repeats, candidateBytes } = area;
           if (detailed) record(area, last?.id, last?.at, last?.bytes);
@@ -110,7 +112,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
         const idle = stats.traffic.indexedDB.idle;
         const sized = method === 'sets' || method === 'adds';
         const bytes = sized
-          ? measure(stats.traffic.indexedDB, args[0], at) : undefined;
+          ? measure(stats.traffic.indexedDB, args[0], at, false, draft && !!gate) : undefined;
         const unknown = Number(sized && bytes === undefined);
         if (segment && t) {
           t.unknown += unknown;

@@ -43,7 +43,7 @@ export function pairedSummary(samples) {
       osTransfer: perInput(r => r.osWriteTransferBytes), cpuSeconds: perInput(r => r.cpuSeconds),
       vsOff: distribution(deltas),
     };
-    if (mode === 'history' || mode === 'optimize') {
+    if (mode === 'history' || mode === 'optimize' || mode === 'adaptive') {
       const delta = rows.map((r,i) => compareRuns(samples[i].detailed,r));
       summary[mode].vsDetailed = distribution(delta);
     }

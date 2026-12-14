@@ -2,7 +2,7 @@ import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
-import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
+import { type Settings, approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
 import { changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
@@ -40,8 +40,15 @@ async function reconcile(removed: string[] = []) {
 
 async function update(origin: string, value: unknown, grants: unknown = []) {
   const site = webSite(origin);
-  if (!site || site.origin !== origin || modeFor(value) !== value || !Array.isArray(grants)) return false;
+  if (!site || site.origin !== origin || !Array.isArray(grants)) return false;
   const key = keyFor(site);
+  if (value === 'revoke') {
+    const stored = (await local.get(key))[key] as Settings | undefined;
+    if (!stored?.grants?.length) return false;
+    await local.set({ [key]: { ...stored, grants: [] } });
+    return true;
+  }
+  if (modeFor(value) !== value) return false;
   if (value === 'off') {
     await local.remove(key);
     await local.remove(pauseKey(site));
@@ -103,7 +110,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode === 'diagnose', token],
+    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, mode === 'adaptive'],
   });
   return true;
 }

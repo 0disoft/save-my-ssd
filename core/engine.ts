@@ -1,3 +1,4 @@
+import { pressure } from './adaptive.ts';
 import { counts, traffic } from './counters.ts';
 import type { Snapshot, Command } from './observer.ts';
 import type { Factory, PolicyHandle } from './registry.ts';
@@ -14,7 +15,7 @@ const passive: PolicyHandle = {
 };
 
 export default function observe(host: string, command: Command, approval?: string | null,
-  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false, token?: string | null): Snapshot | null {
+  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false, token?: string | null, adaptive = false): Snapshot | null {
   if (!['https:', 'http:'].includes(protocol) || location.protocol !== protocol ||
       location.host !== host || window !== window.top) return null;
   Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
@@ -42,12 +43,13 @@ export default function observe(host: string, command: Command, approval?: strin
   };
   const now = () => Math.floor(performance.now());
   const started = now();
-  const registry = createHooks(stats);
+  const gate = adaptive && automatic && light && policy.enable ? pressure(now) : undefined;
+  const registry = createHooks(stats, gate);
   const meter = createMeter(stats, now, started);
   const draft = policy.create(stats, registry, now);
   const session = lifecycle(stats, registry, meter, draft, now, started, slot, policy.route, summaryEvent);
   try {
-    installDatabase(stats, registry, meter, draft, now, session.log);
+    installDatabase(stats, registry, meter, draft, now, session.log, gate);
     installWeb(stats, registry, meter, draft, now, session.log);
     if (!registry.hooks.length) return null;
     if (stats.pilot.state === 'waiting') {

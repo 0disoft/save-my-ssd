@@ -34,8 +34,8 @@ export function nextStep(stats: Snapshot, pattern: string, eligible: boolean,
   complete: boolean, total: number, automaticControls: boolean) {
   if (pattern === 'errors') return pattern;
   const { pilot, traffic } = stats;
+  if (pilot.state === 'paused' || stats.light && pilot.state !== 'off') return;
   if (!complete || stats.light) return 'detail';
-  if (pilot.state === 'paused') return;
   if (pattern === 'same' || pattern === 'idle') return pattern;
   if (eligible && pilot.state === 'off' && pilot.writes >= 3) return 'timing';
   if (pattern === 'burst') return pattern;

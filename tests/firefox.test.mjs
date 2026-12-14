@@ -33,9 +33,15 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   const expected = rounds + 2;
   assert.equal(await setMode('off'), true);
   const calls = 'browser.storage.local.get(null).then(data => Object.entries(data).find(([k]) => k.startsWith("v1:daily:"))?.[1].calls)';
-  for (let i = 0; i < 30 && (await run(calls)) !== expected; i++) await delay(50);
-  const row = await run('browser.storage.local.get(null).then(d => JSON.stringify(Object.entries(d).find(([k]) => k.startsWith("v1:daily:"))?.[1]))');
-  const daily = JSON.parse(row);
+  // A checkpoint includes the final call count before the port's final
+  // report is committed. Check both conditions on the same stored row.
+  let daily;
+  for (let i = 0; i < 60; i++) {
+    const row = await run('browser.storage.local.get(null).then(d => JSON.stringify(Object.entries(d).find(([k]) => k.startsWith("v1:daily:"))?.[1]))');
+    daily = row && JSON.parse(row);
+    if (daily?.calls === expected && !Object.keys(daily.open).length && !daily.partial) break;
+    await delay(50);
+  }
   t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
   assert.equal(daily.sessions, expected);
   assert.equal(Object.keys(daily.open).length + daily.partial, 0);

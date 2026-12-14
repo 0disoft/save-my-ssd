@@ -127,7 +127,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
         return bytes;
       };
 
-  function measure(row: Traffic, value: unknown, at: number, web = false) {
+  function measure(row: Traffic, value: unknown, at: number, web = false, targeted = false) {
     if (at - lastInput >= 30000) row.idle++;
     const hidden = light ? background : document.visibilityState === 'hidden';
     if (hidden) {
@@ -137,7 +137,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     let bytes: number | undefined;
     try {
       if (typeof value === 'string') bytes = utf8(value);
-      else if (!web && (!light || value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value))) {
+      else if (!web && (!light || targeted || value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value))) {
         bytes = estimate(value);
       }
     } catch { /* unsupported payload */ }

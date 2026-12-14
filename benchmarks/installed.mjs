@@ -28,10 +28,11 @@ if (matrix) assert.ok(seconds <= 60, 'Use a single configuration for long runs')
 const kib = Number(process.env.SMS_KIB || (paired ? 1 : 250));
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
-const modes = ['off', 'light', 'detailed', 'history', 'optimize'];
+const modes = ['off', 'light', 'detailed', 'history', 'optimize', 'adaptive'];
+const timing = mode => mode === 'optimize' || mode === 'adaptive';
 assert.ok(!process.env.SMS_MODE || modes.includes(process.env.SMS_MODE));
 assert.ok(!process.env.SMS_ENGINE || ['chrome', 'mozilla'].includes(process.env.SMS_ENGINE));
-assert.ok(process.env.SMS_ENGINE !== 'mozilla' || process.env.SMS_MODE !== 'optimize');
+assert.ok(process.env.SMS_ENGINE !== 'mozilla' || !timing(process.env.SMS_MODE));
 if (seconds > 60) assert.ok(process.env.SMS_ENGINE && process.env.SMS_MODE,
   'Choose SMS_ENGINE and SMS_MODE for a single long run');
 const active = 'window[Symbol.for("save-my-ssd.observer.v7")]';
@@ -102,8 +103,8 @@ async function chrome(t, mode) {
     await page.goto('chrome-extension://' + id + '/options.html');
     assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
       type: 'set-mode', origin: 'https://chatgpt.com', mode, grants,
-    }), {mode: mode === 'light' ? 'diagnose' : 'detailed',
-      grants: mode === 'optimize' ? [grant(policies.find(p => p.browser === 'chrome' && p.url === 'https://chatgpt.com/'))] : []}), true);
+    }), {mode: mode === 'light' ? 'diagnose' : mode === 'adaptive' ? 'adaptive' : 'detailed',
+      grants: timing(mode) ? [grant(policies.find(p => p.browser === 'chrome' && p.url === 'https://chatgpt.com/'))] : []}), true);
     const options = page;
     if (mode === 'history') history = await historyProbe(expr => options.evaluate(expr));
     page = await ctx.newPage();
@@ -243,17 +244,18 @@ async function measure(engine, mode) {
       if (mode === 'off') assert.equal(s, null);
       else {
         assert.ok(s.running && s.intact);
-        assert.equal(s.light, mode === 'light');
+        assert.equal(s.light, mode === 'light' || mode === 'adaptive');
         assert.equal(s.indexedDB.succeeded, count + 1);
         adjusted += s.pilot.adjusted;
-        if (mode === 'optimize' && tabs === 1) assert.ok(s.pilot.confirmed);
+        if (tabs === 1 && (mode === 'optimize' || s.pilot.adjusted)) assert.ok(s.pilot.confirmed);
+        if (mode === 'adaptive' && kib === 1) assert.equal(s.pilot.adjusted, 0);
       }
     }
     assert.equal(commits, requests, 'Incomplete or failed fixture writes');
     if (engine === mozilla) assert.equal(commits, inputs * tabs);
     if (history) for (const w of workers) await w.read(active + '(true).running');
     const daily = history ? await history(commits + tabs) : null;
-    if (tabs > 1 || mode !== 'optimize') assert.equal(adjusted, 0);
+    if (tabs > 1 || !timing(mode)) assert.equal(adjusted, 0);
     await sample();
     const after = await cpu?.();
     const cpuSeconds = before ? [...before].reduce((sum, [id, time]) => sum + ((after.get(id) ?? time) - time), 0) : null;
@@ -279,7 +281,7 @@ if (paired) {
   const report = {};
   for (const engine of [chrome, mozilla]) {
     if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
-    const supported = engine === chrome ? modes : modes.filter(m => m !== 'optimize');
+    const supported = engine === chrome ? modes : modes.filter(m => !timing(m));
     const samples = [];
     for (let round = 0; round < rounds; round++) {
       const series = {};
@@ -295,7 +297,7 @@ if (paired) {
     const runs = {};
     for (const mode of modes) {
       if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
-      if (engine === mozilla && mode === 'optimize') continue;
+      if (engine === mozilla && timing(mode)) continue;
       if (process.env.SMS_MODE && process.env.SMS_MODE !== mode) continue;
       runs[mode] = await measure(engine, mode);
       const reference = mode === 'history' ? 'detailed' : 'off';

@@ -37,7 +37,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
       pilot.state === 'paused' ? labelText('timing-disabled') : pilot.confirmed ?
         labelText('confirmed') : pilot.adjusted ?
         labelText('waiting') : pilot.state === 'active' ?
-        labelText('verified') :
+        labelText(stats.automatic && (id('mode') as HTMLSelectElement).value === 'adaptive' ? 'adaptive' : 'verified') :
         labelText('checking');
     setText('pilot-status', label + labelText('pilotTotals', pilot.writes, pilot.adjusted));
     if (pilot.pending) id('pilot-status').append(labelText('waitingCount', pilot.pending));

@@ -151,6 +151,23 @@ for (const engine of ['chrome', 'firefox']) {
     grants.add('https://chatgpt.com/*');
     const approve = () => send(popup, { type: 'set-mode', origin: 'https://chatgpt.com', mode: 'detailed', grants: ['draft-pilot/2/new-chat/delay-draft'] });
     assert.equal(await save('optimize', 'https://chatgpt.com'), false);
+    const adaptive = { type:'set-mode', mode:'adaptive', origin:'https://chatgpt.com',
+      grants:['draft-pilot/2/new-chat/delay-draft'] };
+    assert.equal(await send(tab,adaptive),false);
+    assert.equal(await send(popup,adaptive),engine==='chrome');
+    if (engine==='chrome') {
+      const root = { ...tab,url:adaptive.origin+'/' };
+      await start(root);
+      assert.equal(starts.at(-1)[8],true);
+      assert.equal(starts.at(-1)[6],true);
+      assert.equal(starts.at(-1)[2],adaptive.grants[0]);
+      await start({ ...root,url:root.url+'c/other' });
+      assert.equal(starts.at(-1)[2],null);
+      assert.equal(await save('revoke',adaptive.origin),true);
+      await start(root);
+      assert.equal(starts.at(-1)[2],null);
+      assert.equal(starts.at(-1)[8],true);
+    }
     assert.equal(await approve(), engine === 'chrome');
     if (engine === 'chrome') {
       await start({ ...tab, url: 'https://chatgpt.com/c/id' });

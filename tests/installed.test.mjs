@@ -35,6 +35,8 @@ test('paired runs balance mode order, compare within rounds and keep missing lay
   }])));
   assert.deepEqual(samples.map(row => Object.keys(row)[0]),modes);
   assert.deepEqual(sequence(modes,5),[...modes].reverse());
+  const extra = samples.map(row => ({ ...row, adaptive: { ...row.light, mode: 'adaptive' } }));
+  assert.equal(pairedSummary(extra).adaptive.vsDetailed.commitsPerInputDelta.median, 0);
   const result = pairedSummary(samples);
   assert.deepEqual(result.off.siteFileGrowth,{ median:3, variance:2, worst:5 });
   assert.equal(result.light.osTransfer,null);

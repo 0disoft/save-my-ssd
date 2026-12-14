@@ -59,7 +59,10 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     }
     if (!automatic) window.addEventListener('save-my-ssd:lock', lock, options);
     window.addEventListener('pagehide', stop, options);
-    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v7', stop, options);
+    if (automatic) {
+      window.addEventListener('save-my-ssd:stop-auto-v7', stop, options);
+      window.addEventListener('save-my-ssd:disable', () => pause('manual'), options);
+    }
   }
   return { start, snapshot, stop, log };
 }

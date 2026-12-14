@@ -53,7 +53,7 @@ function renderSites() {
     if ((stored as {review?: boolean})?.review) {
       name.append(labelText('changed'));
     }
-    for (const value of ['diagnose', 'detailed', 'off'])
+    for (const value of ['adaptive', 'diagnose', 'detailed', 'off'])
       select.add(new Option(labelText(value), value));
     select.value = savedMode(site, stored);
     const save = element('button');

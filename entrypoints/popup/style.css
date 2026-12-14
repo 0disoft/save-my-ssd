@@ -82,6 +82,11 @@ td,th { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); ov
 th:first-child { text-align:left; width:42% }
 #results th { font-weight:500 }
 .policy-row,#grants { margin-top:10px }
+#automation:not(:has([value=adaptive]:checked)) :is(#adaptive-hint,#no-rules),
+#automation:has(#grants:empty) #adaptive-hint,
+#automation:has(#grants input) #no-rules,
+#automation:has([value=adaptive]:checked) #monitor-hint { display:none }
+#revoke { margin-top:10px; font-size:12px; color:var(--warning) }
 #mode { min-width:0; flex:1; color:var(--ink); font-weight:500 }
 @media (forced-colors: active) { button,select { border:1px solid ButtonText } }
 

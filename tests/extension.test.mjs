@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.12.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.13.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -252,13 +252,15 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     const row = () => control.evaluate(async () =>
       Object.entries(await chrome.storage.local.get(null)).find(([k]) => k.startsWith('v1:daily:'))?.[1]);
     await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) >= n, rounds);
-    // The calls counter can already include an intermediate checkpoint.
-    await control.waitForFunction(async () => {
-      const data = await chrome.storage.local.get(null);
-      const row = Object.entries(data).find(([k]) => k.startsWith('v1:daily:'))?.[1];
-      return row && Object.keys(row.open).length + row.partial === 0;
-    }, undefined, { timeout: 3000 });
-    const daily = await row();
+    // Require a settled snapshot of the entire run, not an earlier set
+    // of closed sessions while the last checkpoint is still in flight.
+    let daily;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      daily = await row();
+      if (daily?.calls === rounds && !Object.keys(daily.open).length && !daily.partial) break;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(Object.keys(daily.open).length + daily.partial, 0);
     t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
     assert.equal(daily.calls, rounds);
     assert.equal(daily.sessions, rounds);

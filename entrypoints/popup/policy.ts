@@ -31,7 +31,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       feedback.textContent = labelText('changed');
     }
     for (const option of mode.options) {
-      if (option.value === 'diagnose' || option.value === 'detailed') option.disabled = disableOnly;
+      if (option.value !== 'off') option.disabled = disableOnly;
     }
     mode.value = active;
     const paused = data[pauseKey(site)];
@@ -39,6 +39,17 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     choices.replaceChildren();
     const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);
     risk.hidden = !choices.childElementCount;
+    const revoke = id('revoke') as HTMLButtonElement;
+    if (!paused && active === 'adaptive' && !selected().length) title.textContent = labelText('unapproved');
+    revoke.hidden = !selected().length;
+    revoke.onclick = async () => {
+      revoke.disabled = true;
+      try {
+        if (!await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: 'revoke' })) throw Error();
+        await refresh();
+      } catch { feedback.textContent = labelText('saveError'); }
+      finally { revoke.disabled = false; }
+    };
     panel.hidden = false;
     apply.onclick = async () => {
       const desired = mode.value;

@@ -3,10 +3,10 @@ import { available, grant } from './registry.ts';
 import { prefix, keyFor } from './site-keys.ts';
 export { prefix, keyFor, pauseKey } from './site-keys.ts';
 
-export type Mode = 'off' | 'diagnose' | 'detailed';
+export type Mode = 'off' | 'diagnose' | 'detailed' | 'adaptive';
 export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[] };
 export function modeFor(value: unknown): Mode {
-  return value === 'diagnose' || value === 'detailed' ? value : 'off';
+  return value === 'diagnose' || value === 'detailed' || value === 'adaptive' ? value : 'off';
 }
 
 export function savedMode(site: WebSite, value: unknown): Mode {
