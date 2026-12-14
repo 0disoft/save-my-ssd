@@ -1,6 +1,16 @@
+import { build } from 'rolldown';
 import { defineConfig } from 'wxt';
 
 export default defineConfig({
+  hooks: {
+    async 'build:publicAssets'(_, files) {
+      const { output } = await build({ input: 'core/auto.ts', platform: 'browser', write: false,
+        tsconfig: false, output: { format: 'iife', minify: true } });
+      const [chunk] = output;
+      if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length) throw Error('Invalid bootstrap');
+      files.push({ relativeDest: 'content-scripts/auto.js', contents: chunk.code });
+    },
+  },
   zip: { zipSources: false },
   vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   manifest: ({ browser }) => ({

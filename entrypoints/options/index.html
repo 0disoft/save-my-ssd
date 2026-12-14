@@ -86,7 +86,7 @@
               <summary data-en="How estimates work">집계 기준</summary>
               <p id="quality"></p>
               <p data-en="Completed estimates include IndexedDB and localStorage only. Known unchanged values and unknown sizes are excluded. Not disk writes.">완료량은 IndexedDB와 localStorage에서 성공한 요청의 추정치입니다. 확인된 동일 값과 미산출 크기는 제외합니다. 실제 디스크 쓰기량과 다릅니다.</p>
-              <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
+              <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 완료량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
             </details>
           </div>
           <div class="panel breakdown">
@@ -94,7 +94,7 @@
               <h2 data-en="By site">사이트별 활동</h2>
               <select id="sort" aria-label="정렬" data-label="Sort by">
                 <option value="bytes" data-en="Est. completed">완료량 추정</option>
-                <option value="hour" data-en="Per hour">시간당 요청량</option>
+                <option value="hour" data-en="Per hour">시간당 완료량</option>
                 <option value="repeat" data-en="Repeat rate">반복 비율</option>
                 <option value="idle" data-en="Idle writes">유휴 요청</option>
               </select>
@@ -107,10 +107,21 @@
               <span><span id="impactHost"></span> · <span data-en="Draft writes per input">입력당 초안 저장 횟수</span></span>
               <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
             </summary>
-            <p data-en="Completed draft writes per input, before and after timing changes in comparable new chats.">비슷한 조건의 새 채팅에서 입력 한 번당 완료된 초안 저장 횟수입니다. 상세 진단과 간격 조정 순으로 표시합니다.</p>
+            <p data-en="Detailed monitoring → timing adjusted, matched within each day">같은 날의 상세 진단 → 간격 조정</p>
             <p id="sample"></p>
             <p id="actual"></p>
-            <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
+            <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
+            <div class="scroll">
+              <table>
+                <caption data-en="Reported segments since v1.1">v1.1 이후 종료 보고</caption>
+                <thead><tr><th data-en="Mode">모드</th><th data-en="Calls">호출</th><th data-en="Failed">실패율</th><th data-en="Unresolved">미확정률</th><th data-en="Paused">조정 중단율</th></tr></thead>
+                <tbody id="outcomes"></tbody>
+              </table>
+            </div>
+            <details><summary data-en="Comparison criteria">비교 기준</summary>
+            <p data-en="Failure and unresolved rates use all calls. Pause rate uses segments that requested timing, including manual stops. Unmatched segments are included.">실패율과 미확정률은 전체 호출 기준입니다. 중단율은 조정을 요청한 구간 기준이며 수동 중단도 포함합니다. 효과 비교에서 제외된 구간도 집계합니다.</p>
+            <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
+            </details>
           </details>
           <details id="daily">
             <summary data-en="Daily history">일별 기록</summary>
@@ -127,6 +138,33 @@
       </div>
     </section>
   </main>
+  <dialog id="profile" aria-labelledby="address">
+    <div class="line">
+      <h2 id="address"></h2>
+      <form method="dialog"><button class="secondary" data-en="Close">닫기</button></form>
+    </div>
+    <div id="patterns">
+      <p id="errors" data-en="Frequent failures. Check available storage and site permissions.">저장 실패가 잦아요. 남은 용량과 사이트 권한을 확인하세요.</p>
+      <p id="same" data-en="Many calls reset identical values. Prioritize other sites first.">동일한 값을 자주 설정합니다. 다른 사이트를 먼저 살펴보세요.</p>
+      <p id="burst" data-en="Large totals and repeat calls on multiple days. Check for a reviewed timing option.">여러 날에 걸쳐 완료량이 크고 반복 호출도 있었어요. 조정 가능한 정책이 있는지 확인하세요.</p>
+      <p id="idle" data-en="Frequent idle writes on multiple days. Check background tabs.">여러 날에 걸쳐 유휴 상태에서 저장이 잦았어요. 백그라운드 탭을 확인하세요.</p>
+      <p id="once" data-en="Only one day had a large total. Check whether it happens again.">완료량이 큰 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
+      <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
+    </div>
+    <dl>
+      <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
+      <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
+      <div><dt data-en="Daily median">일별 중앙값</dt><dd id="middle"></dd></div>
+      <div><dt data-en="Prior period median">직전 기간 중앙값</dt><dd id="previous"></dd></div>
+      <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
+      <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
+    </dl>
+    <details>
+      <summary data-en="How to read this">분석 기준</summary>
+      <p data-en="Days with calls count as active. Only settled days with complete size coverage contribute to estimates and patterns. Compare the same number of prior calendar days with at least two measured days per period. Host share includes other ports and protocols even when filtered.">호출이 있는 날이 활동일입니다. 완료량과 패턴은 종료·크기가 확인된 날로 계산합니다. 직전 같은 기간과 비교하려면 각 기간에 측정일이 이틀 이상 필요합니다. 비중은 필터와 무관하게 같은 호스트의 모든 포트와 프로토콜을 포함합니다.</p>
+      <p data-en="Daily patterns do not establish why calls repeated or how much reached disk.">하루 합계만으로 재시도 원인이나 실제 디스크 쓰기량을 알 수는 없습니다.</p>
+    </details>
+  </dialog>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

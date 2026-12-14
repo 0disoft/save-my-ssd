@@ -3,7 +3,9 @@ import { grant, type OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
 type Pair = { monitor?: Sample; adjusted?: Sample };
+type Outcome = { calls: number; failed: number; pending: number; segments: number; paused: number };
 export type Insight = {
+  outcomes?: Record<string, Outcome>;
   idle: number; detailedCalls: number; repeats: number; sessions: number;
   groups: Record<string, Pair>;
 };
@@ -22,14 +24,33 @@ function add(a: Sample | undefined, b: Sample): Sample {
     bytes: (a?.bytes ?? 0) + b.bytes, unknown: (a?.unknown ?? 0) + b.unknown };
 }
 
+function merge(a: Outcome | undefined, b: Outcome) {
+  return { calls: (a?.calls ?? 0) + b.calls, failed: (a?.failed ?? 0) + b.failed,
+    pending: (a?.pending ?? 0) + b.pending, segments: (a?.segments ?? 0) + b.segments,
+    paused: (a?.paused ?? 0) + b.paused };
+}
+
+export function validOutcome(o: Outcome) {
+  return o && Object.keys(o).length === 5 && [o.calls, o.failed, o.pending, o.segments, o.paused].every(n => Number.isSafeInteger(n) && n >= 0)
+    && o.calls >= o.segments && o.segments > 0 && o.segments >= o.paused && o.failed + o.pending <= o.calls;
+}
+
 // Fixed strata keep no per-session input history. Only accepted final reports count.
 export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: OptimizationPolicy): Insight {
   const result: Insight = {
     idle: (old?.idle ?? 0) + e.idle, sessions: (old?.sessions ?? 0) + 1,
     detailedCalls: (old?.detailedCalls ?? 0) + (t.lightSessions ? 0 : t.calls),
+    ...old?.outcomes && { outcomes: old.outcomes },
     repeats: (old?.repeats ?? 0) + t.repeats, groups: { ...old?.groups },
   };
-  if (!policy || t.lightSessions || t.limited || t.paused || t.failures || !e.writes ||
+  // Keep failed and paused runs out of the efficacy groups but in the same final storage update.
+  if (policy && (!t.lightSessions || t.pilotSessions)) {
+    const key = grant(policy) + '/' + t.pilotSessions;
+    const outcome = { calls: t.calls, failed: t.failures, pending: t.calls - t.completed - t.failures,
+      segments: 1, paused: t.paused };
+    if (validOutcome(outcome)) result.outcomes = { ...old?.outcomes, [key]: merge(old?.outcomes?.[key], outcome) };
+  }
+  if (!policy || t.completed !== t.calls || t.lightSessions || t.limited || t.paused || t.failures || !e.writes ||
       t.durationMs < 10000 || e.inputs < 10 || Boolean(t.pilotSessions) !== Boolean(t.adjusted)) return result;
   const duration = Math.floor(Math.log2(t.durationMs / 10000));
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
@@ -44,39 +65,43 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
 }
 
 export function compare(rows: Insight[], policy: OptimizationPolicy) {
-  const groups = new Map<string, Pair>();
-  for (const row of rows) {
-    for (const [key, pair] of Object.entries(row.groups)) {
-      if (!key.startsWith(grant(policy) + '/') || !pair) continue;
-      const group = groups.get(key) ?? {};
-      for (const mode of ['monitor', 'adjusted'] as const) {
-        const item = pair[mode];
-        if (item && [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
-          .every(n => Number.isSafeInteger(n) && n >= 0) && item.sessions && item.ms && item.writes) {
-          group[mode] = add(group[mode], item);
-        }
-      }
-      groups.set(key, group);
-    }
-  }
+  const prefix = grant(policy) + '/';
+  const outcomes: (Outcome | undefined)[] = [];
+  let lower = 0, days = 0;
   let monitor = 0, adjusted = 0, matched = 0;
   let beforeBytes = 0, afterBytes = 0, unknown = 0;
   let beforeWrites = 0, afterWrites = 0;
-  for (const { monitor: a, adjusted: b } of groups.values()) {
-    if (!a || !b || !a.inputs || !b.inputs) continue;
-    const weight = Math.min(a.sessions, b.sessions);
-    matched += weight;
-    monitor += weight * a.writes / a.inputs;
-    adjusted += weight * b.writes / b.inputs;
-    beforeBytes += weight * a.bytes / a.ms;
-    afterBytes += weight * b.bytes / b.ms;
-    unknown += a.unknown + b.unknown;
-    beforeWrites += a.writes;
-    afterWrites += b.writes;
+  for (const row of rows) {
+    for (const i of [0, 1]) {
+      const o = row.outcomes?.[prefix + i];
+      if (o && validOutcome(o)) outcomes[i] = merge(outcomes[i], o);
+    }
+    const start = matched;
+    let delta = 0;
+    for (const [key, pair] of Object.entries(row.groups)) {
+      if (!key.startsWith(prefix) || !/^(?:[0-9]|1[01])\/(?:[0-9]|10)$/.test(key.slice(prefix.length))) continue;
+      const a = pair?.monitor, b = pair?.adjusted;
+      if (!a || !b || ![a, b].every(item => item.inputs && item.sessions && item.ms && item.writes &&
+        [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
+          .every(n => Number.isSafeInteger(n) && n >= 0))) continue;
+      const weight = Math.min(a.sessions, b.sessions);
+      matched += weight;
+      delta += weight * (b.writes / b.inputs - a.writes / a.inputs);
+      monitor += weight * a.writes / a.inputs;
+      adjusted += weight * b.writes / b.inputs;
+      beforeBytes += weight * a.bytes * 60000 / a.ms;
+      afterBytes += weight * b.bytes * 60000 / b.ms;
+      unknown += a.unknown + b.unknown;
+      beforeWrites += a.writes;
+      afterWrites += b.writes;
+    }
+    if (matched > start) {
+      days++;
+      if (delta < 0) lower++;
+    }
   }
-  if (matched < 3 || !monitor) return { matched, result: null };
-  return { matched, result: { monitor: monitor / matched, adjusted: adjusted / matched,
+  return { matched, days, lower, outcomes, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,
-    perMinute: unknown ? null : [beforeBytes * 60000 / matched, afterBytes * 60000 / matched] as const,
+    perMinute: unknown ? null : [beforeBytes / matched, afterBytes / matched] as const,
     difference: (adjusted / monitor - 1) * 100 } };
 }

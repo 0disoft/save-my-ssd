@@ -75,7 +75,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.0.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.1.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -380,6 +380,13 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.locator('#reset').click();
   assert.equal(await options.locator('#ranking strong').count(), 8);
   assert.equal(await options.locator('#calls').innerText(), '693,000');
+  await options.locator('#ranking .inspect').first().click();
+  await options.locator('#profile').waitFor();
+  assert.equal(await options.locator('#activeDays').innerText(), '7 / 7');
+  assert.equal(await options.locator('#above').innerText(), '0 / 7');
+  assert.equal(await options.locator('#share').innerText(), '100%');
+  await options.keyboard.press('Escape');
+  await options.locator('#profile').waitFor({ state: 'hidden' });
   await options.locator('nav a[href="#settings"]').click();
   await options.locator('#clear').click();
   await options.locator('nav a[href="#activity"]').click();
@@ -434,6 +441,10 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.equal(await options.locator('#before').innerText(), '0.400');
   assert.equal(await options.locator('#after').innerText(), '0.200');
   assert.equal(await options.locator('#delta').innerText(), '-50%');
+  await options.locator('#impact summary').first().click();
+  assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
+  assert.equal(await options.locator('#outcomes tr').count(), 2);
+  assert.equal(await options.locator('#outcomes tr').last().locator('td').last().innerText(), '0%');
 });
 
 

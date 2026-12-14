@@ -1,5 +1,6 @@
+import { activity } from '../../core/activity';
 import { readDaily, sessionId } from '../../core/daily';
-import { policies } from '../../core/registry';
+import { policies, grant } from '../../core/registry';
 import { compare } from '../../core/impact';
 import { entry, rank, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
@@ -136,7 +137,22 @@ export function renderHistory() {
   const values = days.map(() => 0);
   const mode = sort.value as Sort;
   const { rows, ranking } = rank(entries.values(), days, filter.value, mode);
-  let calls = 0, bytes = 0, failures = 0, light = 0, sessions = 0, legacy = 0, unfinished = 0, limited = 0;
+  const profile = id('profile') as HTMLDialogElement;
+  function inspect(host: string) {
+    const a = activity(entries.values(), host, days);
+    if (!a.count || !ranking.some(r => r.host === host)) return profile.close();
+    id('address').textContent = host;
+    for (const p of document.querySelectorAll<HTMLElement>('#patterns p')) p.hidden = p.id !== a.pattern;
+    id('activeDays').textContent = a.measured + ' / ' + a.count;
+    for (const key of ['average', 'middle', 'previous'] as const) {
+      id(key).textContent = a[key] == null ? '—' : size(a[key]!);
+    }
+    id('above').textContent = a.above == null ? '—' : a.above + ' / ' + a.measured;
+    id('share').textContent = a.share == null ? '—' : number(a.share * 100) + '%';
+    if (!profile.open) profile.showModal();
+  }
+  if (profile.open) inspect(id('address').textContent!);
+  let calls = 0, bytes = 0, failures = 0, light = 0, sessions = 0, unfinished = 0, limited = 0;
   let requested = 0, completed = 0, unchanged = 0, untested = 0, unknown = 0;
   for (const { date, item } of rows) {
     const d = item.detail!;
@@ -152,7 +168,6 @@ export function renderHistory() {
     bytes += amount;
     failures += item.failures;
     sessions += item.sessions;
-    legacy += item.legacySessions;
     unfinished += item.partial + Object.keys(item.open).length;
     light += item.detail?.lightSessions ?? 0;
     limited += item.detail?.limited ?? 0;
@@ -168,7 +183,6 @@ export function renderHistory() {
     light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
     unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
     limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
-    legacy ? t('이전 기록 ' + number(legacy) + '회는 세부 항목 미측정', number(legacy) + ' legacy sessions without detail') : '',
   ].filter(Boolean).join(' · ');
   id('calls').textContent = number(calls);
   id('bytes').textContent = size(bytes);
@@ -193,6 +207,11 @@ export function renderHistory() {
   sync(id('ranking'), slice('rank', ranking, 8).map(({ host, value }) => ({
     key: [host, mode, value, top].join('/'), build: () => {
       const div = row(host);
+      const view = document.createElement('button');
+      view.className = 'inspect';
+      view.setAttribute('aria-haspopup', 'dialog');
+      view.append(div.firstChild!);
+      div.append(view);
       const meter = document.createElement('meter');
       meter.max = top;
       meter.value = value ?? 0;
@@ -212,6 +231,10 @@ export function renderHistory() {
       return div;
     },
   })));
+  id('ranking').onclick = event => {
+    const view = (event.target as Element).closest('.inspect');
+    if (view) inspect(view.textContent!);
+  };
   sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
     const cells = [date, host, number(item.calls), size(item.detail!.dbCompletedBytes + item.detail!.localCompletedBytes), number(item.detail!.completedUnknown), number(item.failures)];
     return { key: cells.join('/'), build: () => {
@@ -220,20 +243,38 @@ export function renderHistory() {
       return tr;
     } };
   }));
-  const policy = policies.find(p => p.enabled && p.browser === import.meta.env.BROWSER &&
+  const applicable = policies.filter(p => p.enabled && p.browser === import.meta.env.BROWSER &&
     rows.some(r => r.host === new URL(p.url).origin));
+  const choice = id('policyChoice') as HTMLSelectElement;
+  const last = choice.value;
+  choice.hidden = applicable.length < 2;
+  choice.replaceChildren(...applicable.map(p => new Option(grant(p), grant(p), false, grant(p) === last)));
+  choice.onchange = renderHistory;
+  const policy = applicable[choice.selectedIndex];
   id('impact').hidden = !policy;
-  if (!policy) return;
+  if (!policy) {
+    id('impactHost').textContent = '';
+    id('outcomes').replaceChildren();
+    return;
+  }
   const host = new URL(policy.url).origin;
   id('impactHost').textContent = host;
-  const { matched, result } = compare(rows.flatMap(r => r.host === host && r.item.insight ? [r.item.insight] : []), policy);
+  const { matched, result, days: paired, lower, outcomes } = compare(rows.flatMap(r => r.host === host && r.item.insight ? [r.item.insight] : []), policy);
+  id('outcomes').replaceChildren(...[t('상세 진단', 'Detailed'), t('조정 요청', 'Timing requested')].map((label, i) => {
+    const tr = document.createElement('tr'), o = outcomes[i];
+    const rate = (n: number, d: number) => number(100 * n / d) + '%';
+    const cells = o ? [number(o.calls), rate(o.failed, o.calls), rate(o.pending, o.calls),
+      i ? rate(o.paused, o.segments) : '—'] : ['—','—','—','—'];
+    for (const text of [label, ...cells]) tr.insertCell().textContent = text;
+    return tr;
+  }));
   id('rates').hidden = !result;
   id('sample').textContent = t('모드별 비교 표본 ' + matched + '회', matched + ' matched sessions per mode') +
     (result ? t(' · 디스크 절감률이 아닙니다.', ' · Not disk savings.') : t(' · 최소 3회 필요', ' · 3 required'));
   id('before').textContent = result?.monitor.toFixed(3) ?? '';
   id('after').textContent = result?.adjusted.toFixed(3) ?? '';
   id('delta').textContent = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
-  id('actual').textContent = result ? t('비교 구간의 완료 건수 ', 'Completed writes in comparable groups ') +
+  id('actual').textContent = result ? t('저장 빈도 감소일 ', 'Days with fewer writes per input ') + lower + ' / ' + paired + ' · ' + t('비교 구간의 완료 건수 ', 'Completed writes in comparable groups ') +
     number(result.beforeWrites) + ' / ' + number(result.afterWrites) +
     t(' · 분당 전체 IndexedDB 추정량 ', ' · Estimated IndexedDB per minute ') +
     (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '';

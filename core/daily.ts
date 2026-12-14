@@ -1,4 +1,4 @@
-import type { Insight } from './impact.ts';
+import { validOutcome, type Insight } from './impact.ts';
 // Only the first four counters existed in v0.9. Never interpret missing detail as zero.
 const base = ['calls', 'bytes', 'failures', 'unknown'] as const;
 const oldFields = [...base, 'durationMs', 'indexedDB', 'localStorage', 'sessionStorage',
@@ -63,6 +63,9 @@ export function readDaily(value: unknown): Daily | null {
       ![r.insight.sessions, r.insight.idle, r.insight.detailedCalls, r.insight.repeats].every(counter) ||
       r.insight.sessions > r.sessions || r.insight.repeats > r.insight.detailedCalls ||
       r.insight.idle > r.calls || r.insight.detailedCalls > r.calls)) return null;
+  const outcomes = r.insight?.outcomes;
+  if (outcomes !== undefined && (!outcomes || typeof outcomes !== 'object' || Array.isArray(outcomes) ||
+      !Object.values(outcomes).every(validOutcome))) return null;
   if (r.version === 3 && r.legacySessions) return null;
   const measured = r.sessions - r.legacySessions;
   if (measured ? !validTotals(r.detail, measured, r.version) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;
