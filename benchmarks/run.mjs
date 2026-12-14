@@ -99,23 +99,49 @@ async function run(engine) {
 
     // Real wall time for the synchronous calling loop, excluding browser startup and setup.
     const samples = [[], []];
-    for (let round = 0; round < 6; round++) {
+    const cpu = [[], []];
+    const cdp = engine === chromium ? await context.newCDPSession(page) : null;
+    if (cdp) await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+    const taskTime = async () => (await cdp.send('Performance.getMetrics')).metrics
+      .find(m => m.name === 'TaskDuration').value * 1000;
+    for (let round = 0; round < 42; round++) {
       for (const enabled of round % 2 ? [1, 0] : [0, 1]) {
         if (enabled) await command(page, 'start');
+        const before = cdp && await taskTime();
         const ms = await page.evaluate(() => {
           const start = window.realNow();
           for (let i = 0; i < 1000; i++) localStorage.setItem('speed', String(i));
           return window.realNow() - start;
         });
+        if (cdp && round >= 2) cpu[enabled].push(await taskTime() - before);
         if (enabled) await command(page, 'stop');
-        if (round) samples[enabled].push(ms);
+        if (round >= 2) samples[enabled].push(ms);
       }
     }
-    const medians = samples.map(a => a.sort((a, b) => a - b)[2].toFixed(2));
+    const quantile = (a, q) => [...a].sort((x, y) => x - y)[Math.ceil(q * a.length) - 1];
+    const medians = samples.map(a => quantile(a, 0.5).toFixed(2));
+    const extra = samples[1].map((ms, i) => (ms - samples[0][i]) / 1000);
+    const p95 = quantile(extra, 0.95);
     console.log(engine.name(), browser.version(), rows.length, 'scenarios passed');
     console.table(rows.map(([scenario, bytes, candidates, simulatedBytes, idle]) =>
       ({ scenario, bytes, candidates, simulatedBytes, idle })));
     console.log('Median ms per 1000 localStorage calls (baseline / observed):', medians.join(' / '));
+    console.log('p95 paired batch overhead (ms/call):', p95.toFixed(5));
+    assert.ok(p95 <= 0.2);
+    if (cdp) {
+      const [base, on] = cpu.map(a => quantile(a, 0.5));
+      console.log('Renderer task CPU ms per 1000 calls:', base.toFixed(3), on.toFixed(3),
+        'delta %', ((on / base - 1) * 100).toFixed(1));
+    }
+    const costs = await page.evaluate(() => {
+      const payload = { draft: '한글'.repeat(128 * 1024) };
+      const encoder = new TextEncoder();
+      const start = window.realNow();
+      let bytes = 0;
+      for (let i = 0; i < 30; i++) bytes += encoder.encode(JSON.stringify(payload)).length;
+      return { bytes, ms: window.realNow() - start };
+    });
+    console.log('JSON + UTF8 reference only, 30 x 768 KiB:', costs.ms.toFixed(2), 'ms,', costs.bytes, 'B');
   } finally {
     await browser.close();
   }

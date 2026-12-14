@@ -6,11 +6,17 @@ import { prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/h
 
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
-const list = async () => entries(await browser.storage.local.get(null), engine);
+async function policies() {
+  const local = browser.storage.local;
+  if (!local.getKeys) return local.get(null);
+  const keys = (await local.getKeys()).filter(k => k.startsWith('auto:') || k.startsWith('paused:'));
+  return local.get(keys);
+}
+const list = async () => entries(await policies(), engine);
 
 async function reconcile(removed: string[] = []) {
   const wanted = new Map<string, ReturnType<typeof registration>>();
-  const settings = await browser.storage.local.get(null);
+  const settings = await policies();
   for (const site of entries(settings, engine)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
       await browser.storage.local.remove(keyFor(site));
@@ -79,9 +85,9 @@ async function start(url: string, tabId: number) {
   const site = webSite(url);
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
-  const mode = modeFor(site, (await browser.storage.local.get(key))[key], engine);
-  if (mode === 'off') return false;
-  if ((await browser.storage.local.get(pauseKey(site)))[pauseKey(site)]) return false;
+  const settings = await browser.storage.local.get([key, pauseKey(site)]);
+  const mode = modeFor(site, settings[key], engine);
+  if (mode === 'off' || settings[pauseKey(site)]) return false;
   const pilot = mode === 'optimize' && supportsPilot(url, engine);
   const summary = await prepareSummary(tabId, site.origin);
   await browser.scripting.executeScript({
@@ -99,7 +105,16 @@ export default defineBackground(() => {
     tail = next.then(() => {});
     return next;
   };
-  const startup = () => { void enqueue(reconcile); void enqueue(() => pruneHistory()); };
+  // MV3 workers can be recreated without onStartup. Repair registrations before
+  // handling the first request, including after an interrupted settings change.
+  let restoring = false;
+  const restore = () => {
+    if (restoring) return;
+    restoring = true;
+    void enqueue(reconcile).finally(() => { restoring = false; });
+  };
+  restore();
+  const startup = () => { restore(); void enqueue(() => pruneHistory()); };
   browser.runtime.onInstalled.addListener(startup);
   browser.runtime.onStartup.addListener(startup);
   browser.permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });

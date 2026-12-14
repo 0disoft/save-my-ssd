@@ -2,7 +2,7 @@ import { checkTab, inspectAPIs } from '../../readiness';
 import { sites, siteFor } from '../../sites';
 import { webSite } from '../../adapters/generic';
 import { showPolicy } from './policy';
-import { observe, type Command, type Snapshot } from '../../core/observer';
+import { control, observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
 import { draftRule, supportsPilot } from '../../adapters/chatgpt';
@@ -175,10 +175,15 @@ async function refresh(command: Command = 'read') {
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const summary = !tab.incognito && (command === 'start' || command === 'compare')
       ? await prepareSummary(tab.id, site.origin) : null;
-    const [frame] = await browser.scripting.executeScript({
-      target: { tabId: tab.id }, world: 'MAIN', func: observe,
-      args: [result.host, command, enable ? draftRule : null, site.protocol, false, summary],
-    });
+    const target = { tabId: tab.id };
+    const [frame] = command === 'start' || command === 'compare'
+      ? await browser.scripting.executeScript({
+          target, world: 'MAIN', func: observe,
+          args: [result.host, command, enable ? draftRule : null, site.protocol, false, summary],
+        })
+      : await browser.scripting.executeScript({
+          target, world: 'MAIN', func: control, args: [result.host, command, site.protocol],
+        });
     const current = await activeTab();
     if (current?.id !== tab.id || current.url !== tab.url) return status('changed');
     const stats = frame?.result;

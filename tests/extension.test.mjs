@@ -122,7 +122,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.7.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.8.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -257,6 +257,16 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0);
     await control.locator('.pause').click();
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
+    // This persistent context is a fresh test-only profile. The next document
+    // must wake a new worker and honor the persisted mode without onStartup.
+    const cdp = await ctx.newCDPSession(page);
+    const worker = ctx.serviceWorkers().find(w => w.url().startsWith('chrome-extension://'));
+    assert.ok(worker);
+    const closed = worker.waitForEvent('close', { timeout: 4000 });
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    await closed;
+    await cdp.detach();
     await page.reload();
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
     // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.

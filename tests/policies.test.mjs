@@ -34,7 +34,7 @@ for (const engine of ['chrome', 'firefox']) {
       runtime: { id: 'test', getURL: path => 'extension://test' + path,
         onStartup: listener('startup'), onInstalled: listener('install'), onMessage: listener('message') },
       storage: { local: {
-        get: async key => key === null ? { ...data } : { [key]: data[key] },
+        get: async key => key === null ? { ...data } : Object.fromEntries([].concat(key).map(k => [k, data[k]])),
         set: async entry => Object.assign(data, entry),
         remove: async key => { delete data[key]; },
       } },
@@ -51,7 +51,9 @@ for (const engine of ['chrome', 'firefox']) {
         executeScript: async params => { starts.push(params.args); },
       },
     };
-    runInNewContext(await readFile('.output/' + engine + '-mv3/background.js', 'utf8'), { browser: mock, URL });
+    const source = await readFile('.output/' + engine + '-mv3/background.js', 'utf8');
+    const restart = () => runInNewContext(source, { browser: mock, URL });
+    restart();
     const send = (sender, msg) => new Promise(resolve => {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
     });
@@ -65,6 +67,8 @@ for (const engine of ['chrome', 'firefox']) {
     const pause = { type: 'pause', origin, paused: true };
     assert.equal(await send(tab, pause), false);
     assert.equal(await send(options, pause), true);
+    restart();
+    assert.equal(await start(tab), false);
     assert.equal(registered.size, 0);
     assert.ok(grants.has(pattern));
     assert.equal(await start(tab), false);
@@ -75,6 +79,10 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(await start(tab), true);
     assert.equal(starts.length, 1);
     assert.equal(starts[0][2], null);
+    registered.clear();
+    restart();
+    assert.equal(await start(tab), true);
+    assert.equal(registered.size, 1);
     registered.clear();
     handlers.install({ reason: 'update' });
     await start(tab);

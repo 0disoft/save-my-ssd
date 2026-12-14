@@ -85,7 +85,9 @@ export async function saveSummary(url: string, token: unknown, totals: unknown) 
 
 export async function pruneHistory(clear = false) {
   const now = new Date();
-  const keys = Object.keys(await browser.storage.local.get(null)).filter(k =>
+  const local = browser.storage.local;
+  const all = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
+  const keys = all.filter(k =>
     k.startsWith(dailyPrefix) && (clear || !recent(k, now)));
   if (keys.length) await browser.storage.local.remove(keys);
   lastPrunedDay = day(0, now);

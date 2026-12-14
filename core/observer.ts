@@ -25,6 +25,13 @@ export type Snapshot = {
   aborted: number;
 };
 
+// Send only a small control function for an already installed observer.
+export function control(host: string, command: 'read' | 'stop' | 'disable', protocol: string): Snapshot | null {
+  if (window !== top || location.host !== host || location.protocol !== protocol) return null;
+  const current = Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'));
+  return typeof current === 'function' ? current(command === 'stop', command === 'disable') : null;
+}
+
 // This whole function runs in MAIN via scripting.executeScript. Keep it self-contained.
 // No runtime messaging, storage writes, request payload copies or periodic tasks.
 export function observe(host: string, command: Command, rule?: DraftRule | null,
@@ -65,15 +72,18 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     const length = value.length;
     const samples = Math.min(length, 256);
     let bytes = 0;
-    for (let i = 0; i < samples; i++) {
-      // Eight short runs avoid sampling just one character of a periodic string.
-      const at = length <= samples ? i : Math.floor((i >> 5) * (length - 32) / 7) + (i % 32);
-      const c = value.charCodeAt(at);
-      if (c < 128) bytes++;
-      else if (c < 2048) bytes += 2;
-      else if (((c & 0xfc00) === 0xd800 && (value.charCodeAt(at + 1) & 0xfc00) === 0xdc00) ||
-               ((c & 0xfc00) === 0xdc00 && (value.charCodeAt(at - 1) & 0xfc00) === 0xd800)) bytes += 2;
-      else bytes += 3;
+    const runs = length <= samples ? 1 : 8;
+    const width = samples / runs;
+    for (let run = 0; run < runs; run++) {
+      const start = Math.floor(run * (length - width) / 7);
+      for (let at = start; at < start + width; at++) {
+        const c = value.charCodeAt(at);
+        if (c < 128) bytes++;
+        else if (c < 2048) bytes += 2;
+        else if (((c & 0xfc00) === 0xd800 && (value.charCodeAt(at + 1) & 0xfc00) === 0xdc00) ||
+                 ((c & 0xfc00) === 0xdc00 && (value.charCodeAt(at - 1) & 0xfc00) === 0xd800)) bytes += 2;
+        else bytes += 3;
+      }
     }
     return samples === length ? bytes : Math.round(bytes * length / samples);
   }
@@ -131,7 +141,8 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     }
     let bytes: number | undefined;
     try {
-      if (!web || typeof value === 'string') bytes = estimate(value);
+      if (typeof value === 'string') bytes = utf8(value);
+      else if (!web) bytes = estimate(value);
     } catch { /* unsupported payload */ }
     if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0 || bytes > 1e12 - row.bytes) {
       row.unknown++;
@@ -146,32 +157,32 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
   }
 
   // One ephemeral fingerprint per storage area. No keys or payloads leave the call.
-  function fingerprint(...parts: unknown[]) {
-    let hash = 2166136261;
-    for (const part of parts) {
-      if (typeof part !== 'number' && typeof part !== 'string') return;
-      const text = String(part);
-      if (text.length > 512) return;
-      hash = Math.imul(hash ^ (typeof part === 'number' ? 513 : text.length), 16777619);
-      for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-    }
+  function fingerprint(part: unknown, hash = 2166136261) {
+    if (typeof part !== 'number' && typeof part !== 'string') return;
+    const text = String(part);
+    if (text.length > 512) return;
+    hash = Math.imul(hash ^ (typeof part === 'number' ? 513 : text.length), 16777619);
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
     return hash;
   }
   type Point = { at: number; bytes?: number; id?: number };
   const previous = new Map<Traffic, Point>();
-  function record(row: Traffic, point?: Point) {
+  for (const row of Object.values(stats.traffic)) previous.set(row, { at: 0 });
+  function record(row: Traffic, id?: number, at = 0, bytes?: number) {
     const prior = previous.get(row);
-    if (point?.id === undefined) { previous.delete(row); return; }
-    if (prior?.id === point.id && point.at >= prior.at) {
-      const gap = point.at - prior.at;
+    if (!prior) return;
+    if (id !== undefined && prior.id === id && at >= prior.at) {
+      const gap = at - prior.at;
       row.repeats++;
       row.gapMs += gap;
-      if (gap <= 300 && prior.bytes !== undefined && point.bytes !== undefined) {
+      if (gap <= 300 && prior.bytes !== undefined && bytes !== undefined) {
         row.candidates++;
         row.candidateBytes += prior.bytes;
       }
     }
-    previous.set(row, point);
+    prior.id = id;
+    prior.at = at;
+    prior.bytes = bytes;
   }
   type Method = 'sets' | 'adds' | 'deletes' | 'clears';
   type Call = (target: Function, receiver: unknown, args: unknown[]) => unknown;
@@ -378,7 +389,8 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
         stats.committed++;
         stats.indexedDB.succeeded += batch.total - batch.errors;
         stats.indexedDB.failed += batch.errors;
-        record(stats.traffic.indexedDB, batch.total === 1 && !batch.errors ? batch.point : undefined);
+        const last = batch.total === 1 && !batch.errors ? batch.point : undefined;
+        record(stats.traffic.indexedDB, last?.id, last?.at, last?.bytes);
       }, { once: true });
       tx.addEventListener('abort', () => {
         stats.aborted++;
@@ -391,7 +403,9 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
       request.addEventListener('success', () => {
         try {
           const store = request.source as IDBObjectStore;
-          point.id = fingerprint(tx.db.name, store.name, request.result);
+          const db = fingerprint(tx.db.name);
+          const area = db === undefined ? undefined : fingerprint(store.name, db);
+          if (area !== undefined) point.id = fingerprint(request.result, area);
         } catch { /* no usable key */ }
       }, { once: true });
     }
@@ -455,7 +469,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
           const at = now();
           if (method === 'sets') {
             const bytes = measure(area, args[1], at, true);
-            record(area, equal ? undefined : { at, bytes, id: fingerprint(args[0]) });
+            record(area, equal ? undefined : fingerprint(args[0]), at, bytes);
           } else record(area);
         } catch { stats.intact = false; pause('changed'); }
         return result;
@@ -484,7 +498,10 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     if (summaryEvent) {
       const rows = [stats.indexedDB, stats.localStorage, stats.sessionStorage];
       const calls = rows.reduce((n, r) => n + r.sets + r.adds + r.deletes + r.clears, 0);
-      if (calls) {
+      if (!calls) {
+        // Release the isolated one-shot listener without sending an empty report.
+        window.dispatchEvent(new CustomEvent(summaryEvent));
+      } else {
         const traffic = Object.values(stats.traffic);
         const detail = JSON.stringify({
           calls, failures: rows.reduce((n, r) => n + r.failed, 0),
