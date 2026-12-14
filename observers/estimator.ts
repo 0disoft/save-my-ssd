@@ -13,23 +13,24 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
   let remaining = 0, sampledAt = started, scheduled = false;
   function invalidate() { remaining = 0; scheduled = false; }
   function activity() { lastInput = now(); remaining = 0; }
+  function sampleTime() {
+    sampledAt = now();
+    if (sampledAt - lastInput < 29000) {
+      remaining = 63;
+      if (!scheduled) { scheduled = true; queueMicrotask(invalidate); }
+    } else if (sampledAt - lastInput >= 30000) remaining = Infinity;
+    return sampledAt;
+  }
   function lightTime() {
-    if (!remaining) {
-      sampledAt = now();
-      if (sampledAt - lastInput < 29000) {
-        remaining = 63;
-        if (!scheduled) { scheduled = true; queueMicrotask(invalidate); }
-      } else if (sampledAt - lastInput >= 30000) remaining = Infinity;
-    } else remaining--;
+    if (!remaining) return sampleTime();
+    remaining--;
     return sampledAt;
   }
 
   // Count UTF-8 bytes directly. Sample long strings without allocating a second copy.
-  function utf8(value: string) {
+  function utf8(value: string, nonAscii = false) {
     const length = value.length;
-    // A successful RegExp test would leave the payload in the page's
-    // legacy RegExp.input. Check short ASCII strings without a match object.
-    if (length <= 64) {
+    if (!nonAscii && length <= 64) {
       let i = 0;
       while (i < length && value.charCodeAt(i) < 128) i++;
       if (i === length) return length;
@@ -100,9 +101,14 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
   // traversal, candidate tracking or background accounting.
   function lightSet(row: Traffic, value: string) {
     const at = lightTime();
-    if (!background && at - lastInput < 30000 && value.length <= 64 &&
-        row.bytes <= 1e12 - value.length * 3) {
-      const bytes = utf8(value);
+    const length = value.length;
+    if (!background && at - lastInput < 30000 && length <= 64 &&
+        row.bytes <= 1e12 - length * 3) {
+      // No RegExp match that could retain the input on the page.
+      let bytes = length;
+      for (let i = 0; i < length; i++) {
+        if (value.charCodeAt(i) >= 128) { bytes = utf8(value, true); break; }
+      }
       row.bytes += bytes;
       row.completedBytes += bytes;
       row.exact++;

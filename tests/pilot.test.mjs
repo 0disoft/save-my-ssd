@@ -81,3 +81,43 @@ for (const [kind, patch] of [
   assert.deepEqual(await page.evaluate(() => saves), ['kept']);
   await command('stop');
 });
+
+test('draft journal separates mixed transactions, aborts, sync failures and pending puts', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await setupDraftFixture(page);
+  await page.evaluate(() => {
+    window.addEventListener('report', e => {
+      if (e.detail.startsWith('F')) window.report = JSON.parse(e.detail.slice(1));
+    });
+  });
+  await page.evaluate('(' + observe + ')("chatgpt.com","start",null,"https:",false,"report")');
+  const r = await page.evaluate(async () => {
+    const db = await new Promise(resolve => {
+      const open = indexedDB.open('codex-browser-host');
+      open.onsuccess = () => resolve(open.result);
+    });
+    const key = 'codex.browser.persistedAtomState';
+    const value = { 'composer-prompt-drafts-v2': {}, 'chatgpt-conversation-prompt-drafts-v2': {} };
+    await new Promise(resolve => {
+      const tx = db.transaction('records', 'readwrite');
+      const store = tx.objectStore('records');
+      store.put('x'.repeat(10000), 'other');
+      store.put(value, key);
+      store.add('duplicate', 'other').onerror = e => e.preventDefault();
+      try { store.put(() => {}, key); } catch { /* DataCloneError */ }
+      tx.oncomplete = resolve;
+    });
+    await write('abort');
+    // The site's onabort resolves before later event listeners have run.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    db.transaction('records', 'readwrite').objectStore('records').put(value, key);
+    window[Symbol.for('save-my-ssd.observer.v7')](true);
+    return window.report;
+  });
+  assert.deepEqual([r.requests, r.writes, r.failed, r.failures], [4, 1, 2, 3]);
+  assert.equal(r.requests - r.writes - r.failed, 1);
+  assert.equal(r.missing, 0);
+  assert.ok(r.targetBytes > 0 && r.targetBytes < r.dbCompletedBytes);
+});

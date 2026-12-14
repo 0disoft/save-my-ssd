@@ -147,9 +147,11 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     });
   }
 
+  function isTarget(method: Method, store: IDBObjectStore, args: unknown[]) {
+    return method === 'sets' && args[1] === 'codex.browser.persistedAtomState' &&
+      store.transaction.db.name === 'codex-browser-host' && store.name === 'records';
+  }
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if (args[1] !== 'codex.browser.persistedAtomState' ||
-        store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
     const value = args[0];
     if (!stats.light || pilot.state !== 'off') {
       const record = (v: unknown) => !!v && typeof v === 'object' &&
@@ -180,8 +182,8 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     const tx = store.transaction;
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
   }
-  function onRequest(method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if (method === 'sets') checkTarget(store, args, request);
+  function onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest) {
+    if (target) checkTarget(store, args, request);
     if ((method === 'clears' || method === 'deletes') && store.name === 'records' &&
         store.transaction.db.name === 'codex-browser-host' &&
         (method === 'clears' || args[0] === 'codex.browser.persistedAtomState')) pause('reset');
@@ -198,5 +200,5 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     return schemaKnown && (pilot.state === 'off' ||
       (pilot.state === 'active' && !pilot.pending && lastRun > 0 && committedRun === lastRun));
   }
-  return { stop, checkPage, coordinate, pause, activate, onRequest, storageError, comparable };
+  return { stop, checkPage, coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
 }

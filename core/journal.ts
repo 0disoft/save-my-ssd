@@ -1,12 +1,13 @@
 import type { Totals } from './daily.ts';
 import type { Snapshot } from './observer.ts';
 
-export type Segment = { totals: Totals; idle: number; date: string; index: number;
+export type Target = { requests: number; writes: number; failed: number; targetBytes: number; missing: number };
+export type Segment = { target?: Target; totals: Totals; idle: number; date: string; index: number;
   start: number; end: number; previous: string; sequence: number; adjusted: number };
 export type Journal = ReturnType<typeof journal>;
 
 // The request owns its segment, even when its transaction finishes tomorrow.
-export function journal(stats: Snapshot, event: string | null | undefined, now: () => number, started: number) {
+export function journal(stats: Snapshot, event: string | null | undefined, now: () => number, started: number, targeted = false) {
   let current: Segment | undefined;
   let midnight = 0, next = 0, offset = 0;
   let wall = Date.now(), clock = started;
@@ -22,7 +23,7 @@ export function journal(stats: Snapshot, event: string | null | undefined, now: 
     s.previous = signature;
     const settled = t.completed + t.failures === t.calls;
     const extra = final ? { idle: s.idle, inputs: settled && !s.index ? inputs : 0,
-      writes: !s.index && !s.end ? stats.pilot.writes : 0 } : {};
+      writes: 0, ...s.target } : {};
     const data = { ...t, durationMs: Math.max(0, (s.end || now()) - s.start), ...extra,
       date: s.date, segment: s.index, sequence: ++s.sequence };
     emit((final ? 'F' : 'C') + JSON.stringify(data));
@@ -56,7 +57,8 @@ export function journal(stats: Snapshot, event: string | null | undefined, now: 
     midnight = local.setHours(0, 0, 0, 0);
     next = local.setDate(local.getDate() + 1);
     const d = new Date(midnight - new Date(midnight).getTimezoneOffset() * 60000);
-    current = { date: d.toISOString().slice(0, 10), index, sequence: 0, idle: 0, end: 0, previous: '',
+    current = { target: targeted ? { requests: 0, writes: 0, failed: 0, targetBytes: 0, missing: 0 } : undefined,
+      date: d.toISOString().slice(0, 10), index, sequence: 0, idle: 0, end: 0, previous: '',
       start: Math.max(index ? (jump ? elapsed : 0) : started, elapsed - (stamp - midnight)),
       adjusted: index ? stats.pilot.adjusted : 0,
       totals: { calls: 0, bytes: 0, failures: 0, unknown: 0, durationMs: 0, completed: 0,

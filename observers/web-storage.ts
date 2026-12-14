@@ -75,12 +75,13 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
   if (stats.compare || log.begin) hook(proto, 'setItem', set);
   else replace(proto, 'setItem', target => {
     const invoke = Function.prototype.call.bind(target);
+    const { localStorage, sessionStorage, traffic, light } = stats;
     return ({
       setItem(this: Storage, key: unknown, value: unknown) {
         if (!stats.running) return apply(target, this, arguments);
         if (arguments.length !== 2 || typeof value !== 'string')
           return set(target, this, Array.from(arguments));
-        const row = this === local ? stats.localStorage : this === session ? stats.sessionStorage : null;
+        const row = this === local ? localStorage : this === session ? sessionStorage : null;
         if (!row) return apply(target, this, arguments);
         row.sets++;
         let result;
@@ -91,9 +92,9 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
           throw error;
         }
         row.succeeded++;
-        const area = this === local ? stats.traffic.localStorage : stats.traffic.sessionStorage;
+        const area = row === localStorage ? traffic.localStorage : traffic.sessionStorage;
         try {
-          if (stats.light) lightSet(area, value);
+          if (light) lightSet(area, value);
           else {
             const at = now();
             const bytes = measure(area, value, at, true);

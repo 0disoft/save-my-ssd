@@ -135,6 +135,8 @@ for (const engine of ['chrome', 'firefox']) {
       assert.equal(await send(options, { ...unlock, approval: 'unknown' }), false);
       assert.equal(await send(options, unlock), true);
       assert.equal(data[lock], undefined);
+      assert.ok(data['v1:cycle:' + approval]);
+      assert.equal(await send(options, unlock), false);
       for (const old of ['optimize', 'optimize@draft-pilot/0']) {
         data['auto:https://chatgpt.com'] = old;
         restart();

@@ -19,7 +19,7 @@ function renderSites() {
   id('locks').hidden = !locks.length;
   id('locked').replaceChildren(...locks.map(p => {
     const b = element('button');
-    b.textContent = new URL(p.url).hostname + labelText('unlock');
+    b.textContent = new URL(p.url).hostname + labelText(data[blockKey(grant(p))] === 'target' ? 'targetUnlock' : 'unlock');
     b.onclick = async () => {
       if (!confirm(labelText('unlockPrompt'))) return;
       try {

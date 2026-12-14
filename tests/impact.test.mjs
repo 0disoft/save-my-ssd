@@ -9,8 +9,8 @@ const compare = rows => comparePolicy(rows, draftPolicy);
 const monitor = { calls: 30, completed: 30, paused: 0, indexedDB: 30, dbCompletedBytes: 2000, completedUnknown: 0, durationMs: 20000, failures: 0,
   pilotSessions: 0, adjusted: 0, repeats: 5, unknown: 0 };
 const pilot = { ...monitor, pilotSessions: 1, adjusted: 3 };
-const normal = { inputs: 20, writes: 15, idle: 2 };
-const extra = { ...normal, writes: 10 };
+const normal = { inputs: 20, writes: 15, idle: 2, requests: 15, failed: 0, targetBytes: 1000, missing: 0 };
+const extra = { ...normal, requests: 10, writes: 10 };
 
 test('only completed comparable cohorts contribute, never invent a zero or force a decrease', () => {
   const a = include(undefined, monitor, normal, draftPolicy);
@@ -23,8 +23,8 @@ test('only completed comparable cohorts contribute, never invent a zero or force
   assert.equal(result.monitor, 0.75);
   assert.equal(result.adjusted, 0.5);
   assert.equal(result.difference.toFixed(1), '-33.3');
-  assert.deepEqual(result.perMinute, [6000, 6000]);
-  const more = include(a, { ...pilot, completedUnknown: 1 }, { ...normal, writes: 18 }, draftPolicy);
+  assert.deepEqual(result.perMinute, [3000, 3000]);
+  const more = include(a, { ...pilot, completedUnknown: 1 }, { ...normal, requests: 18, writes: 18, missing: 1 }, draftPolicy);
   const { result: increase, days, lower } = compare([more, more, more]);
   assert.deepEqual([days, lower], [3, 0]);
   assert.equal(increase.difference.toFixed(), '20');
@@ -37,6 +37,9 @@ test('only completed comparable cohorts contribute, never invent a zero or force
   assert.equal(compare([a, { ...b, groups: { 'old/1/5': Object.values(b.groups)[0] } }]).matched, 0);
   assert.equal(compare([include(a, pilot, extra, undefined)]).matched, 0);
   assert.equal(compare([include(a, pilot, { ...extra, inputs: 80 }, draftPolicy)]).matched, 0);
+  assert.ok(validExtra(extra, pilot));
+  for (const patch of [{ failed: 1 }, { requests: 11 }, { requests: 9 }, { missing: 1 }, { targetBytes: 2001 }])
+    assert.equal(validExtra({ ...extra, ...patch }, pilot), false);
   assert.equal(validExtra({ ...extra, text: 'draft' }, pilot), false);
   assert.equal(validExtra({ ...extra, writes: 31 }, pilot), false);
 });
@@ -57,16 +60,16 @@ test('host ranking handles partial coverage, missing measurements and date filte
 
 test('safety denominators include failed, paused and unresolved runs without mixing policies', () => {
   const baseline = include(undefined, monitor, normal, draftPolicy);
-  const interrupted = include(baseline, { ...pilot, failures: 2, completed: 25, paused: 1 }, extra, draftPolicy);
-  const unconfirmed = include(interrupted, { ...pilot, completed: 29 }, extra, draftPolicy);
+  const interrupted = include(baseline, { ...pilot, failures: 2, completed: 25, paused: 1 }, { ...extra, requests: 15, failed: 2 }, draftPolicy);
+  const unconfirmed = include(interrupted, { ...pilot, completed: 29 }, { ...extra, requests: 11 }, draftPolicy);
   const row = include(unconfirmed, pilot, extra, { ...draftPolicy, scope: 'other' });
   const { matched, outcomes } = compare([row]);
   assert.equal(matched, 0);
-  assert.deepEqual(outcomes[1], { calls: 60, failed: 2, pending: 4, paused: 1, segments: 2 });
-  assert.deepEqual(outcomes[0], { calls: 30, failed: 0, pending: 0, paused: 0, segments: 1 });
+  assert.deepEqual(outcomes[1], { calls: 26, failed: 2, pending: 4, paused: 1, segments: 2, bytes: 2000, other: 0, missing: 0, incomplete: 2 });
+  assert.deepEqual(outcomes[0], { calls: 15, failed: 0, pending: 0, paused: 0, segments: 1, bytes: 1000, other: 0, missing: 0, incomplete: 0 });
   const pair = include(baseline, pilot, extra, draftPolicy);
-  const old = { ...pair, outcomes: undefined };
-  const increase = include(baseline, pilot, { ...extra, writes: 18 }, draftPolicy);
+  const old = { ...pair, targets: undefined };
+  const increase = include(baseline, pilot, { ...extra, requests: 18, writes: 18 }, draftPolicy);
   const mixed = compare([old, pair, increase]);
   assert.deepEqual([mixed.days, mixed.lower, mixed.matched], [3, 2, 3]);
   assert.equal(mixed.outcomes[1].segments, 2);
@@ -82,7 +85,7 @@ test('policy verdict requires ten matches, three days and complete outcomes for 
   function paired(n, writes = 12) {
     let row;
     for (let i = 0; i < n; i++) {
-      row = include(include(row, monitor, normal, draftPolicy), pilot, { ...extra, writes }, draftPolicy);
+      row = include(include(row, monitor, normal, draftPolicy), pilot, { ...extra, requests: writes, writes }, draftPolicy);
     }
     return row;
   }
@@ -90,10 +93,26 @@ test('policy verdict requires ten matches, three days and complete outcomes for 
   assert.equal(compare([a,a,a]).verdict, 'insufficient');
   assert.equal(compare([paired(5),paired(5)]).verdict, 'insufficient');
   assert.equal(compare([a,a,b]).verdict, 'effective');
-  assert.equal(compare([a,a,{ ...b, outcomes: undefined }]).verdict, 'insufficient');
+  assert.deepEqual(compare([a,a,b]).daily.map(n => Math.round(n * 100)), [-20,-20,-20]);
+  const unconfirmed = include(b, pilot, { ...extra, inputs: 0 }, draftPolicy);
+  assert.equal(compare([a,a,unconfirmed]).verdict, 'unclear');
+  const manual = include(b, { ...pilot, paused: 1 }, { ...extra, inputs: 0 }, draftPolicy);
+  assert.equal(compare([a,a,manual]).outcomes[1].failed, 0);
+  assert.equal(compare([a,a,manual]).verdict, 'effective');
+  assert.equal(compare([a,a,{ ...b, targets: undefined }]).verdict, 'insufficient');
   assert.equal(compare([a,a,paired(4,14)]).verdict, 'unclear');
-  assert.equal(compare([a,a,include(b, { ...pilot, completed: 29 }, extra, draftPolicy)]).verdict, 'unclear');
-  const bad = include(b, { ...pilot, completed: 26, failures: 4 }, extra, draftPolicy);
+  assert.equal(compare([a,a,include(b, { ...pilot, completed: 29 }, { ...extra, requests: 11 }, draftPolicy)]).verdict, 'unclear');
+  assert.equal(compare([paired(8), paired(1), paired(1)]).verdict, 'insufficient');
+  assert.equal(comparePolicy([a,a,b], draftPolicy, 'fresh').matched, 0);
+  assert.equal(comparePolicy([a,a,b], draftPolicy, '', true).verdict, 'insufficient');
+  const unrelated = include(b, { ...pilot, completed: 26, failures: 4 }, extra, draftPolicy);
+  assert.equal(compare([a,a,unrelated]).verdict, 'unclear');
+  assert.equal(compare([unrelated]).outcomes[1].other, 4);
+  let sparse = b;
+  for (let i = 0; i < 21; i++) sparse = include(sparse, monitor, { ...normal, inputs: 80 }, draftPolicy);
+  assert.ok(compare([a,a,sparse]).coverage < .5);
+  assert.equal(compare([a,a,sparse]).verdict, 'insufficient');
+  const bad = include(b, { ...pilot, completed: 26, failures: 4 }, { ...extra, requests: 14, failed: 4 }, draftPolicy);
   assert.equal(compare([a,a,bad]).verdict, 'warning');
   assert.equal(comparePolicy([a,a,bad], { ...draftPolicy, revision: '3' }).verdict, 'insufficient');
 });

@@ -8,7 +8,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   now: () => number, started: number, slot: symbol, route: string | undefined, summaryEvent?: string | null) {
   const { pilot, automatic } = stats;
   const { pause } = draft;
-  const log = journal(stats, summaryEvent, now, started);
+  const log = journal(stats, summaryEvent, now, started, !!route);
   let inputs = 0;
   let comparable = !!route && !stats.light && !stats.compare;
   function input(event: Event) {

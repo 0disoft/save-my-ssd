@@ -162,16 +162,17 @@
       <strong id="verdict"></strong>
       <p id="sample"></p>
       <p id="actual"></p>
+      <p id="distribution"></p>
       <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
       <div class="scroll">
         <table>
-          <caption data-en="Reported segments since v1.1">v1.1 이후 종료 보고</caption>
-          <thead><tr><th data-en="Mode">모드</th><th data-en="Calls">호출</th><th data-en="Failed">실패율</th><th data-en="Unresolved">미확정률</th><th data-en="Paused">조정 중단율</th></tr></thead>
+          <caption data-en="Draft writes since v1.7 · current evaluation">v1.7 이후 초안 저장 · 현재 평가 기간</caption>
+          <thead><tr><th data-en="Mode">모드</th><th data-en="Calls">요청</th><th data-en="Completed">완료</th><th data-en="Est. completed">완료량 추정</th><th data-en="Failed">실패</th><th data-en="Pending">미확정</th><th data-en="Other failures">기타 실패</th><th data-en="Paused">중단율</th></tr></thead>
           <tbody id="outcomes"></tbody>
         </table>
       </div>
       <details><summary data-en="Comparison criteria">비교 기준</summary>
-      <p data-en="Failure and unresolved rates use all calls. Pause rate uses segments that requested timing, including manual stops. Unmatched segments are included.">실패율과 미확정률은 전체 호출 기준입니다. 중단율은 조정을 요청한 구간 기준이며 수동 중단도 포함합니다. 효과 비교에서 제외된 구간도 집계합니다.</p>
+      <p data-en="Other failures exclude drafts. Pauses include manual stops. A verdict needs 10 matches per mode across 3 days and matched samples covering at least half the segments, with no day contributing over half the matches.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다. 3일 이상, 모드별 10회 이상 필요합니다. 전체 구간의 절반 이상이 비교에 쓰이고 하루에 표본이 절반 넘게 몰리지 않아야 효과를 판정합니다.</p>
       <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
     </details>
@@ -191,10 +192,12 @@
   </template>
   <template id="labels">
     <span id="text-totals" data-ko="요청량 {0} · 완료 {1} · 미확정 {2} · 동일 값 {3} · 동일 여부 미확인 {4} · 완료 크기 미산출 {5} · 관측 구간 {6}" data-en="Requested {0} · Completed {1} · Pending {2} · Unchanged {3} · Not compared {4} · Unknown completed sizes {5} · Segments {6}"></span>
-    <span id="text-comparison" data-ko="저장 빈도 감소일 {0} / {1} · 비교 구간 완료 {2} / {3}건 · 분당 IndexedDB 추정량 {4}" data-en="Days with fewer writes {0} / {1} · Completed writes {2} / {3} · Estimated IndexedDB per minute {4}"></span>
+    <span id="text-comparison" data-ko="저장 빈도 감소일 {0} / {1} · 비교 구간 완료 {2} / {3}건 · 분당 초안 완료량 추정 {4}" data-en="Days with fewer writes {0} / {1} · Completed writes {2} / {3} · Est. draft bytes per minute {4}"></span>
     <span id="text-saveError" data-ko="저장하지 못했습니다. 권한과 저장 공간을 확인하세요." data-en="Could not save. Check permissions and available space."></span>
+    <span id="text-distribution" data-ko="비교에 쓰인 구간 {0} · 가장 많은 날의 비중 {1} · 감소한 구간의 비중 {2} · 일별 변화 {3} ~ {4}" data-en="Matched coverage {0} · Busiest day share {1} · Share with fewer writes {2} · Daily change {3} to {4}"></span>
+    <span id="text-targetUnlock" data-ko=" · 초안 저장 실패율 상승 · 잠금 해제" data-en=" · Higher draft failure rate · Unlock"></span>
     <span id="text-unlock" data-ko=" · 잠금 해제" data-en=" · Unlock"></span>
-    <span id="text-unlockPrompt" data-ko="다시 승인할 수 있도록 잠금을 풀까요?" data-en="Allow new approvals for this policy?"></span>
+    <span id="text-unlockPrompt" data-ko="잠금을 풀고 평가를 새로 시작할까요? 조정은 다시 승인해야 합니다." data-en="Unlock and start a fresh evaluation? Timing still needs approval."></span>
     <span id="text-no-matches" data-ko="일치하는 사이트가 없습니다." data-en="No matches."></span>
     <span id="text-addSite" data-ko="원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요." data-en="Open the extension popup on a site to enable automatic monitoring."></span>
     <span id="text-changed" data-ko=" · 정책 변경으로 진단만 실행" data-en=" · Policy changed, monitoring only"></span>
@@ -215,8 +218,8 @@
     <span id="text-updated" data-ko="적용했습니다." data-en="Updated."></span>
     <span id="text-hostError" data-ko="호스트와 저장 권한을 확인하세요." data-en="Check hostname and storage access."></span>
     <span id="text-delete-history" data-ko="기록 삭제" data-en="Delete history"></span>
-    <span id="text-warning" data-ko="부작용 징후 · 저장 실패율 상승" data-en="Possible side effect · higher failure rate"></span>
-    <span id="text-insufficient" data-ko="자료 부족 · 3일 이상, 모드별 10회와 종료 기록 필요" data-en="Need 10 matches per mode over 3 days with final outcomes"></span>
+    <span id="text-warning" data-ko="부작용 징후 · 초안 저장 실패율 상승" data-en="Possible side effect · higher draft failure rate"></span>
+    <span id="text-insufficient" data-ko="자료 부족 · 표본 분포와 종료 기록을 확인하세요" data-en="Insufficient coverage or incomplete observations"></span>
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
     <span id="text-diagnosis" data-ko="상세 진단" data-en="Detailed"></span>

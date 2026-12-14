@@ -1,8 +1,8 @@
 import { id, element, setText } from '../../ui/dom';
 import { activity } from '../../core/activity';
 import { readDaily, sessionId, tracked } from '../../core/daily';
-import { available, grant } from '../../core/registry';
-import { compare } from '../../core/impact';
+import { available, cycleKey, grant } from '../../core/registry';
+import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
 import { size } from '../../core/classifier';
@@ -18,6 +18,7 @@ const entries = new Map<string, Entry>();
 const origins = new Map<string, string>();
 const exclusions = new Set<string>();
 let active = false;
+let settings: Record<string, unknown>;
 const reports = new WeakMap<Entry[], Map<string, ReturnType<typeof compare>>>();
 
 function slice<T>(type: keyof typeof pages, list: T[], limit: number) {
@@ -101,6 +102,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
     }));
   }
   let dirty = !keys, changed = !keys;
+  settings = data;
   active = sessionId(data[consent]);
   for (const key of keys ?? Object.keys(data)) {
     if (key.startsWith(excludePrefix)) {
@@ -115,7 +117,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       if (row) index.update(row.host, row.date, item ?? undefined);
       if (item) entries.set(key, item);
       else entries.delete(key);
-    } else if (key === consent) dirty = true;
+    } else if (key === consent || key.startsWith('v1:cycle:')) dirty = true;
   }
   if (changed) renderExcluded();
   if (dirty) renderHistory();
@@ -279,15 +281,20 @@ function showImpact(host: string) {
   const selected = index.cache.get(host)!.rows;
   const cache = reports.get(selected) ?? new Map<string, ReturnType<typeof compare>>();
   reports.set(selected, cache);
-  const key = grant(policy);
-  if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy));
-  const { matched, result, days: paired, lower, verdict, outcomes } = cache.get(key)!;
+  const value = settings[cycleKey(grant(policy))];
+  const cycle = sessionId(value) ? value : '';
+  const key = cohort(policy, cycle);
+  if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy, cycle,
+    selected.some(({ item }) => item.partial || Object.keys(item.open).length)));
+  const { matched, result, days: paired, lower, verdict, outcomes, coverage, peak, consistent, daily } = cache.get(key)!;
   setText('verdict', labelText(verdict));
+  const percent = (ratio: number) => number(100 * ratio) + '%';
+  setText('distribution', matched ? labelText('distribution', percent(coverage), percent(peak / matched), percent(consistent / matched),
+    percent(Math.min(...daily)), percent(Math.max(...daily))) : '');
   id('outcomes').replaceChildren(...[labelText('diagnosis'), labelText('timing-requested')].map((label, i) => {
     const tr = element('tr'), o = outcomes[i];
-    const rate = (n: number, d: number) => number(100 * n / d) + '%';
-    const cells = o ? [number(o.calls), rate(o.failed, o.calls), rate(o.pending, o.calls),
-      i ? rate(o.paused, o.segments) : '—'] : ['—','—','—','—'];
+    const cells = o ? [number(o.calls), number(o.calls - o.failed - o.pending), o.missing ? '—' : size(o.bytes),
+      number(o.failed), number(o.pending), number(o.other), i ? percent(o.paused / o.segments) : '—'] : Array(7).fill('—');
     for (const text of [label, ...cells]) tr.insertCell().textContent = text;
     return tr;
   }));

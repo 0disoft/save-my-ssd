@@ -5,14 +5,14 @@ import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter, Point } from './estimator.ts';
 
 export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint, lightTime }: Meter,
-  { pause, storageError, onRequest }: PolicyHandle, now: () => number, log: Journal) {
+  { pause, storageError, isTarget, onRequest }: PolicyHandle, now: () => number, log: Journal) {
 
   const detailed = !stats.light;
   // Only counts are held per live transaction. A request success alone is not a commit.
-  type Part = { total: number; errors: number; bytes: number; unknown: number };
+  type Part = { total: number; errors: number; bytes: number; unknown: number; target?: Part };
   type Batch = { total: number; parts: Map<Segment | undefined, Part>; point?: Point };
   const transactions = new WeakMap<IDBTransaction, Batch>();
-  function track(request: IDBRequest, segment: Segment | undefined, bytes: number, unknown: number, point?: Point) {
+  function track(request: IDBRequest, segment: Segment | undefined, bytes: number, unknown: number, target: boolean, point?: Point) {
     const tx = request.transaction;
     if (!tx) return;
     let group = transactions.get(tx);
@@ -41,6 +41,13 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
             if (committed) t.completedUnknown += part.unknown;
             t.repeats += area.repeats - repeats;
             t.candidateBytes += area.candidateBytes - candidateBytes;
+            const d = s.target, p = part.target;
+            if (d && p) {
+              const ok = committed ? p.total - p.errors : 0;
+              d.writes += ok;
+              d.failed += p.total - ok;
+              if (committed) { d.targetBytes += p.bytes; d.missing += p.unknown; }
+            }
             log.settle(s);
           }
         }
@@ -54,9 +61,14 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       part = { total: 0, errors: 0, bytes: 0, unknown: 0 };
       group.parts.set(segment, part);
     }
-    part.total++;
-    part.bytes += bytes;
-    part.unknown += unknown;
+    const draft = target && segment?.target && (part.target ??= { total: 0, errors: 0, bytes: 0, unknown: 0 });
+    function count(p: Part) {
+      p.total++;
+      p.bytes += bytes;
+      p.unknown += unknown;
+    }
+    count(part);
+    if (draft) count(draft);
     if (point && group.total === 1) {
       request.addEventListener('success', () => {
         try {
@@ -68,7 +80,8 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       }, { once: true });
     }
     // A site may preventDefault on a request error and still commit the transaction.
-    request.addEventListener('error', () => { part.errors++; part.bytes -= bytes; part.unknown -= unknown; }, { once: true });
+    function fail(p: Part) { p.errors++; p.bytes -= bytes; p.unknown -= unknown; }
+    request.addEventListener('error', () => { fail(part); if (draft) fail(draft); }, { once: true });
   }
 
   function database(method: Method): Call {
@@ -77,11 +90,16 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       const t = segment?.totals;
       if (t) { t.calls++; t.indexedDB++; }
       stats.indexedDB[method]++;
+      let draft = false;
+      try { draft = !!isTarget?.(method, receiver as IDBObjectStore, args); }
+      catch { stats.intact = false; pause('changed'); }
+      if (draft && segment?.target) segment.target.requests++;
       let request: IDBRequest;
       try {
         request = apply(target, receiver, args);
       } catch (error) {
         stats.indexedDB.failed++;
+        if (draft && segment?.target) segment.target.failed++;
         if (t && segment) { t.failures++; log.settle(segment); }
         pause(storageError(error));
         record(stats.traffic.indexedDB);
@@ -100,8 +118,8 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           t.dbBytes += bytes ?? 0;
           segment.idle += stats.traffic.indexedDB.idle - idle;
         }
-        track(request, segment, bytes ?? 0, unknown, detailed && method === 'sets' ? { at, bytes } : undefined);
-        onRequest(method, receiver as IDBObjectStore, args, request);
+        track(request, segment, bytes ?? 0, unknown, draft, detailed && method === 'sets' ? { at, bytes } : undefined);
+        onRequest(draft, method, receiver as IDBObjectStore, args, request);
       } catch { stats.intact = false; pause('changed'); }
       return request;
     };

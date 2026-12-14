@@ -1,7 +1,7 @@
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
-import { available, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
+import { cycleKey, available, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stagePolicy } from '../.generated/observer.js';
 import { changeHost, needsPrune, prepareSummary, persist, pruneHistory, setHistory } from '../core/history';
@@ -107,7 +107,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (mode === 'off' || settings[pauseKey(site)]) return false;
   const pilot = policy && !settings[blockKey(grant(policy))] && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
   if (!current()) return false;
-  const summary = await prepareSummary(tabId, site.origin);
+  const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
   const token = await stage(tabId, site);
   if (!current()) return false;
@@ -140,7 +140,7 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   const block = policy && blockKey(grant(policy));
   const permitted = policy && block && approval === grant(policy) && !(await local.get(block))[block] &&
     (await scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
-  const event = tab.incognito ? null : await prepareSummary(tabId, origin);
+  const event = tab.incognito ? null : await prepareSummary(tabId, origin, policy);
   const [frame] = await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
     args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event, false, await stage(tabId, site)],
@@ -181,7 +181,10 @@ function main() {
     const options = sender.url?.split('#')[0] === runtime.getURL('/options.html');
     if (options && message?.type === 'unlock' && catalog.some(p => p.browser === engine && grant(p) === message.approval)) {
       void enqueue(async () => {
-        await local.remove(blockKey(message.approval));
+        const key = blockKey(message.approval);
+        if (!(await local.get(key))[key]) return false;
+        await local.set({ [cycleKey(message.approval)]: crypto.randomUUID() });
+        await local.remove(key);
         return true;
       }).then(reply);
       return true;
@@ -195,7 +198,7 @@ function main() {
       if (!webSite(url)) return;
       if (needsPrune()) void enqueue(() => pruneHistory());
       void enqueue(() => persist(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged, message.extra, engine, tabId), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
+        message.date, message.final, message.acknowledged, message.extra, engine, tabId, message.identity), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
       return true;
     }
     if (options && message?.type === 'recover') {

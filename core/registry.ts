@@ -23,7 +23,8 @@ export interface PolicyHandle {
   comparable(): boolean;
   pause(reason: PauseReason): void;
   storageError(error: unknown, fallback?: PauseReason): PauseReason;
-  onRequest(method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest): void;
+  isTarget?(method: Method, store: IDBObjectStore, args: unknown[]): boolean;
+  onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest): void;
 }
 export type Factory = (stats: Snapshot, hooks: Hooks, now: () => number) => PolicyHandle;
 
@@ -47,4 +48,5 @@ export function grant(p: OptimizationPolicy) {
     ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
 }
 
+export const cycleKey = (approval: string) => 'v1:cycle:' + approval;
 export const blockKey = (approval: string) => 'v1:block:' + approval;

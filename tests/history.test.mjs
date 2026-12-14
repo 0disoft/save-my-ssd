@@ -176,11 +176,12 @@ test('only repeated paired days lock the grant, revoking timing but retaining mo
   const data = { [auto]: { monitoring: 'detailed', grants: [approval] } };
   fixture(t, data);
   await setHistory('enable');
-  const send = async (offset, timing, failures, engine = 'chrome') => {
-    const values = { ...current, calls: 20, indexedDB: 12, failures, completed: 20 - failures,
+  const send = async (offset, timing, failures, engine = 'chrome', cycle = '', other = 0) => {
+    const values = { ...current, calls: 28, indexedDB: 20, failures: failures + other, completed: 28 - failures - other,
       pilotSessions: +timing, adjusted: +timing };
     assert.equal(await saveSummary(origin + '/', data[consent] + '//', values, crypto.randomUUID(),
-      day(offset), true, false, { inputs: 0, writes: 0, idle: 0 }, engine), true);
+      day(offset), true, false, { inputs: 0, writes: 20 - failures, idle: 0, requests: 20,
+        failed: failures, targetBytes: 10, missing: 0 }, engine, undefined, approval + '@' + cycle), true);
   };
   await send(-3, false, 0);
   await send(-3, true, 2, 'firefox');
@@ -192,10 +193,20 @@ test('only repeated paired days lock the grant, revoking timing but retaining mo
   await send(0, true, 2);
   assert.equal(data[lock], undefined);
   await send(0, false, 0);
-  assert.equal(data[lock], true);
+  assert.equal(data[lock], 'target');
+  const cycle = data['v1:cycle:' + approval] = crypto.randomUUID();
+  delete data[lock];
+  await send(-3, false, 0, 'chrome', cycle);
+  await send(-3, true, 3, 'chrome', cycle);
+  await send(-2, false, 0, 'chrome', cycle);
+  await send(-2, true, 0, 'chrome', cycle, 4);
+  await send(-2, true, 4); // late report from before unlock
+  assert.equal(data[lock], undefined);
+  await send(-2, true, 4, 'chrome', cycle);
+  assert.equal(data[lock], 'target');
   assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
   await setHistory('clear');
-  assert.equal(data[lock], true);
+  assert.equal(data[lock], 'target');
 });
 
 test('checkpoint metadata is bounded, independent of v3 counters and safe across session restart', async t => {

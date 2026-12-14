@@ -76,7 +76,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.6.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.7.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -459,9 +459,12 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.equal(await options.locator('#after').innerText(), '0.200');
   assert.equal(await options.locator('#delta').innerText(), '-50%');
   await options.locator('#impact summary').first().click();
-  assert.match(await options.locator('#verdict').innerText(), /자료 부족|Need 10/);
+  assert.match(await options.locator('#verdict').innerText(), /자료 부족|Insufficient/);
   assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
   assert.equal(await options.locator('#outcomes tr').count(), 2);
+  assert.deepEqual((await options.locator('#outcomes tr').first().locator('td').allTextContents()).slice(1,3), ['12','12']);
+  assert.deepEqual((await options.locator('#outcomes tr').last().locator('td').allTextContents()).slice(1,3), ['6','6']);
+  assert.match(await options.locator('#distribution').innerText(), /100%/);
   assert.equal(await options.locator('#outcomes tr').last().locator('td').last().innerText(), '0%');
   await options.keyboard.press('Escape');
   const key = 'v1:block:draft-pilot/2/new-chat/delay-draft';

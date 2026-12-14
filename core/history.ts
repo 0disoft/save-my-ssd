@@ -1,6 +1,6 @@
-import { include, regression, validExtra } from './impact.ts';
+import { cohort, include, regression, validExtra } from './impact.ts';
 import { approvals, keyFor, savedMode } from './policies.ts';
-import { grant, blockKey, policyFor } from './registry.ts';
+import { cycleKey, type OptimizationPolicy, grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, markCheckpoint, type Daily, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
 import { consent } from './migration.ts';
@@ -13,13 +13,17 @@ export const legacyPrefix = 'daily:';
 export const saveError = 'v1:saveError';
 const epoch = (scope: string) => 'epoch:' + scope;
 
-async function access(origin: string) {
+async function access(origin: string, policy?: OptimizationPolicy) {
   const host = new URL(origin).hostname;
-  const settings = await browser.storage.local.get([consent, excludePrefix + host, excludePrefix + origin]);
+  const key = policy && cycleKey(grant(policy));
+  const settings = await browser.storage.local.get([consent, ...key ? [key] : [], excludePrefix + host, excludePrefix + origin]);
   const token = settings[consent];
   if (settings[excludePrefix + host] || settings[excludePrefix + origin] || !sessionId(token)) return null;
   const epochs = await browser.storage.session.get([epoch(host), epoch(origin)]);
-  return [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/');
+  const value = key && settings[key];
+  const cycle = sessionId(value) ? value : '';
+  return { token: [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/'), cycle,
+    identity: policy && cohort(policy, cycle) };
 }
 
 export function day(offset = 0, now = new Date()) {
@@ -34,7 +38,7 @@ export function recent(key: string, now = new Date()) {
 }
 
 // Each segment gets a fresh isolated-world receipt ID. MAIN never sees the consent token.
-function listenSummary(origin: string, token: string, event: string, keys: readonly string[]) {
+function listenSummary(origin: string, token: string, event: string, keys: readonly string[], identity: string | null) {
   if (location.origin !== origin || window !== top) return false;
   const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
   const runtime = (api.browser ?? api.chrome).runtime;
@@ -50,11 +54,11 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
     try {
       const final = payload.startsWith('F');
       if (!final && !payload.startsWith('C')) return;
-      const { date, segment, sequence, inputs, writes, idle, ...totals } = JSON.parse(payload.slice(1));
+      const { date, segment, sequence, inputs, writes, idle, requests, failed, targetBytes, missing, ...totals } = JSON.parse(payload.slice(1));
       if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
           !Number.isSafeInteger(segment) || segment < 0 || !Number.isSafeInteger(sequence) || sequence < 1 ||
           Object.keys(totals).length !== keys.length || !keys.every(k => Number.isSafeInteger(totals[k]))) return;
-      const extra = final ? { inputs, writes, idle } : undefined;
+      const extra = final ? { inputs, writes, idle, ...requests !== undefined && { requests, failed, targetBytes, missing } } : undefined;
       if (extra && !Object.values(extra).every(Number.isSafeInteger)) return;
       let receipt = live.get(segment);
       if (!receipt) {
@@ -67,7 +71,7 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
       receipt.seq = sequence;
       if (final) live.delete(segment);
       const current = receipt;
-      void runtime.sendMessage({ type: 'summary-v1', token, totals, id: current.id, date, final,
+      void runtime.sendMessage({ type: 'summary-v1', identity, token, totals, id: current.id, date, final,
         acknowledged: current.ack, extra }).then(ok => { if (ok === true) current.ack = true; }).catch(() => {});
     } catch { /* Invalid or closing document. */ }
   }
@@ -76,13 +80,13 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   return true;
 }
 
-export async function prepareSummary(tabId: number, origin: string) {
+export async function prepareSummary(tabId: number, origin: string, policy?: OptimizationPolicy) {
   try {
-    const token = await access(origin);
+    const token = await access(origin, policy);
     if (!token) return null;
     const event = 'sms-' + crypto.randomUUID();
     const [frame] = await browser.scripting.executeScript({
-      target: { tabId }, func: listenSummary, args: [origin, token, event, fields],
+      target: { tabId }, func: listenSummary, args: [origin, token.token, event, fields, token.identity ?? null],
     });
     return frame?.result ? event : null;
   } catch { return null; }
@@ -91,13 +95,15 @@ export async function prepareSummary(tabId: number, origin: string) {
 let lastPrunedDay = '';
 
 export async function saveSummary(url: string, token: unknown, totals: unknown,
-  id: unknown, date: unknown, final: unknown, acknowledged: unknown = false, extra?: unknown, engine = '', tabId?: number) {
+  id: unknown, date: unknown, final: unknown, acknowledged: unknown = false, extra?: unknown, engine = '', tabId?: number, identity?: string) {
   const site = webSite(url);
   if (!site || !validTotals(totals) || typeof token !== 'string' || !token) return false;
   if (!sessionId(id) || typeof final !== 'boolean' || typeof acknowledged !== 'boolean' || typeof date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date) ||
       day(0, new Date(date + 'T12:00:00')) !== date) return false;
-  if (await access(site.origin) !== token) return false;
+  const route = policyFor(url, engine);
+  const auth = await access(site.origin, route);
+  if (auth?.token !== token) return false;
   const local = browser.storage.local;
   const mapping = originPrefix + site.origin;
   const stored = (await local.get(mapping))[mapping];
@@ -110,21 +116,21 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   const changes: Record<string, unknown> = { [key]: next };
   if (!stored) changes[mapping] = originId;
   if (final && validExtra(extra, totals)) {
-    const policy = policyFor(url, engine);
+    const policy = identity && identity === auth.identity ? route : undefined;
     const previous = next.insight;
-    next.insight = include(previous, totals, extra, policy);
+    next.insight = include(previous, totals, extra, policy, auth.cycle);
     // A completed baseline can supply the missing denominator after a failed pilot.
-    if (policy && regression(next.insight, grant(policy)) &&
-        (!previous || !regression(previous, grant(policy)))) {
+    if (policy && identity && regression(next.insight, identity) &&
+        (!previous || !regression(previous, identity))) {
       const approval = grant(policy), block = blockKey(approval), auto = keyFor(site);
       const keys = Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + originId)
         .filter(k => k !== key);
       const data = await local.get([...keys, block, auto]);
       if (!data[block] && keys.some(k => {
         const row = readDaily(data[k]);
-        return row?.version === 3 && row.insight && regression(row.insight, approval);
+        return row?.version === 3 && row.insight && regression(row.insight, identity);
       })) {
-        changes[block] = true;
+        changes[block] = 'target';
         const grants = approvals(site, data[auto], engine);
         if (grants.includes(approval)) changes[auto] = {
           monitoring: savedMode(site, data[auto]), grants: grants.filter(g => g !== approval),
