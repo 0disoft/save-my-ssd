@@ -1,5 +1,5 @@
 import type { WebSite } from '../adapters/generic.ts';
 
 export const prefix = 'auto:';
-export const keyFor = (site: WebSite) => prefix + site.origin;
-export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
+export const keyFor = (site: Pick<WebSite, 'origin'>) => prefix + site.origin;
+export const pauseKey = (site: Pick<WebSite, 'origin'>) => 'paused:' + site.origin;

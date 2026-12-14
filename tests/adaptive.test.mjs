@@ -183,3 +183,60 @@ test('installed adaptive mode gates real timers without history and keeps monito
   assert.equal((await state()).pilot.state,'off');
   assert.ok(await page.evaluate(() => nativeTimers[0] === setTimeout));
 });
+
+test('installed Chrome rechecks approval across SPA navigation and respects manual stop', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sms-spa-'));
+  t.after(() => rm(dir, { recursive:true, force:true, maxRetries:5 }));
+  await cp('.output/chrome-mv3',dir,{recursive:true});
+  const path = join(dir,'manifest.json');
+  const manifest = JSON.parse(await readFile(path,'utf8'));
+  manifest.host_permissions = ['https://chatgpt.com/*'];
+  await writeFile(path,JSON.stringify(manifest));
+  const {page,evaluatePopup} = await openPopup(t, p => setupDraftFixture(p),dir);
+  await evaluatePopup('');
+  await evaluatePopup(`if (!await chrome.runtime.sendMessage({ type:'set-mode', origin:'https://chatgpt.com',
+    mode:'detailed', grants:['draft-pilot/2/new-chat/delay-draft'] })) throw Error('setup');`);
+  await setupDraftFixture(page);
+  const wait = state => page.waitForFunction(s =>
+    window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.state === s, state, {timeout:4000});
+  await wait('waiting');
+  await page.evaluate(() => write());
+  await wait('active');
+  await page.locator('div').focus();
+  await page.keyboard.insertText('first');
+  const thread = '/c/aaaaaaaa-1111-4222-8333-aaaaaaaaaaaa';
+  await page.evaluate(url => {
+    history.pushState(null,'',url);
+    document.querySelector('div').textContent='second';
+  },thread);
+  await wait('off');
+  assert.deepEqual(await page.evaluate(() => saves),['first']);
+  await page.evaluate(() => history.replaceState(null,'','/'));
+  await wait('waiting');
+  await page.evaluate(url => {
+    for(let i=0;i<20;i++) history.pushState(null,'',i%2 ? '/' : url);
+  },thread);
+  await wait('waiting');
+  await page.evaluate(url => {
+    window[Symbol.for('save-my-ssd.observer.v7')](true);
+    history.pushState(null,'',url);
+    history.pushState(null,'','/');
+  },thread);
+  await page.waitForTimeout(1100);
+  assert.ok(await page.evaluate(() => !window[Symbol.for('save-my-ssd.observer.v7')]));
+  assert.deepEqual(await page.evaluate(() => saves),['first']);
+  for (const reset of [false,true]) {
+    await setupDraftFixture(page);
+    await wait('waiting');
+    if (reset) {
+      await page.evaluate(() => write('reset'));
+      await wait('paused');
+    }
+    await page.evaluate(path => {
+      history.pushState(null,'',path);
+      history.pushState(null,'','/');
+    },reset ? thread : '/auth/logout');
+    await page.waitForTimeout(350);
+    assert.ok(await page.evaluate(() => !window[Symbol.for('save-my-ssd.observer.v7')]));
+  }
+});

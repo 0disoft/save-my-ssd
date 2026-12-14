@@ -50,7 +50,7 @@ for (const engine of ['chrome', 'firefox']) {
     for (const { name } of scripts) {
       if (!allowed.has(marker) || name === 'content-scripts/auto.js')
         assert.ok(!read(name).includes(marker), engine + ' unexpected policy in ' + name);
-      assert.ok(!read(name).includes('c/:id'), 'Review template in ' + name);
+      if (!included.some(i => i.policy.scope === 'conversation')) assert.ok(!read(name).includes('c/:id'), 'Review template in ' + name);
     }
   }
   const manifest = JSON.parse(read('manifest.json'));

@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
+import { conversationUrl, routeKey } from '../adapters/conversation.ts';
 import { grant } from '../core/registry.ts';
 
-export function qualified(review) {
+export function qualified(review, conversation = false) {
   return review?.loggedIn === true && review.allBuildChecks === true &&
+    (!conversation || (review.conversation?.trials >= 100 && Number.isSafeInteger(review.send?.trials) &&
+      review.send.trials > 0 && review.send.mismatches === 0)) &&
     ['reload','close','conversation','account'].every(k => Number.isSafeInteger(review[k]?.trials) && review[k].trials > 0 && review[k].mismatches === 0) &&
     Number.isSafeInteger(review.before) && review.before > 0 && Number.isSafeInteger(review.after) &&
     review.after > 0 && review.after * 5 <= review.before * 4 &&
@@ -17,9 +20,12 @@ export function plan(bindings) {
     if (p.enabled === false) continue;
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
+    const conversation = p.url === conversationUrl && p.scope === 'conversation' && p.browser === 'chrome' &&
+      runtime === 'adapters/conversation-runtime.ts' && factory === 'createConversation';
     const key = p.browser + ':' + url.href;
     if (!['chrome','firefox'].includes(p.browser) || url.protocol !== 'https:' || url.href !== p.url ||
-        url.username || url.password || url.pathname.includes(':') || url.href.includes('*') ||
+        url.username || url.password || (!conversation && (url.pathname.includes(':') || p.scope === 'conversation' ||
+          routeKey(p.url) !== p.url || url.origin === 'https://chatgpt.com' && url.pathname.startsWith('/c/'))) || url.href.includes('*') ||
         ![p.scope,p.action,p.revision,p.id,p.reviewed].every(x => typeof x === 'string' && x))
       throw Error('Invalid policy route ' + key);
     if (seen.has(key)) throw Error('Duplicate policy ' + key);
@@ -35,7 +41,7 @@ export function plan(bindings) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewed) || !evidence.includes(p.reviewed) || !lines.includes(proof))
       throw Error('Missing policy evidence ' + key);
     if (approval !== 'draft-pilot/2/new-chat/delay-draft' &&
-        (!qualified(review) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))))
+        (!qualified(review, conversation) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))))
       throw Error('Unqualified policy ' + key);
     const group = p.browser + ':' + url.origin;
     if (!groups.has(group)) groups.set(group, { browser: p.browser, origin: url.origin, items: [] });
@@ -50,5 +56,7 @@ export function entry(items) {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ']';
   });
-  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + '])\n';
+  const template = items.some(i => i.policy.url === conversationUrl);
+  if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");
+  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template ? ',routeKey' : '') + ')\n';
 }

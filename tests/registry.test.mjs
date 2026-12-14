@@ -31,6 +31,10 @@ test('new policy evidence must cover isolation, recovery and net benefit', () =>
   const review = { loggedIn: true, allBuildChecks: true, reload: clean, close: clean,
     account: clean, conversation: clean, before: 10, after: 8, failureDelta: 0, netBenefit: true };
   assert.ok(qualified(review));
+  const trial = { ...review, conversation: { ...clean, trials: 100 }, send: clean };
+  assert.ok(qualified(trial,true));
+  assert.ok(!qualified({...trial, conversation: {...clean,trials:99}},true));
+  assert.ok(!qualified({...trial, send: {...clean,mismatches:1}},true));
   for (const change of [{ after: 9 }, { after: 0 }, { failureDelta: 0.01 }, { netBenefit: false },
     { loggedIn: false }, { allBuildChecks: false }, { reload: null }, { close: { ...clean, trials: 0 } },
     { account: { ...clean, mismatches: 1 } }, { conversation: { ...clean, trials: '1' } }])
@@ -107,17 +111,18 @@ test('a second reviewed route cannot borrow another grant or factory', () => {
   window.top = window;
   const first = () => 1, second = () => 2;
   const routes = [[url.href, 'a', first], [url.href + 'editor', 'b', second]];
-  runInNewContext('(' + stageRoutes + ')("test-key",routes)', { location:url, window, URL, routes, setTimeout() {} });
-  const load = window['test-key'];
+  const stage = () => runInNewContext('(' + stageRoutes + ')("test-key",routes)', { location:url, window, URL, routes, setTimeout() {} });
+  stage();
+  const load = k => window['test-key'](k);
   assert.equal(load('a').create, first);
   assert.equal(load('b').enable, false);
   url.pathname = '/editor';
-  assert.equal(load('a').enable, false);
+  assert.equal(load('a'), undefined);
+  stage();
   assert.equal(load('b').create, second);
   assert.equal(load('b').enable, true);
   url.search = '?different';
-  assert.equal(load('b').route, undefined);
-  assert.equal(load('b').enable, false);
+  assert.equal(load('b'), undefined);
 });
 
 test('a staged runtime has no hooks, rechecks navigation, and expires on abandoned starts', () => {
@@ -132,10 +137,26 @@ test('a staged runtime has no hooks, rechecks navigation, and expires on abandon
   assert.equal(load(null).enable, false);
   assert.equal(load(grant(p)).enable, true);
   location.hash = 'settings';
-  assert.equal(load(grant(p)).enable, false);
+  assert.equal(load(grant(p)), undefined);
   expire();
   assert.equal(window['test-key'], undefined);
   location.hostname = 'example.org';
   stage();
   assert.equal(window['test-key'], undefined);
+});
+
+test('candidate grant is independent of the thread, never the new chat grant', () => {
+  const item = bindings.find(b => b.factory === 'createConversation');
+  const policy = {...item.policy, enabled:true};
+  const catalog = [p,policy];
+  const id = 'aaaaaaaa-1111-4222-8333-aaaaaaaaaaaa';
+  const url = p.url + 'c/' + id;
+  assert.equal(policyFor(url,'chrome',catalog),policy);
+  assert.deepEqual(available(new URL(url).origin,'chrome',catalog),catalog);
+  assert.ok(!grant(policy).includes(id));
+  assert.notEqual(grant(policy),grant(p));
+  for (const bad of [policy.url,url.toUpperCase(),url+'/',url+'?x',url+'#x'])
+    assert.equal(policyFor(bad,'chrome',catalog),undefined);
+  assert.throws(() => plan([{...item,policy:{...policy,url}}]), /route/);
+  assert.throws(() => plan([{...item,policy}]), /evidence/);
 });

@@ -1,4 +1,4 @@
-import { policies } from './catalog.ts';
+import { policies, routeKey } from './catalog.ts';
 import type { Snapshot } from './observer.ts';
 import type { PauseReason } from './safety.ts';
 import type { Hooks, Method } from '../observers/hooks.ts';
@@ -33,12 +33,14 @@ export { policies };
 type Catalog = readonly OptimizationPolicy[];
 export function policyFor(url: string, browser: string, catalog: Catalog = policies) {
   if (!URL.canParse(url)) return;
-  const href = new URL(url).href;
+  return unique(routeKey(new URL(url).href), browser, catalog);
+}
+function unique(href: string | undefined, browser: string, catalog: Catalog) {
   const matches = catalog.filter(p => p.enabled && p.browser === browser && p.url === href);
   if (matches.length === 1) return matches[0];
 }
 export function available(origin: string, browser: string, catalog: Catalog = policies) {
-  return catalog.filter(p => new URL(p.url).origin === origin && policyFor(p.url, browser, catalog) === p);
+  return catalog.filter(p => new URL(p.url).origin === origin && unique(p.url, browser, catalog) === p);
 }
 
 export function grant(p: OptimizationPolicy) {

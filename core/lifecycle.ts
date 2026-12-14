@@ -25,11 +25,15 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   function checkpoint() { log.report(false, 0); }
   function hidden() { if (document.visibilityState === 'hidden') checkpoint(); }
   const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  function preventRestart() {
+    if (automatic) window.dispatchEvent(new Event('save-my-ssd:no-restart'));
+  }
   function stop() {
     if (!stats.running) return;
     comparable = comparable && draft.comparable();
     stats.running = false;
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
+    if (!stats.intact || pilot.reason && pilot.reason !== 'navigation') preventRestart();
     listeners.abort();
     draft.stop();
     meter.stop();
@@ -43,6 +47,7 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
     if (!stats.intact) pause('changed');
     draft.checkPage();
+    if (end || disable) preventRestart();
     if (disable) pause('manual');
     if (end) stop();
     stats.elapsedMs = now() - started;

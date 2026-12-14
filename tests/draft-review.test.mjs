@@ -181,3 +181,38 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     assert.equal(await reopened.locator('div').textContent(), expected);
   });
 }
+
+test('Chrome trial isolates 100 round trips including cleared drafts', {timeout:90000}, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await editor(page,path);
+  const expected = {};
+  for (let i=0;i<200;i++) {
+    const [from,to] = i%2 ? [b,a] : [a,b];
+    await start(page,'chrome');
+    await page.keyboard.press('ControlOrMeta+a');
+    const text = i%11 === 10 ? '' : 'draft-' + i;
+    if (text) await page.keyboard.insertText(text);
+    else await page.keyboard.press('Backspace');
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    expected[from] = {text};
+    const rows = await page.evaluate(async id => {
+      history.pushState(null,'','/c/' + id);
+      await saved;
+      const rows = await read();
+      document.querySelector('div').textContent = rows[id]?.text ?? '';
+      return rows;
+    },to);
+    const ended = await snapshot(page,true);
+    assert.equal(ended.pilot.reason,'navigation');
+    assert.equal(ended.pilot.pending,0);
+    assert.deepEqual(rows,expected);
+  }
+  await page.waitForTimeout(1100);
+  assert.deepEqual(await page.evaluate(() => read()),expected);
+  assert.equal(await page.evaluate(() => calls),1);
+  const finals = await page.evaluate(() => finals);
+  assert.equal(finals.length,200);
+  assert.ok(!finals.some(s => s.includes(a) || s.includes(b)));
+});

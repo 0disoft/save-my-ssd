@@ -20,7 +20,9 @@ const groups = plan(bindings);
 const stages = [], dispatch = [], fixtures = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
-  await writeFile('.generated/' + browser + '-catalog.js', 'export const policies = ' + JSON.stringify(catalog));
+  await writeFile('.generated/' + browser + '-catalog.js', 'export const policies = ' + JSON.stringify(catalog) +
+    (catalog.some(p => p.scope === 'conversation')
+      ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }
 for (const [i, group] of groups.entries()) {
   const src = './.generated/policy-' + i + '.ts';

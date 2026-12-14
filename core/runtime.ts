@@ -1,11 +1,13 @@
 import type { Factory } from './registry.ts';
 
 // The first runtime on an origin coordinates off-route tabs without approval.
-export default function stagePolicy(key: string, routes: [string, string, Factory][]) {
+export default function stagePolicy(key: string, routes: [string, string, Factory][], resolve?: (url: string) => string | undefined) {
   if (location.origin !== new URL(routes[0]![0]).origin || window !== window.top) return;
+  const href = location.href;
   Object.defineProperty(window, key, { configurable: true, value: (approval?: string) => {
-    const match = routes.find(([url]) => location.href === url);
-    return { create: (match ?? routes[0]!)[2], route: match?.[0], enable: !!match && match[1] === approval };
+    if (location.href !== href) return;
+    const match = routes.find(([url]) => (resolve ? resolve(href) : href) === url);
+    return { create: (match ?? routes[0]!)[2], route: match && href, enable: !!match && match[1] === approval };
   } });
   setTimeout(() => Reflect.deleteProperty(window, key), 5000);
 }
