@@ -1,54 +1,129 @@
 import { checkTab, inspectAPIs } from '../../readiness';
 import { sites } from '../../sites';
+import { observe, type Command, type Snapshot } from '../../core/observer';
+import { calls, isSnapshot, stores } from '../../core/metrics';
 
 const messages = {
-  ready: ['API 확인됨', '저장소 API 3개를 확인했습니다. 실제로 데이터를 저장해 보지는 않습니다.'],
+  ready: ['API 확인됨', '관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.'],
   partial: ['일부 제한', '브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.'],
   blocked: ['확인 제한', '저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.'],
-  unavailable: ['접근 불가', '현재 탭의 주소를 확인할 수 없습니다. 일반 웹페이지에서 다시 열어 주세요.'],
-  denied: ['확인 실패', '탭에 접근할 수 없습니다. 사이트 권한을 확인한 뒤 다시 시도하세요.'],
+  unavailable: ['접근 불가', '일반 웹페이지에서 팝업을 다시 열어 주세요.'],
+  denied: ['확인 실패', '사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.'],
   unsupported: ['대상 외', '지원 사이트 · ' + Object.values(sites).map(site => site.name).join(', ')],
-  changed: ['탭 변경', '확인 중 페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.'],
+  changed: ['탭 변경', '페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.'],
+  running: ['관측 중', '팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.'],
+  limited: ['관측 제한', '일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.'],
+  stopped: ['관측 종료', '마지막 집계입니다. 다시 시작하면 0부터 집계합니다.'],
 } as const;
 
 const byId = (id: string) => document.getElementById(id)!;
-const button = document.querySelector('button')!;
+const retry = document.querySelector<HTMLButtonElement>('#retry')!;
+const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
+const compare = document.querySelector<HTMLInputElement>('#compare')!;
 byId('version').textContent = 'v' + browser.runtime.getManifest().version;
 
-async function refresh() {
-  button.disabled = true;
+function status(state: keyof typeof messages) {
+  const [label, message] = messages[state];
+  byId('message').textContent = message;
+  byId('status').textContent = label;
+  byId('status').dataset.state = state;
+}
+
+function renderMetrics(stats: Snapshot) {
+  const db = stats.indexedDB;
+  const pending = calls(db) - db.succeeded - db.failed;
+  const { localStorage: local, sessionStorage: session } = stats;
+  byId('transactions').textContent = '트랜잭션 완료 ' + stats.committed + ' · 중단 ' + stats.aborted +
+    ' · 미확정 요청 ' + pending;
+  byId('duplicates').textContent = stats.compare
+    ? 'Web Storage 동일 값 ' + (local.duplicates + session.duplicates) +
+      ' / 비교 ' + (local.compared + session.compared) + '회'
+    : '동일 값 비교 꺼짐';
+  byId('results').replaceChildren();
+  byId('methods').replaceChildren();
+  for (const key of stores) {
+    const row = stats[key];
+    const name = key === 'indexedDB' ? 'IndexedDB' : key;
+    const tr = document.createElement('tr');
+    for (const value of [name, calls(row), row.succeeded, row.failed]) {
+      const cell = document.createElement(typeof value === 'string' ? 'th' : 'td');
+      cell.textContent = String(value);
+      tr.append(cell);
+    }
+    byId('results').append(tr);
+    const line = document.createElement('p');
+    line.textContent = name + ' · ' + (key === 'indexedDB'
+      ? 'put ' + row.sets + ' / add ' + row.adds + ' / delete '
+      : 'setItem ' + row.sets + ' / removeItem ') + row.deletes + ' / clear ' + row.clears;
+    byId('methods').append(line);
+  }
+  byId('metrics').hidden = false;
   byId('apis').hidden = true;
+  compare.checked = stats.compare;
+  status(!stats.running ? 'stopped' : stats.intact ? 'running' : 'limited');
+}
+
+const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+let selected: { id: number; url: string } | undefined;
+let running = false;
+
+async function refresh(command: Command = 'read') {
+  if (toggle.disabled) return;
+  retry.disabled = toggle.disabled = true;
+  toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
+  retry.textContent = '다시 확인';
   byId('site').textContent = '현재 탭';
   byId('status').textContent = '확인 중';
   byId('status').dataset.state = 'checking';
   byId('message').textContent = '사이트를 확인하고 있습니다.';
   try {
+    const tab = await activeTab();
+    if (command !== 'read' && (!selected || selected.id !== tab?.id || selected.url !== tab.url)) {
+      return status('changed');
+    }
+    if (!tab) return status('unavailable');
     const result = await checkTab(
-      async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0],
+      activeTab,
       async (tabId, host) => {
         const [frame] = await browser.scripting.executeScript({
           target: { tabId }, func: inspectAPIs, args: [host],
         });
         return frame?.result;
       },
-      import.meta.env.BROWSER,
+      import.meta.env.BROWSER, tab,
     );
     if ('host' in result) byId('site').textContent = sites[result.host].name;
-    if ('apis' in result) {
+    if (!('apis' in result) || tab?.id == null || !tab.url) return status(result.state);
+    const [frame] = await browser.scripting.executeScript({
+      target: { tabId: tab.id }, world: 'MAIN', func: observe, args: [result.host, command],
+    });
+    const current = await activeTab();
+    if (current?.id !== tab.id || current.url !== tab.url) return status('changed');
+    const stats = frame?.result;
+    if (stats !== null && !isSnapshot(stats)) return status('denied');
+    if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
+    selected = { id: tab.id, url: tab.url };
+    running = stats?.running ?? false;
+    if (stats) renderMetrics(stats);
+    else {
       for (const [api, ok] of Object.entries(result.apis)) {
         byId(api).textContent = ok ? '확인됨' : '확인 불가';
         byId(api).dataset.ok = String(ok);
       }
       byId('apis').hidden = false;
+      status(result.state);
     }
-    const [label, message] = messages[result.state];
-    byId('message').textContent = message;
-    byId('status').textContent = label;
-    byId('status').dataset.state = result.state;
+    toggle.hidden = !running && result.state === 'blocked';
+    byId('options').hidden = toggle.hidden || running;
+    toggle.textContent = running ? '관측 중지' : '관측 시작';
+    retry.textContent = running ? '결과 갱신' : '다시 확인';
+  } catch {
+    status('denied');
   } finally {
-    button.disabled = false;
+    retry.disabled = toggle.disabled = false;
   }
 }
 
-button.addEventListener('click', refresh);
+retry.addEventListener('click', () => refresh());
+toggle.addEventListener('click', () => refresh(running ? 'stop' : compare.checked ? 'compare' : 'start'));
 void refresh();

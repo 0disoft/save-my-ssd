@@ -29,8 +29,9 @@ export async function checkTab(
   activeTab: () => Promise<Tab | undefined>,
   inspect: (tabId: number, host: Host) => Promise<Capabilities | null | undefined>,
   browserName: string,
+  initialTab?: Tab,
 ): Promise<Result> {
-  const tab = await activeTab().catch(() => undefined);
+  const tab = initialTab ?? await activeTab().catch(() => undefined);
   if (tab?.id == null || tab.id < 0 || !tab.url) return { state: 'unavailable' };
   const host = siteFor(tab.url);
   if (!host || !sites[host].browsers.some(name => name === browserName)) {

@@ -32,30 +32,48 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   }
   assert.ok(popup, 'toolbar popup did not open');
   const { sessionId } = await session.send('Target.attachToTarget', { targetId: popup.targetId });
-  const response = new Promise((resolve, reject) => {
-    session.on('Target.receivedMessageFromTarget', event => {
-      const message = JSON.parse(event.message);
-      if (event.sessionId !== sessionId || message.id !== 1) return;
-      if (message.error || message.result.exceptionDetails) reject(Error(event.message));
-      else resolve(message.result.result.value);
+  async function evaluatePopup(expression) {
+    const response = new Promise((resolve, reject) => {
+      const receive = event => {
+        const message = JSON.parse(event.message);
+        if (event.sessionId !== sessionId || message.id !== 1) return;
+        session.off('Target.receivedMessageFromTarget', receive);
+        if (message.error || message.result.exceptionDetails) reject(Error(event.message));
+        else resolve(message.result.result.value);
+      };
+      session.on('Target.receivedMessageFromTarget', receive);
     });
-  });
-  async function readPopup() {
-    while (!document.querySelector('#status[data-state]:not([data-state="checking"])')) {
-      await new Promise(resolve => setTimeout(resolve, 30));
+    async function readPopup() {
+      while (!document.querySelector('#status[data-state]:not([data-state="checking"])')) {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+      return document.body.innerText;
     }
-    return document.body.innerText;
+    await session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({
+      id: 1, method: 'Runtime.evaluate', params: {
+        expression: '(async()=>{' + expression + ';return (' + readPopup.toString() + ')()})()', awaitPromise: true,
+      },
+    }) });
+    return response;
   }
-  await session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({
-    id: 1, method: 'Runtime.evaluate', params: {
-      expression: '(' + readPopup.toString() + ')()', awaitPromise: true,
-    },
-  }) });
-  const text = await response;
+  const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
   assert.match(text, /API 확인됨/);
   assert.match(text, /IndexedDB/);
   assert.doesNotMatch(text, /fixture|original|untouched/);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
+  await page.evaluate(() => {
+    localStorage.setItem('draft', 'original');
+    sessionStorage.clear();
+  });
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v2')](false));
+  assert.equal(snapshot.localStorage.sets, 1);
+  assert.equal(snapshot.sessionStorage.clears, 1);
+  const updated = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(updated, /localStorage\s+1\s+1\s+0/);
+  assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v2')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -92,7 +110,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.1.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.2.0' }) },
       tabs: { query: async () => [window.tab] },
       scripting: { executeScript: async ({ func, args }) => {
         if (++window.calls === 1) throw Error('denied');
@@ -116,10 +134,25 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   assert.deepEqual(await page.evaluate(() => [
     document.querySelector('textarea').value, localStorage.getItem('draft'),
   ]), ['untouched', 'original']);
+  await page.locator('#compare').check();
+  await page.locator('#toggle').click();
+  await page.locator('[data-state="running"]').waitFor();
+  await page.evaluate(() => {
+    localStorage.setItem('draft', 'original');
+    sessionStorage.setItem('test', 'secret');
+    sessionStorage.removeItem('test');
+  });
+  await page.locator('#retry').click();
+  await page.locator('[data-state="running"]').waitFor();
+  assert.match(await page.locator('#duplicates').innerText(), /동일 값 1 .*비교 2회/);
+  assert.doesNotMatch(await page.locator('#metrics').innerText(), /original|draft|secret/);
+  await page.locator('#toggle').click();
+  await page.locator('[data-state="stopped"]').waitFor();
+  const before = await page.evaluate(() => window.calls);
   await page.evaluate(() => { window.tab.url = 'https://example.org/'; });
   await page.locator('#retry').click();
   await page.locator('[data-state="unsupported"]').waitFor();
   assert.equal(await page.locator('#apis').isVisible(), false);
-  assert.equal(await page.evaluate(() => window.calls), 2);
+  assert.equal(await page.evaluate(() => window.calls), before);
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
 });

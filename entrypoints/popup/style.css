@@ -28,3 +28,22 @@ button { width: 100%; border: none; background: var(--accent); color: var(--pape
 button:hover { filter: brightness(1.1) }
 button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
 button:disabled { opacity: .65 }
+[hidden] { display: none !important }
+#status[data-state="running"] { background: var(--accent); color: var(--paper) }
+#status[data-state="limited"] { color: var(--warning) }
+#options { display: block; margin-top: 14px; cursor: pointer; font-weight: 600 }
+#compare { margin: 0 4px 0 0; accent-color: var(--accent) }
+#options span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400 }
+.controls { display: flex; gap: 8px; margin-top: 14px }
+.controls button { flex: 1 }
+#retry:has(+ #toggle:not([hidden])) { background: transparent; color: var(--accent); border: 1px solid var(--line) }
+.notice { margin-bottom: 0; font-size: 12px }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums }
+caption { text-align: left; font-size: 12px; color: var(--muted); margin: 12px 0 3px }
+td, th { text-align: right; padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+th:first-child { text-align: left; width: 40% }
+td { width: 20% }
+thead { color: var(--muted) }
+#metrics p { font-size: 12px }
+details { margin-top: 10px; color: var(--accent); font-size: 13px }
+summary { cursor: pointer }

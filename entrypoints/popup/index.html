@@ -14,7 +14,7 @@
     <strong>Save My SSD</strong><small id="version"></small>
   </header>
   <main>
-    <section aria-live="polite" aria-atomic="true">
+    <section aria-live="polite">
       <div class="row"><h1 id="site">현재 탭</h1><span id="status">확인 중</span></div>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <dl id="apis" hidden>
@@ -22,9 +22,25 @@
         <div><dt>localStorage</dt><dd id="localStorage"></dd></div>
         <div><dt>sessionStorage</dt><dd id="sessionStorage"></dd></div>
       </dl>
+      <div id="metrics" hidden>
+        <table>
+          <caption>저장 API 호출 결과</caption>
+          <thead><tr><th scope="col">저장소</th><th>호출</th><th>성공</th><th>실패</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+        <p id="transactions"></p>
+        <p id="duplicates"></p>
+        <details><summary>메서드별 호출</summary><div id="methods"></div></details>
+      </div>
     </section>
-    <p class="notice">이 버전은 저장 횟수·쓰기량 측정과 자동 최적화를 지원하지 않습니다.</p>
-    <button type="button" id="retry">현재 탭 다시 확인</button>
+    <label id="options" hidden><input type="checkbox" id="compare"> Web Storage 동일 값 비교
+      <span>문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
+    </label>
+    <div class="controls">
+      <button id="retry" disabled>현재 탭 다시 확인</button>
+      <button id="toggle" hidden>관측 시작</button>
+    </div>
+    <p class="notice">호출 횟수는 디스크 쓰기량과 다릅니다. 저장 요청을 차단하거나 지연하지 않습니다.</p>
   </main>
   <script type="module" src="./main.ts"></script>
 </body>

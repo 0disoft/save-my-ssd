@@ -11,7 +11,7 @@ export default defineConfig({
       },
     }),
     name: 'Save My SSD',
-    description: '현재 탭의 AI 서비스와 저장소 API 지원 여부를 확인합니다.',
+    description: '선택한 AI 채팅 탭에서 IndexedDB와 웹 저장소의 호출 및 처리 결과를 집계합니다.',
     permissions: ['activeTab', 'scripting'],
     action: { default_title: 'Save My SSD · 현재 탭 확인' },
   }),
