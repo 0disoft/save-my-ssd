@@ -41,7 +41,13 @@ for (const engine of ['chrome', 'firefox']) {
     required.add(path);
   }
   for (const html of ['popup.html', 'options.html']) {
-    const refs = [...read(html).matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]);
+    const markup = read(html);
+    // Only the two in-page options links may reference a section instead of a file.
+    const resources = html === 'options.html' ? markup.replace(/<a href="#(activity|settings)"/g, (_, id) => {
+      assert.ok(markup.includes('<section id="' + id + '"'));
+      return '<a';
+    }) : markup;
+    const refs = [...resources.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]);
     assert.ok(refs.some(r => r.endsWith('.js')) && refs.some(r => r.endsWith('.css')));
     for (const ref of refs) {
       assert.match(ref, /^\/(chunks\/[\w-]+\.js|assets\/[\w-]+\.css)$/);

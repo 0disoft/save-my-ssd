@@ -264,7 +264,9 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.bringToFront();
     await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) === n, rounds + 2);
     control.on('dialog', dialog => dialog.accept());
+    await control.locator('nav a[href="#settings"]').click();
     await control.locator('#clear').click();
+    await control.locator('nav a[href="#activity"]').click();
     await control.locator('#empty').waitFor();
     // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.
     await control.evaluate(() => chrome.storage.local.remove('auto:https://fixture.example'));
@@ -291,7 +293,7 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
     await options.locator('#sites p').waitFor();
     assert.equal(await options.locator('#enabled').isChecked(), false);
     await options.locator('#language').selectOption('en');
-    await options.getByText('Site settings & history', { exact: true }).waitFor();
+    await options.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
     await options.locator('#sites p').waitFor();
     await options.locator('#enabled').check();
     await options.locator('#history').waitFor();
@@ -315,6 +317,10 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   assert.match(running, /Size coverage 100%/);
   assert.equal(await options.evaluate(() => window.changes), 0);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);
+  await options.locator('#ranking strong').waitFor();
+  assert.equal(await options.locator('#rows').isVisible(), false);
+  assert.equal(await options.locator('#filters').isVisible(), false);
+  await options.locator('#daily summary').click();
   await options.locator('#rows tr').waitFor();
   assert.equal(await options.evaluate(() => window.changes), 1);
   assert.equal(await options.locator('#calls').textContent(), '1,000');
@@ -330,11 +336,18 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   options.on('dialog', dialog => dialog.accept());
   await options.locator('#sort').selectOption('repeat');
   assert.match(await options.locator('#ranking b').innerText(), /99.9%/);
+  await options.locator('#ranking summary').click();
+  await options.keyboard.press('Escape');
+  assert.equal(await options.locator('#ranking details').getAttribute('open'), null);
+  await options.locator('#ranking summary').click();
   await options.getByRole('button', { name: 'notes.example Exclude' }).click();
   await options.locator('#empty').waitFor();
+  await options.locator('nav a[href="#settings"]').click();
   await options.locator('.exclusions summary').click();
   await options.getByRole('button', { name: 'notes.example Allow' }).click();
   await options.waitForFunction(() => !document.querySelector('#excluded button'));
+  await options.locator('nav a[href="#activity"]').click();
+  await options.locator('#refine').click();
   const times = await options.evaluate(async item => {
     const data = {};
     for (let offset = 0; offset < 30; offset++) {
@@ -357,13 +370,17 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   assert.equal(await options.locator('#ranking strong').innerText(), 'site55.example');
   await options.locator('#dailyNext').click();
   assert.equal(await options.locator('#rows tr').count(), 5);
+  await options.locator('#ranking summary').click();
   await options.getByRole('button', { name: 'site55.example Delete history' }).click();
   await options.locator('#empty').waitFor();
   await options.locator('#reset').click();
   assert.equal(await options.locator('#ranking strong').count(), 8);
   assert.equal(await options.locator('#calls').innerText(), '693,000');
+  await options.locator('nav a[href="#settings"]').click();
   await options.locator('#clear').click();
+  await options.locator('nav a[href="#activity"]').click();
   await options.locator('#empty').waitFor();
+  await options.locator('nav a[href="#settings"]').click();
   assert.ok(await options.locator('#enabled').isChecked());
   await options.locator('#enabled').uncheck();
   await options.locator('#history').waitFor({ state: 'hidden' });

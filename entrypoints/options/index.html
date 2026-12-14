@@ -10,88 +10,115 @@
 <body hidden>
   <header>
     <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M5 17h6l2-8 5 15 3-11 2 4h4" stroke="var(--paper)" stroke-width="2" fill="none"/></svg>Save My SSD <small id="version"></small></div>
-    <label><span data-en="Language">언어</span> <select id="language"><option value="ko">한국어</option><option value="en">English</option></select></label>
+    <nav>
+      <a href="#activity" data-en="Activity">저장 통계</a>
+      <a href="#settings" data-en="Settings">설정</a>
+    </nav>
+    <select id="language" aria-label="언어" data-label="Language"><option value="ko">한국어</option><option value="en">English</option></select>
   </header>
   <main>
-    <h1 data-en="Site settings & history">사이트 설정 및 통계</h1>
     <p id="notice" role="status"></p>
-    <section aria-labelledby="sites-heading">
-      <h2 id="sites-heading"><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
-      <p data-en="Add sites from the toolbar popup. Changes stop automatic monitoring in open tabs and take effect on the next visit.">사이트 추가는 도구 모음 팝업에서 할 수 있습니다. 설정을 변경하면 현재 자동 관측이 종료되고 다음 방문부터 적용됩니다.</p>
-      <div class="search"><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
-      <div id="sites"></div>
-    </section>
-    <section aria-labelledby="history-heading">
-      <div class="line">
-        <h2 id="history-heading" data-en="Local history">기기 내 통계</h2>
-        <label class="switch"><input id="enabled" type="checkbox" role="switch"><span data-en="Keep daily totals">일별 통계 보관</span></label>
+    <section id="settings" hidden>
+      <h1 data-en="Settings">설정</h1>
+      <div class="panel">
+        <div class="line">
+          <h2 data-en="Save daily totals">일별 통계 보관</h2>
+          <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
+        </div>
+        <p data-en="Keep up to 30 days on this device. Turning this off deletes all history.">이 기기에 최대 30일간 보관합니다. 끄면 기록이 모두 삭제됩니다.</p>
+        <details>
+          <summary data-en="What gets saved?">보관 항목</summary>
+          <p data-en="New sessions are grouped by first report date. Only hostnames, totals and random session IDs are stored. Private windows are excluded.">켠 뒤 시작한 관측을 첫 집계일 기준으로 묶습니다. 호스트명, 합계, 중복 방지용 임의 세션 ID만 보관하며 비공개 창은 제외합니다.</p>
+        </details>
+        <details class="exclusions">
+          <summary data-en="Excluded hosts">기록 제외 호스트</summary>
+          <p data-en="Excluding deletes this host’s history and prevents new history. Monitoring can continue. This applies to all ports and both protocols.">제외하면 해당 호스트의 기록을 지우고 이후 기록도 보관하지 않습니다. 관측은 계속할 수 있습니다. 모든 포트와 HTTP·HTTPS에 적용합니다.</p>
+          <form id="excludeForm" class="filters"><label><span data-en="Hostname">호스트</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button data-en="Exclude">기록 제외</button></form>
+          <div id="excluded"></div>
+        </details>
+        <button id="clear" class="danger" data-en="Delete all history" hidden>전체 기록 삭제</button>
       </div>
-      <p data-en="Off by default. New sessions are grouped by their first report date. Hostnames, totals and random session IDs stay on this device for up to 30 days. Private windows are excluded. Turning this off deletes history.">기본값은 꺼짐입니다. 켠 뒤 시작한 관측을 첫 집계일 기준으로 합산합니다. 최근 30일의 호스트명, 합계, 중복 방지용 임의 세션 ID를 기기에 보관합니다. 비공개 창은 제외하며 끄면 기록을 삭제합니다.</p>
-      <div id="history" hidden>
-        <div class="line period">
-          <label><span data-en="Period">조회 기간</span> <select id="period">
+      <div class="panel">
+        <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
+        <p id="siteHint" data-en="Changes stop monitoring until the next visit.">설정을 바꾸면 자동 관측이 멈추고 다음 방문부터 적용됩니다.</p>
+        <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
+        <div id="sites"></div>
+      </div>
+    </section>
+    <section id="activity" hidden>
+      <div class="line heading">
+        <h1 data-en="Storage activity">저장 활동</h1>
+        <div id="tools" hidden>
+          <select id="period" aria-label="조회 기간" data-label="Period">
             <option value="7" data-en="Last 7 days">최근 7일</option>
             <option value="30" data-en="Last 30 days">최근 30일</option>
-          </select></label>
-          <button id="clear" class="danger" data-en="Delete history">통계 삭제</button>
+          </select>
+          <button class="secondary" id="refine" aria-expanded="false" aria-controls="filters">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>
+            <span data-en="Filter">필터</span>
+          </button>
         </div>
-        <div class="filters">
+      </div>
+      <p id="off" hidden><a href="#settings" data-en="Enable daily totals in Settings to see activity.">설정에서 일별 통계 보관을 켜면 저장 활동을 볼 수 있어요.</a></p>
+      <div id="history" hidden>
+        <div class="filters" id="filters" hidden>
           <label><span data-en="Through">종료일</span><input type="date" id="until"></label>
           <label><span data-en="Hostname">호스트</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
           <button id="reset" class="secondary" data-en="Reset filters">필터 초기화</button>
         </div>
-        <dl>
-          <div><dt data-en="Calls">저장 호출</dt><dd id="calls"></dd></div>
-          <div><dt data-en="Estimated payload">추정 요청량</dt><dd id="bytes"></dd></div>
-          <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
-        </dl>
-        <p id="quality"></p>
-        <p data-en="Estimated payload by day">일별 추정 요청량</p>
-        <div id="chart" aria-hidden="true"></div>
-        <div class="line dates"><span id="from"></span><span id="to"></span></div>
-        <p data-en="Payload estimates exclude unknown sizes and do not measure disk writes. Abrupt closure can leave gaps.">미산출 값은 요청량에서 제외합니다. 디스크 쓰기량과 다르며, 갑작스러운 종료 시 기록이 누락될 수 있습니다.</p>
-        <div id="impact" hidden>
-          <h3><span id="impactHost"></span> · <span data-en="Draft timing">초안 간격 조정</span></h3>
-          <p data-en="Completed target writes per input event in comparable new chats">비슷한 조건의 새 채팅에서 입력 이벤트당 완료된 대상 저장 횟수</p>
-          <dl id="rates" hidden>
-            <div><dt data-en="Detailed monitoring">상세 진단</dt><dd id="before"></dd></div>
-            <div><dt data-en="Timing adjusted">간격 조정</dt><dd id="after"></dd></div>
-            <div><dt data-en="Observed difference">관측 차이</dt><dd id="delta"></dd></div>
-          </dl>
-          <p id="sample"></p>
-          <p id="actual"></p>
-          <details><summary data-en="How sessions are matched">비교 조건 보기</summary>
+        <p id="empty" data-en="No reports in this period.">이 기간에 집계된 기록이 없습니다.</p>
+        <div id="results" hidden>
+          <div class="panel overview">
+            <dl>
+              <div><dt data-en="Estimated payload">추정 요청량</dt><dd id="bytes"></dd></div>
+              <div><dt data-en="Write calls">저장 호출</dt><dd id="calls"></dd></div>
+              <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
+            </dl>
+            <div id="chart" aria-hidden="true"></div>
+            <div class="line dates"><span id="from"></span><span id="to"></span></div>
+            <details class="help">
+              <summary data-en="How estimates work">집계 기준</summary>
+              <p id="quality"></p>
+              <p data-en="Estimates exclude unknown sizes and do not measure disk writes. Abrupt closure can leave gaps.">크기를 알 수 없는 요청은 제외합니다. 실제 디스크 쓰기량과 다르며 갑작스러운 종료 시 기록이 누락될 수 있습니다.</p>
+              <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed v0.12+ sessions, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 v0.12 이후 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
+            </details>
+          </div>
+          <div class="panel breakdown">
+            <div class="line">
+              <h2 data-en="By site">사이트별 활동</h2>
+              <select id="sort" aria-label="정렬" data-label="Sort by">
+                <option value="bytes" data-en="Estimated payload">추정 요청량</option>
+                <option value="hour" data-en="Per hour">시간당 요청량</option>
+                <option value="repeat" data-en="Repeat rate">반복 비율</option>
+                <option value="idle" data-en="Idle writes">유휴 요청</option>
+              </select>
+            </div>
+            <div id="ranking"></div>
+            <div class="line pager"><button id="rankPrev" class="secondary" data-en="Previous">이전</button><span id="rankPage"></span><button id="rankNext" class="secondary" data-en="Next">다음</button></div>
+          </div>
+          <details id="impact" hidden>
+            <summary>
+              <span><span id="impactHost"></span> · <span data-en="Draft writes per input">입력당 초안 저장 횟수</span></span>
+              <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
+            </summary>
+            <p data-en="Completed draft writes per input, before and after timing changes in comparable new chats.">비슷한 조건의 새 채팅에서 입력 한 번당 완료된 초안 저장 횟수입니다. 상세 진단과 간격 조정 순으로 표시합니다.</p>
+            <p id="sample"></p>
+            <p id="actual"></p>
             <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
           </details>
+          <details id="daily">
+            <summary data-en="Daily history">일별 기록</summary>
+            <div class="scroll">
+              <table>
+                <caption data-en="Daily totals per hostname">호스트별 일일 합계</caption>
+                <thead><tr><th data-en="Date">날짜</th><th data-en="Hostname">호스트</th><th data-en="Calls">호출</th><th data-en="Estimate">추정량</th><th data-en="Unknown">미산출</th><th data-en="Failed">실패</th></tr></thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+            <div class="line pager"><button id="dailyPrev" class="secondary" data-en="Previous">이전</button><span id="dailyPage"></span><button id="dailyNext" class="secondary" data-en="Next">다음</button></div>
+          </details>
         </div>
-        <div class="line">
-          <h3 data-en="Site ranking">사이트별 순위</h3>
-          <label><span data-en="Sort by">정렬</span><select id="sort">
-            <option value="bytes" data-en="Estimated payload">추정 요청량</option>
-            <option value="hour" data-en="Per hour">시간당 요청량</option>
-            <option value="repeat" data-en="Repeat rate">반복 비율</option>
-            <option value="idle" data-en="Idle writes">유휴 요청</option>
-          </select></label>
-        </div>
-        <div id="ranking"></div>
-        <div class="line pager"><button id="rankPrev" class="secondary" data-en="Previous">이전</button><span id="rankPage"></span><button id="rankNext" class="secondary" data-en="Next">다음</button></div>
-        <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed v0.12+ sessions, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 v0.12 이후 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
-        <div class="scroll">
-          <table>
-            <caption data-en="Daily totals per hostname">호스트별 일일 합계</caption>
-            <thead><tr><th data-en="Date">날짜</th><th data-en="Hostname">호스트</th><th data-en="Calls">호출</th><th data-en="Estimate">추정량</th><th data-en="Unknown">미산출</th><th data-en="Failed">실패</th></tr></thead>
-            <tbody id="rows"></tbody>
-          </table>
-        </div>
-        <div class="line pager"><button id="dailyPrev" class="secondary" data-en="Previous">이전</button><span id="dailyPage"></span><button id="dailyNext" class="secondary" data-en="Next">다음</button></div>
-        <p id="empty" data-en="No reports in this period.">이 기간에 집계된 기록이 없습니다.</p>
       </div>
-      <details class="exclusions">
-        <summary data-en="Excluded hosts">기록 제외 호스트</summary>
-        <p data-en="Excluding deletes this host’s history and prevents new history. Monitoring can continue. This applies to all ports and both protocols.">제외하면 해당 호스트의 기록을 지우고 이후 기록도 보관하지 않습니다. 관측은 계속할 수 있습니다. 모든 포트와 HTTP·HTTPS에 적용합니다.</p>
-        <form id="excludeForm" class="filters"><label><span data-en="Hostname">호스트</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button data-en="Exclude">기록 제외</button></form>
-        <div id="excluded"></div>
-      </details>
     </section>
   </main>
   <script type="module" src="./main.ts"></script>

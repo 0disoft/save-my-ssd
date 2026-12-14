@@ -15,12 +15,13 @@ function renderSites() {
   const container = id('sites');
   const sites = entries(data, engine).sort((a, b) => a.origin.localeCompare(b.origin));
   id('count').textContent = String(sites.length);
+  id('siteHint').hidden = query.parentElement!.hidden = !sites.length;
   const found = sites.filter(site => site.origin.includes(query.value.toLowerCase().trim()));
   container.replaceChildren();
   if (!found.length) {
     const p = document.createElement('p');
     p.textContent = sites.length ? t('일치하는 사이트가 없습니다.', 'No matches.') :
-      t('자동 실행을 설정한 사이트가 없습니다.', 'No sites have automatic monitoring enabled.');
+      t('원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요.', 'Open the extension popup on a site to enable automatic monitoring.');
     container.append(p);
   }
   for (const site of found) {
@@ -101,6 +102,7 @@ async function changeHistory(action: 'enable' | 'disable' | 'clear') {
   try {
     if (!await browser.runtime.sendMessage({ type: 'history', action })) throw Error();
     await load();
+    if (action === 'enable') location.hash = 'activity';
     notice(action === 'enable' ? t('새 관측부터 기록합니다.', 'New sessions will be recorded.') :
       t('통계를 삭제했습니다.', 'History deleted.'));
   } catch { renderHistory(); error(); }
@@ -121,6 +123,19 @@ async function init() {
   initHistory();
   await browser.runtime.sendMessage({ type: 'history', action: 'prune' });
   await load();
+  function navigate() {
+    const stats = location.hash === '#activity' || (!location.hash && enabled.checked);
+    id('settings').hidden = stats;
+    id('activity').hidden = !stats;
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
+      if (link.hash === (stats ? '#activity' : '#settings')) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    notice('');
+    window.scrollTo(0, 0);
+  }
+  navigate();
+  window.addEventListener('hashchange', navigate);
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     for (const [key, change] of Object.entries(changes)) {

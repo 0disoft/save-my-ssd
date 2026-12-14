@@ -103,7 +103,9 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
 
 export function renderHistory() {
   enabled.checked = active;
-  id('history').hidden = !active;
+  id('off').hidden = active;
+  id('history').hidden = id('tools').hidden = id('clear').hidden = !active;
+  id('refine').classList.toggle('filtered', !!filter.value || until.value !== day());
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
   const oldest = day(-29);
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
@@ -124,6 +126,7 @@ export function renderHistory() {
     light += item.detail?.lightSessions ?? 0;
     limited += item.detail?.limited ?? 0;
   }
+  id('results').hidden = !rows.length;
   id('empty').hidden = Boolean(rows.length);
   id('quality').textContent = [
     t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
@@ -139,11 +142,15 @@ export function renderHistory() {
   sync(id('chart'), values.map((value, i) => ({
     key: [days[i], value, max].join('/'), build: () => {
       const bar = document.createElement('span');
+      bar.dataset.amount = size(value);
+      bar.dataset.date = days[i]!.slice(5).replace('-', '/');
+      if (value === max) bar.className = 'peak';
       bar.style.height = (value ? Math.max(2, value / max * 100) : 0) + '%';
       bar.title = days[i] + ' · ' + size(value);
       return bar;
     },
   })));
+  id('chart').classList.toggle('week', days.length <= 7);
   id('from').textContent = days[0]!;
   id('to').textContent = days.at(-1)!;
 
@@ -158,7 +165,15 @@ export function renderHistory() {
       const amount = document.createElement('b');
       amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
         mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? t('/시간', '/h') : '');
-      div.append(meter, amount, button(host, 'delete'), button(host, 'exclude'));
+      const more = document.createElement('details');
+      more.name = 'actions';
+      const summary = document.createElement('summary');
+      summary.textContent = '•••';
+      summary.setAttribute('aria-label', host + t(' 관리', ' actions'));
+      const actions = document.createElement('div');
+      actions.append(button(host, 'delete'), button(host, 'exclude'));
+      more.append(summary, actions);
+      div.append(meter, amount, more);
       return div;
     },
   })));
@@ -194,6 +209,22 @@ export function initHistory() {
   until.max = day();
   until.min = day(-29);
   until.value = day();
+  id('refine').onclick = () => {
+    const filters = id('filters');
+    filters.hidden = !filters.hidden;
+    id('refine').setAttribute('aria-expanded', String(!filters.hidden));
+  };
+  function dismiss(event: Event) {
+    const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
+    if (menu && !menu.contains(event.target as Node)) menu.open = false;
+  }
+  document.addEventListener('click', dismiss);
+  document.addEventListener('focusin', dismiss);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+  });
   filter.oninput = refresh;
   until.onchange = period.onchange = sort.onchange = refresh;
   id('reset').onclick = () => { filter.value = ''; until.value = day(); period.value = '7'; refresh(); };
