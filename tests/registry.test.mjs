@@ -8,7 +8,7 @@ import { draftPolicy as p, signatures, matchDraft } from '../adapters/chatgpt.ts
 import { observePage, stage0 as stagePolicy } from '../.generated/observer.js';
 import stageRoutes from '../core/runtime.ts';
 import { bindings } from '../core/catalog.ts';
-import { entry, plan, qualified } from '../scripts/policies.mjs';
+import { entry, plan, qualified, geckoReady } from '../scripts/policies.mjs';
 import { worker } from '../scripts/worker.mjs';
 
 test('only reviewed bindings are emitted, with no duplicate routes or mismatched signatures', () => {
@@ -18,8 +18,9 @@ test('only reviewed bindings are emitted, with no duplicate routes or mismatched
   assert.ok(entry([binding]).includes(grant(p)));
   assert.deepEqual(plan(bindings.filter(b => !b.policy.enabled)), []);
   assert.throws(() => plan([binding,binding]), /Duplicate/);
-  for (const patch of [{ factory: 'missing' }, { signatures: [{}] }, { policy: { ...p, browser: 'firefox' } }])
+  for (const patch of [{ factory: 'missing' }, { signatures: [{}] }])
     assert.throws(() => plan([{ ...binding, ...patch }]), /evidence/);
+  assert.throws(() => plan([{...binding,policy:{...p,browser:'firefox'}}]), /route/);
   for (const url of [p.url + 'c/:id', 'https://chatgpt.com', 'http://chatgpt.com/'])
     assert.throws(() => plan([{ ...binding, policy: { ...p, url } }]), /route/);
   for (const item of bindings.filter(b => !b.policy.enabled))
@@ -159,4 +160,19 @@ test('candidate grant is independent of the thread, never the new chat grant', (
     assert.equal(policyFor(bad,'chrome',catalog),undefined);
   assert.throws(() => plan([{...item,policy:{...policy,url}}]), /route/);
   assert.throws(() => plan([{...item,policy}]), /evidence/);
+});
+
+test('Firefox policy needs independent lifecycle evidence and a scope-specific Gecko factory', () => {
+  const clean = {trials:1,mismatches:0};
+  const record = {engine:'firefox',unsupportedAdjustments:0,background:clean,restore:clean,send:clean};
+  assert.ok(geckoReady(record));
+  for (const change of [{engine:'chrome'},{unsupportedAdjustments:1},{background:null},
+    {restore:{trials:0,mismatches:0}},{send:{...clean,mismatches:1}}])
+    assert.ok(!geckoReady({...record,...change}));
+  for (const binding of bindings.filter(b=>b.policy.browser==='firefox')) {
+    const policy = {...binding.policy,enabled:true};
+    assert.throws(()=>plan([{...binding,policy}]),/evidence/);
+    assert.throws(()=>plan([{...binding,policy,factory:'createDraftRuntime'}]),/route/);
+    assert.ok(entry([binding]).includes(binding.factory));
+  }
 });

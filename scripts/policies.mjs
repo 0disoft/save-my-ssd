@@ -13,6 +13,12 @@ export function qualified(review, conversation = false) {
     Number.isFinite(review.failureDelta) && review.failureDelta <= 0 && review.netBenefit === true;
 }
 
+export function geckoReady(review) {
+  return review?.engine === 'firefox' && review.unsupportedAdjustments === 0 &&
+    ['background','restore','send'].every(key =>
+      Number.isSafeInteger(review[key]?.trials) && review[key].trials > 0 && review[key].mismatches === 0);
+}
+
 export function plan(bindings) {
   const seen = new Set(), groups = new Map();
   for (const binding of bindings) {
@@ -20,8 +26,14 @@ export function plan(bindings) {
     if (p.enabled === false) continue;
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
-    const conversation = p.url === conversationUrl && p.scope === 'conversation' && p.browser === 'chrome' &&
-      runtime === 'adapters/conversation-runtime.ts' && factory === 'createConversation';
+    const firefox = p.browser === 'firefox';
+    const conversation = p.url === conversationUrl && p.scope === 'conversation' &&
+      (firefox ? runtime === 'adapters/firefox-runtime.ts' && factory === 'createFirefoxConversation'
+        : runtime === 'adapters/conversation-runtime.ts' && factory === 'createConversation');
+    if (url.origin === 'https://chatgpt.com' && firefox && !conversation &&
+        (url.pathname !== '/' || url.href !== url.origin + '/' || p.scope !== 'new-chat' ||
+          runtime !== 'adapters/firefox-runtime.ts' || factory !== 'createFirefoxDraft'))
+      throw Error('Invalid Firefox policy route');
     const key = p.browser + ':' + url.href;
     if (!['chrome','firefox'].includes(p.browser) || url.protocol !== 'https:' || url.href !== p.url ||
         url.username || url.password || (!conversation && (url.pathname.includes(':') || p.scope === 'conversation' ||
@@ -41,7 +53,7 @@ export function plan(bindings) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewed) || !evidence.includes(p.reviewed) || !lines.includes(proof))
       throw Error('Missing policy evidence ' + key);
     if (approval !== 'draft-pilot/2/new-chat/delay-draft' &&
-        (!qualified(review, conversation) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))))
+        (!qualified(review, conversation) || (firefox && !geckoReady(review)) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))))
       throw Error('Unqualified policy ' + key);
     const group = p.browser + ':' + url.origin;
     if (!groups.has(group)) groups.set(group, { browser: p.browser, origin: url.origin, items: [] });

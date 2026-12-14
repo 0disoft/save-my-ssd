@@ -84,7 +84,8 @@ for (const engine of ['chrome', 'firefox']) {
   }
 }
 const src = archive('sources', sources());
-for (const name of ['package-lock.json', 'scripts/verify.mjs', 'tests/firefox.test.mjs', 'PRIVACY.md', 'RELEASE.md', 'CHANGELOG.md']) {
+for (const name of ['package-lock.json', 'scripts/verify.mjs', 'tests/firefox.test.mjs', 'benchmarks/update.mjs',
+  'adapters/firefox-runtime.ts', 'benchmarks/firefox-v1.16.md', 'PRIVACY.md', 'RELEASE.md', 'CHANGELOG.md']) {
   assert.ok(src[name]?.length, name);
 }
 writeFileSync('.output/' + base + '-sizes.json', JSON.stringify(sizes, null, 2) + '\n');

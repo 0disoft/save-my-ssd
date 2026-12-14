@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { firefox } from 'playwright';
 
-export async function openFirefox(t, installed = true) {
+export async function openFirefox(t, installed = true, previous) {
   const profile = await mkdtemp(join(tmpdir(), 'sms-ff-'));
   const uuid = randomUUID();
   const id = 'save-my-ssd@save-my-ssd.local';
@@ -74,7 +74,7 @@ export async function openFirefox(t, installed = true) {
   const base = { send, page, profile, evaluate, navigate, origin };
   if (!installed) return base;
   const addon = await send('webExtension.install', { extensionData: {
-    type: 'path', path: resolve('.output/save-my-ssd-' + version + '-firefox.zip'),
+    type: 'path', path: previous ?? resolve('.output/save-my-ssd-' + version + '-firefox.zip'),
   } });
   assert.equal(addon.extension, id);
   const options = 'moz-extension://' + uuid + '/options.html';

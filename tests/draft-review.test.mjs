@@ -216,3 +216,78 @@ test('Chrome trial isolates 100 round trips including cleared drafts', {timeout:
   assert.equal(finals.length,200);
   assert.ok(!finals.some(s => s.includes(a) || s.includes(b)));
 });
+
+test('Firefox trial requires its own approval and suspends adaptive timers on lifecycle changes', async t => {
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const launch = approval => page.evaluate('(' + review + ')(...' + JSON.stringify([
+    'firefox','chatgpt.com','start',approval,'https:',true,'journal',true,null,true,
+  ]) + ')');
+  for (const route of ['/',path]) {
+    await editor(page,route);
+    const policy = reviewRoute(page.url(),'firefox');
+    for (const wrong of [draftPolicy,reviewRoute(root + (route === '/' ? path : '/'),'firefox')]) {
+      assert.equal((await launch(grant(wrong))).pilot.state,'off');
+      await snapshot(page,true);
+    }
+    assert.equal((await launch(grant(policy))).pilot.state,'waiting');
+    await page.evaluate(async () => {
+      const box = document.querySelector('div');
+      box.textContent = '가'.repeat(40000);
+      for (let i=0;i<5;i++) { P(); await saved; }
+      box.textContent = '';
+      calls = 0;
+    });
+    await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state === 'active');
+    await page.keyboard.press('a');
+    assert.equal((await snapshot(page)).pilot.adjusted,0);
+    await page.keyboard.press('b');
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    await page.evaluate(async () => {
+      dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+      await saved;
+    });
+    const state = await snapshot(page,true);
+    assert.equal(state.pilot.reason,'lifecycle');
+    assert.equal(state.pilot.pending,0);
+    assert.equal(await page.evaluate(() => calls),1);
+    await editor(page,route);
+    assert.equal(await page.locator('div').textContent(),'ab');
+    await page.evaluate(() => Object.defineProperty(window,'navigation',{value:undefined}));
+    assert.equal((await launch(grant(policy))).pilot.reason,'navigation');
+    await page.keyboard.insertText('x');
+    assert.equal((await snapshot(page,true)).pilot.adjusted,0);
+  }
+});
+
+test('Firefox trial flushes on hide and reload, leaving no delayed replay', async t => {
+  const browser = await firefox.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  for (const route of ['/',path]) {
+    await editor(page,route);
+    await start(page,'firefox');
+    await page.keyboard.insertText('hidden');
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    await page.evaluate(async () => {
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));
+      delete document.hidden;
+      await saved;
+    });
+    const stopped = await snapshot(page);
+    assert.equal(stopped.pilot.reason,'lifecycle');
+    assert.equal(stopped.pilot.pending,0);
+    await page.waitForTimeout(1100);
+    assert.equal(await page.evaluate(()=>calls),1);
+    await snapshot(page,true);
+    await start(page,'firefox');
+    await page.keyboard.insertText('reload');
+    const expected = await page.locator('div').textContent();
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    await page.reload();
+    await editor(page,route);
+    assert.equal(await page.locator('div').textContent(),expected);
+  }
+});
