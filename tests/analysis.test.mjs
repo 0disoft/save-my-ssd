@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium, firefox } from 'playwright';
+import { observe } from '../core/observer.ts';
+import { isSnapshot } from '../core/metrics.ts';
+import { classify, size } from '../core/classifier.ts';
+
+for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' estimates payloads without serializing or retaining user data', async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', r => r.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await page.goto('https://claude.ai/');
+    const run = action => page.evaluate('(' + observe.toString() + ')("claude.ai","' + action + '")');
+    await page.evaluate(() => {
+      window.clock = 0;
+      Object.defineProperty(performance, 'now', { value: () => window.clock });
+    });
+    await run('start');
+    await page.evaluate(() => {
+      localStorage.setItem('draft', '한글🎵');
+      window.clock += 300;
+      localStorage.setItem('draft', 'abc');
+      window.clock += 301;
+      localStorage.setItem('draft', 'ab한글'.repeat(1024));
+      localStorage.removeItem('draft');
+      localStorage.setItem('draft', 'a');
+      window.clock = 60000;
+      sessionStorage.setItem('draft', 'b');
+      document.dispatchEvent(new Event('input', { bubbles: true }));
+      sessionStorage.setItem('different', 'c');
+    });
+    const stats = await run('read');
+    assert.ok(isSnapshot(stats));
+    assert.deepEqual(stats.traffic.localStorage, {
+      bytes: 8206, exact: 3, sampled: 1, unknown: 0, idle: 0, repeats: 2,
+      gapMs: 601, candidates: 1, candidateBytes: 10,
+    });
+    const analysis = classify(stats);
+    assert.equal(analysis.idle, 1);
+    assert.equal(analysis.meanGap, 301);
+    assert.equal(analysis.hourlyBytes, 8208 * 60);
+    assert.equal(classify({ ...stats, elapsedMs: 59999 }).hourlyBytes, null);
+    assert.equal(size(1024 * 1024), '1 MiB');
+    assert.doesNotMatch(JSON.stringify(stats), /draft|different|한글/);
+    await run('stop');
+    await run('start');
+    const effects = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('fixture');
+        open.onupgradeneeded = () => open.result.createObjectStore('items');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      let reads = 0;
+      let serialized = 0;
+      const accessor = { get text() { reads++; return 'secret'; } };
+      const doc = { data: Array(500).fill('abc') };
+      Object.defineProperty(doc, 'toJSON', { value: () => { serialized++; } });
+      const cycle = {};
+      cycle.self = cycle;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('items', 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onabort = reject;
+        const store = tx.objectStore('items');
+        for (const value of [new Blob(['abcd']), new ArrayBuffer(6), new Uint16Array(3),
+          new DataView(new ArrayBuffer(4)), accessor, cycle, doc]) store.put(value, 'private');
+      });
+      db.close();
+      return [reads, serialized];
+    });
+    assert.deepEqual(effects, [1, 0]);
+    const end = await run('stop');
+    assert.ok(isSnapshot(end));
+    assert.deepEqual(end.traffic.indexedDB, {
+      bytes: 1524, exact: 4, sampled: 1, unknown: 2, idle: 0, repeats: 0,
+      gapMs: 0, candidates: 0, candidateBytes: 0,
+    });
+    assert.doesNotMatch(JSON.stringify(end), /secret|private/);
+  });
+}

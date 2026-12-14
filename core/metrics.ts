@@ -1,4 +1,4 @@
-import type { Counts, Snapshot } from './observer.ts';
+import type { Counts, Snapshot, Traffic } from './observer.ts';
 
 export const stores = ['indexedDB', 'localStorage', 'sessionStorage'] as const;
 const fields = ['sets', 'adds', 'deletes', 'clears', 'succeeded', 'failed', 'compared', 'duplicates'] as const;
@@ -12,8 +12,10 @@ function counter(n: unknown): n is number {
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
-  if (!data || typeof data !== 'object' || Object.keys(data).length !== 8) return false;
+  if (!data || typeof data !== 'object' || Object.keys(data).length !== 10) return false;
   const s = data as Snapshot;
+  if (!counter(s.elapsedMs) || !s.traffic || typeof s.traffic !== 'object' ||
+      Object.keys(s.traffic).length !== stores.length) return false;
   if (typeof s.running !== 'boolean' || typeof s.compare !== 'boolean' ||
       typeof s.intact !== 'boolean' || !counter(s.committed) || !counter(s.aborted)) return false;
   return stores.every(store => {
@@ -23,8 +25,24 @@ export function isSnapshot(data: unknown): data is Snapshot {
     if (row.duplicates > row.compared || row.compared > row.sets ||
         (!s.compare && row.compared > 0)) return false;
     const finished = row.succeeded + row.failed;
+    if (!validTraffic(s.traffic[store], row, store === 'indexedDB', s.elapsedMs)) return false;
     return store === 'indexedDB'
       ? finished <= calls(row) && row.compared === 0 && s.committed + s.aborted <= calls(row)
       : finished === calls(row) && row.adds === 0;
   });
+}
+
+function validTraffic(t: Traffic, row: Counts, db: boolean, elapsed: number) {
+  const fields = ['bytes', 'exact', 'sampled', 'unknown', 'idle', 'repeats', 'gapMs',
+    'candidates', 'candidateBytes'] as const;
+  if (!t || typeof t !== 'object' || Object.keys(t).length !== fields.length ||
+      !fields.every(k => counter(t[k]))) return false;
+  const measured = t.exact + t.sampled;
+  const writes = measured + t.unknown;
+  return writes <= row.sets + row.adds && writes >= row.sets + row.adds - row.failed &&
+    (db || writes <= row.succeeded) && (measured > 0 || t.bytes === 0) &&
+    t.idle <= writes && t.repeats <= Math.max(0, Math.min(row.sets, row.succeeded) - 1) &&
+    t.gapMs <= elapsed * t.repeats && t.candidates <= t.repeats &&
+    t.candidates <= Math.max(0, measured - 1) && t.candidateBytes <= t.bytes &&
+    (t.candidates > 0 || t.candidateBytes === 0);
 }

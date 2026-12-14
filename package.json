@@ -1,13 +1,14 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "check": "wxt prepare && tsc --noEmit",
     "build": "wxt zip && wxt zip -b firefox --mv3",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "bench": "node benchmarks/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

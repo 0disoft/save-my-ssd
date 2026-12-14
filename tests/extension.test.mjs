@@ -66,14 +66,16 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     localStorage.setItem('draft', 'original');
     sessionStorage.clear();
   });
-  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v2')](false));
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v3')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(updated, /8 B/);
+  assert.match(updated, /가상 병합 시 감소 후보 0건/);
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
-  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v2')]), 'undefined');
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v3')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -110,7 +112,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.2.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.3.0' }) },
       tabs: { query: async () => [window.tab] },
       scripting: { executeScript: async ({ func, args }) => {
         if (++window.calls === 1) throw Error('denied');
@@ -145,6 +147,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('#retry').click();
   await page.locator('[data-state="running"]').waitFor();
   assert.match(await page.locator('#duplicates').innerText(), /동일 값 1 .*비교 2회/);
+  assert.equal(await page.locator('#volume').innerText(), '14 B');
   assert.doesNotMatch(await page.locator('#metrics').innerText(), /original|draft|secret/);
   await page.locator('#toggle').click();
   await page.locator('[data-state="stopped"]').waitFor();

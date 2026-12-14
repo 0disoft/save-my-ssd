@@ -2,6 +2,7 @@ import { checkTab, inspectAPIs } from '../../readiness';
 import { sites } from '../../sites';
 import { observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
+import { classify, size } from '../../core/classifier';
 
 const messages = {
   ready: ['API 확인됨', '관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.'],
@@ -30,6 +31,19 @@ function status(state: keyof typeof messages) {
 }
 
 function renderMetrics(stats: Snapshot) {
+  const info = classify(stats);
+  byId('pattern').textContent = info.pattern;
+  byId('volume').textContent = info.exact + info.sampled ? size(info.bytes) : '산출 전';
+  byId('coverage').textContent = '직접 계산 ' + info.exact + ' · 추정 ' + info.sampled + ' · 미산출 ' + info.unknown;
+  byId('simulation').textContent = '가상 병합 시 감소 후보 ' + info.candidates + '건 · ' + size(info.candidateBytes);
+  byId('pace').textContent = Math.floor(stats.elapsedMs / 1000) + '초 관측 · ' +
+    (info.hourlyBytes === null ? '1분 이상 표본이 필요합니다.' : '시간당 환산 ' + size(info.hourlyBytes));
+  byId('activity').textContent = '30초 이상 유휴 중 ' + info.idle + '건 · 반복 ' + info.repeats + '건' +
+    (info.meanGap === null ? '' : ' · 평균 간격 ' + info.meanGap + 'ms');
+  byId('breakdown').textContent = stores.map(key => {
+    const row = stats.traffic[key];
+    return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
+  }).join(' · ');
   const db = stats.indexedDB;
   const pending = calls(db) - db.succeeded - db.failed;
   const { localStorage: local, sessionStorage: session } = stats;

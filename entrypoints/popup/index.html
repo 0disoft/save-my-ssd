@@ -23,6 +23,19 @@
         <div><dt>sessionStorage</dt><dd id="sessionStorage"></dd></div>
       </dl>
       <div id="metrics" hidden>
+        <div class="summary">
+          <div class="row"><span>저장 요청량 추정</span><span id="pattern"></span></div>
+          <strong id="volume"></strong>
+          <p id="coverage"></p>
+          <p id="simulation"></p>
+        </div>
+        <details>
+          <summary>반복 패턴과 추정 기준</summary>
+          <p id="pace"></p>
+          <p id="activity"></p>
+          <p id="breakdown"></p>
+          <p>같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
+        </details>
         <table>
           <caption>저장 API 호출 결과</caption>
           <thead><tr><th scope="col">저장소</th><th>호출</th><th>성공</th><th>실패</th></tr></thead>
@@ -40,7 +53,7 @@
       <button id="retry" disabled>현재 탭 다시 확인</button>
       <button id="toggle" hidden>관측 시작</button>
     </div>
-    <p class="notice">호출 횟수는 디스크 쓰기량과 다릅니다. 저장 요청을 차단하거나 지연하지 않습니다.</p>
+    <p class="notice">요청량은 디스크 쓰기량과 다릅니다. 실제 저장 요청은 줄이지 않습니다.</p>
   </main>
   <script type="module" src="./main.ts"></script>
 </body>

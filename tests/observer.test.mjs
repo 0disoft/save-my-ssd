@@ -132,9 +132,16 @@ for (const engine of [chromium, firefox]) {
 
 test('rejects malformed, excessive or inconsistent page statistics', () => {
   const row = { sets: 1, adds: 0, deletes: 0, clears: 0, succeeded: 1, failed: 0, compared: 0, duplicates: 0 };
+  const flow = { bytes: 1, exact: 1, sampled: 0, unknown: 0, idle: 0, repeats: 0, gapMs: 0,
+    candidates: 0, candidateBytes: 0 };
   const valid = { running: true, compare: false, intact: true, committed: 1, aborted: 0,
+    elapsedMs: 10, traffic: { indexedDB: flow, localStorage: flow, sessionStorage: flow },
     indexedDB: row, localStorage: row, sessionStorage: row };
   assert.ok(isSnapshot(valid));
+  for (const patch of [{ exact: 2 }, { bytes: -1 }, { unknown: 3 }, { gapMs: 1 },
+    { candidates: 1 }, { candidateBytes: 1 }, { idle: 2 }, { key: 'private' }]) {
+    assert.equal(isSnapshot({ ...valid, traffic: { ...valid.traffic, indexedDB: { ...flow, ...patch } } }), false);
+  }
   for (const data of [null, [], { ...valid, extra: 'secret' }, { ...valid, running: 1 },
     { ...valid, committed: 3 }, { ...valid, aborted: -1 }, { ...valid, localStorage: { ...row, adds: 1 } },
     { ...valid, sessionStorage: { ...row, compared: 1 } }, { ...valid, indexedDB: { ...row, sets: 1e20 } },
