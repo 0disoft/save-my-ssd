@@ -75,7 +75,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.3.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.4.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -207,6 +207,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.goto(url.replace('popup.html', 'options.html'));
     control.setDefaultTimeout(5000);
     await control.locator('.site').waitFor();
+    await control.waitForFunction(() => document.querySelector('#usage').textContent.includes('B'));
     await control.locator('#query').fill('not-listed');
     assert.equal(await control.locator('.site').count(), 0);
     await control.locator('#query').fill('fixture');
@@ -263,6 +264,17 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     });
     await control.bringToFront();
     await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) === n, rounds + 2);
+    await control.locator('#coverage summary').click();
+    const state = async n => control.waitForFunction(n =>
+      document.querySelectorAll('#segments b')[1].textContent === String(n), n);
+    await state(1);
+    await control.evaluate(() => chrome.storage.session.clear());
+    await control.locator('#coverage summary').click();
+    await control.locator('#coverage summary').click();
+    await state(0);
+    assert.equal(await control.locator('#segments b').last().innerText(), '1');
+    await control.evaluate(() => chrome.storage.session.set({ 'v1:saveError': true }));
+    await control.locator('#saveFailure').waitFor();
     control.on('dialog', dialog => dialog.accept());
     await control.locator('nav a[href="#settings"]').click();
     await control.locator('#clear').click();

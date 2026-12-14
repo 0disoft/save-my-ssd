@@ -16,4 +16,7 @@ export async function initializeLanguage() {
 }
 
 const labels = document.querySelector<HTMLTemplateElement>('#labels')!.content;
-export const labelText = (id: string) => labels.getElementById('text-' + id)!.dataset[language]!;
+export function labelText(id: string, ...values: (string | number)[]) {
+  const text = labels.getElementById('text-' + id)!.dataset[language]!;
+  return values.length ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[i])) : text;
+}

@@ -5,6 +5,8 @@ type Sample = { sessions: number; inputs: number; writes: number; ms: number; by
 type Pair = { monitor?: Sample; adjusted?: Sample };
 type Outcome = { calls: number; failed: number; pending: number; segments: number; paused: number };
 export type Insight = {
+  // Optional extensions evolve independently of the v3 totals and receipt schema.
+  extensions?: Record<string, unknown>;
   outcomes?: Record<string, Outcome>;
   idle: number; detailedCalls: number; repeats: number; sessions: number;
   groups: Record<string, Pair>;
@@ -40,6 +42,7 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   const result: Insight = {
     idle: (old?.idle ?? 0) + e.idle, sessions: (old?.sessions ?? 0) + 1,
     detailedCalls: (old?.detailedCalls ?? 0) + (t.lightSessions ? 0 : t.calls),
+    ...old?.extensions && { extensions: old.extensions },
     ...old?.outcomes && { outcomes: old.outcomes },
     repeats: (old?.repeats ?? 0) + t.repeats, groups: { ...old?.groups },
   };

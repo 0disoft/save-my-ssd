@@ -18,6 +18,7 @@
   </header>
   <main>
     <p id="notice" role="status"></p>
+    <p role="alert" id="saveFailure" hidden data-en="Some activity could not be saved this session. Check storage in Settings.">이번 실행 중 일부 통계를 저장하지 못했습니다. 설정에서 저장 공간을 확인하세요.</p>
     <section id="settings" hidden>
       <h1 data-en="Settings">설정</h1>
       <div class="panel" id="locks" hidden>
@@ -31,6 +32,9 @@
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
         </div>
         <p data-en="Keep site origins (including ports) and totals on this device for 30 days. Turning off deletes history.">사이트 주소(프로토콜·포트 포함)와 통계를 이 기기에 30일간 보관합니다. 끄면 전체 기록이 삭제됩니다.</p>
+        <p><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
+          <strong id="nearLimit" hidden data-en="Nearly full">용량 부족</strong>
+        </p>
         <details>
           <summary data-en="What gets saved?">보관 항목</summary>
           <p data-en="New activity is grouped by local day. Random IDs prevent duplicates. No paths, text or private windows.">켠 뒤부터 활동일별로 집계하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
@@ -87,9 +91,15 @@
             </dl>
             <div id="chart" aria-hidden="true"></div>
             <div class="line dates"><span id="from"></span><span id="to"></span></div>
-            <details class="help">
+            <details class="help" id="coverage">
               <summary data-en="How estimates work">집계 기준</summary>
               <p id="quality"></p>
+              <p id="segments" aria-live="polite">
+                <span data-en="Ended">정상 종료</span> <b></b> ·
+                <span data-en="Running">관측 중</span> <b></b> ·
+                <span data-en="Checkpoint only">중간 집계만</span> <b></b> ·
+                <span data-en="Missing final report">종료 보고 없음</span> <b></b>
+              </p>
               <p data-en="Completed estimates include IndexedDB and localStorage only. Known unchanged values and unknown sizes are excluded. Not disk writes.">완료량은 IndexedDB와 localStorage에서 성공한 요청의 추정치입니다. 확인된 동일 값과 미산출 크기는 제외합니다. 실제 디스크 쓰기량과 다릅니다.</p>
               <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 완료량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
             </details>
@@ -223,6 +233,9 @@
     <span id="text-pending" data-ko="미확정 " data-en="Pending "></span>
     <span id="text-perHour" data-ko="/시간" data-en="/h"></span>
     <span id="text-actions" data-ko=" 관리" data-en=" actions"></span>
+    <span id="text-lightCount" data-ko="경량 {0}회" data-en="{0} light sessions"></span>
+    <span id="text-limitedCount" data-ko="관측 제한 {0}회" data-en="{0} limited"></span>
+    <span id="text-sampleCount" data-ko="모드별 비교 표본 {0}회" data-en="{0} matched sessions per mode"></span>
   </template>
 </body>
 </html>

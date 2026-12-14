@@ -1,3 +1,4 @@
+import { element } from './dom';
 import { available, blockKey, grant } from '../core/registry';
 import { approvals } from '../core/policies';
 import { t } from './i18n';
@@ -8,8 +9,8 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
   const engine = import.meta.env.BROWSER;
   const initial = approvals(site, stored, engine);
   const choices = available(site.origin, engine).filter(p => !data[blockKey(grant(p))]).map(p => {
-    const label = document.createElement('label');
-    const input = document.createElement('input');
+    const label = element('label');
+    const input = element('input');
     input.type = 'checkbox';
     input.value = grant(p);
     input.defaultChecked = input.checked = initial.includes(input.value);

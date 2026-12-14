@@ -1,13 +1,13 @@
+import { id, element, setText } from '../../ui/dom';
 import { activity } from '../../core/activity';
-import { readDaily, sessionId } from '../../core/daily';
+import { readDaily, sessionId, tracked } from '../../core/daily';
 import { policies, grant } from '../../core/registry';
 import { compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
 import { size } from '../../core/classifier';
-import { language, labelText, t } from '../../ui/i18n';
+import { language, labelText } from '../../ui/i18n';
 
-const id = (name: string) => document.getElementById(name)!;
 const input = (name: string) => id(name) as HTMLInputElement;
 let number: (n: number) => string;
 const enabled = input('enabled'), filter = input('filter'), until = input('until');
@@ -42,12 +42,12 @@ async function manage(host: string, action: 'delete' | 'exclude' | 'allow') {
   try {
     if (!await browser.runtime.sendMessage({ type: 'host-history', action, host })) throw Error();
     input('excludeHost').value = '';
-    id('notice').textContent = host + ' · ' + labelText('updated');
-  } catch { id('notice').textContent = labelText('hostError'); }
+    setText('notice', host + ' · ' + labelText('updated'));
+  } catch { setText('notice', labelText('hostError')); }
 }
 
 function button(host: string, action: 'delete' | 'exclude' | 'allow') {
-  const b = document.createElement('button');
+  const b = element('button');
   b.className = action === 'delete' ? 'danger' : 'secondary';
   b.textContent = action === 'delete' ? labelText('delete-history') :
     action === 'exclude' ? labelText('exclude') : labelText('allow');
@@ -57,9 +57,9 @@ function button(host: string, action: 'delete' | 'exclude' | 'allow') {
 }
 
 function row(host: string) {
-  const div = document.createElement('div');
+  const div = element('div');
   div.className = 'rank';
-  const name = document.createElement('strong');
+  const name = element('strong');
   name.textContent = host;
   div.append(name);
   return div;
@@ -94,7 +94,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
     id('legacy').hidden = !rows.length;
     id('oldRows').replaceChildren(...rows.map(k => {
       const item = readDaily(data[k]);
-      const line = document.createElement('p');
+      const line = element('p');
       line.textContent = k.slice(legacyPrefix.length).replace(':', ' · ') + ' · ' +
         (item ? number(item.calls) + labelText('calls') + size(item.bytes) : '—');
       return line;
@@ -133,6 +133,31 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
   for (const el of old.values()) el.remove();
 }
 
+let revision = 0;
+async function showSegments(rows: Entry[], sessions: number, unfinished: number) {
+  const current = ++revision;
+  const view = id('coverage') as HTMLDetailsElement;
+  if (!view.open) return;
+  const counts = [sessions - unfinished, 0, unfinished, 0];
+  const cells = id('segments').querySelectorAll('b');
+  cells.forEach(el => el.textContent = '…');
+  const pending = rows.filter(r => tracked(r.item)?.length);
+  if (pending.length) {
+    const data = await browser.storage.session.get(pending.map(r => r.key)).catch(() => null);
+    if (data) await Promise.all(pending.map(async ({ key, item }) => {
+      const tabs = data[key] as Record<string, number>;
+      for (const receipt of tracked(item)!) {
+        const tab = tabs?.[receipt];
+        const live = tab != null && await browser.tabs.sendMessage(tab, receipt, { frameId: 0 }).catch(() => false);
+        if (live === true) counts[1]!++;
+        else counts[3]!++;
+        counts[2]!--;
+      }
+    }));
+  }
+  if (revision === current) cells.forEach((el, i) => el.textContent = number(counts[i]!));
+}
+
 export function renderHistory() {
   enabled.checked = active;
   id('off').hidden = active;
@@ -151,14 +176,14 @@ export function renderHistory() {
   function inspect(host: string) {
     const a = activity(index.peers(host), host, days);
     if (!a.count || !ranking.some(r => r.host === host)) return profile.close();
-    id('address').textContent = host;
+    setText('address', host);
     for (const p of document.querySelectorAll<HTMLElement>('#patterns p')) p.hidden = p.id !== a.pattern;
-    id('activeDays').textContent = a.measured + ' / ' + a.count;
+    setText('activeDays', a.measured + ' / ' + a.count);
     for (const key of ['average', 'middle', 'previous'] as const) {
-      id(key).textContent = a[key] == null ? '—' : size(a[key]!);
+      setText(key, a[key] == null ? '—' : size(a[key]!));
     }
-    id('above').textContent = a.above == null ? '—' : a.above + ' / ' + a.measured;
-    id('share').textContent = a.share == null ? '—' : number(a.share * 100) + '%';
+    setText('above', a.above == null ? '—' : a.above + ' / ' + a.measured);
+    setText('share', a.share == null ? '—' : number(a.share * 100) + '%');
     if (!profile.open) profile.showModal();
   }
   if (profile.open) inspect(id('address').textContent!);
@@ -182,25 +207,25 @@ export function renderHistory() {
     light += item.detail?.lightSessions ?? 0;
     limited += item.detail?.limited ?? 0;
   }
+  void showSegments(rows, sessions, unfinished);
   id('results').hidden = !rows.length;
   id('empty').hidden = Boolean(rows.length);
-  id('quality').textContent = [
+  setText('quality', [
     labelText('requested') + size(requested), labelText('completed') + number(completed),
     labelText('pending') + number(calls - failures - completed),
     labelText('unchanged') + number(unchanged), labelText('not-compared') + number(untested),
     labelText('unknown') + number(unknown),
     labelText('segments') + number(sessions),
-    light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
-    unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
-    limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
-  ].filter(Boolean).join(' · ');
-  id('calls').textContent = number(calls);
-  id('bytes').textContent = size(bytes);
-  id('failures').textContent = number(failures);
+    light ? labelText('lightCount', number(light)) : '',
+    limited ? labelText('limitedCount', number(limited)) : '',
+  ].filter(Boolean).join(' · '));
+  setText('calls', number(calls));
+  setText('bytes', size(bytes));
+  setText('failures', number(failures));
   const max = Math.max(...values, 1);
   sync(id('chart'), values.map((value, i) => ({
     key: [days[i], value, max].join('/'), build: () => {
-      const bar = document.createElement('span');
+      const bar = element('span');
       bar.dataset.amount = size(value);
       bar.dataset.date = days[i]!.slice(5).replace('-', '/');
       if (value === max) bar.className = 'peak';
@@ -210,31 +235,31 @@ export function renderHistory() {
     },
   })));
   id('chart').classList.toggle('week', days.length <= 7);
-  id('from').textContent = days[0]!;
-  id('to').textContent = days.at(-1)!;
+  setText('from', days[0]!);
+  setText('to', days.at(-1)!);
 
   const top = Math.max(1, ranking[0]?.value ?? 0);
   sync(id('ranking'), slice('rank', ranking, 8).map(({ host, value }) => ({
     key: [host, mode, value, top].join('/'), build: () => {
       const div = row(host);
-      const view = document.createElement('button');
+      const view = element('button');
       view.className = 'inspect';
       view.setAttribute('aria-haspopup', 'dialog');
       view.append(div.firstChild!);
       div.append(view);
-      const meter = document.createElement('meter');
+      const meter = element('meter');
       meter.max = top;
       meter.value = value ?? 0;
       meter.setAttribute('aria-hidden', 'true');
-      const amount = document.createElement('b');
+      const amount = element('b');
       amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
         mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? labelText('perHour') : '');
-      const more = document.createElement('details');
+      const more = element('details');
       more.name = 'actions';
-      const summary = document.createElement('summary');
+      const summary = element('summary');
       summary.textContent = '•••';
       summary.setAttribute('aria-label', host + labelText('actions'));
-      const actions = document.createElement('div');
+      const actions = element('div');
       actions.append(button(host, 'delete'), button(host, 'exclude'));
       more.append(summary, actions);
       div.append(meter, amount, more);
@@ -248,7 +273,7 @@ export function renderHistory() {
   sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
     const cells = [date, host, number(item.calls), size(item.detail!.dbCompletedBytes + item.detail!.localCompletedBytes), number(item.detail!.completedUnknown), number(item.failures)];
     return { key: cells.join('/'), build: () => {
-      const tr = document.createElement('tr');
+      const tr = element('tr');
       for (const value of cells) tr.insertCell().textContent = value;
       return tr;
     } };
@@ -263,21 +288,21 @@ export function renderHistory() {
   const policy = applicable[choice.selectedIndex];
   id('impact').hidden = !policy;
   if (!policy) {
-    id('impactHost').textContent = '';
+    setText('impactHost', '');
     id('outcomes').replaceChildren();
     return;
   }
   const host = new URL(policy.url).origin;
-  id('impactHost').textContent = host;
+  setText('impactHost', host);
   const selected = index.cache.get(host)!.rows;
   const cache = reports.get(selected) ?? new Map<string, ReturnType<typeof compare>>();
   reports.set(selected, cache);
   const key = grant(policy);
   if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy));
   const { matched, result, days: paired, lower, verdict, outcomes } = cache.get(key)!;
-  id('verdict').textContent = labelText(verdict);
+  setText('verdict', labelText(verdict));
   id('outcomes').replaceChildren(...[labelText('detailed'), labelText('timing-requested')].map((label, i) => {
-    const tr = document.createElement('tr'), o = outcomes[i];
+    const tr = element('tr'), o = outcomes[i];
     const rate = (n: number, d: number) => number(100 * n / d) + '%';
     const cells = o ? [number(o.calls), rate(o.failed, o.calls), rate(o.pending, o.calls),
       i ? rate(o.paused, o.segments) : '—'] : ['—','—','—','—'];
@@ -285,15 +310,15 @@ export function renderHistory() {
     return tr;
   }));
   id('rates').hidden = !result;
-  id('sample').textContent = t('모드별 비교 표본 ' + matched + '회', matched + ' matched sessions per mode') +
-    (result ? labelText('disclaimer') : labelText('required'));
-  id('before').textContent = result?.monitor.toFixed(3) ?? '';
-  id('after').textContent = result?.adjusted.toFixed(3) ?? '';
-  id('delta').textContent = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
-  id('actual').textContent = result ? labelText('lower') + lower + ' / ' + paired + ' · ' + labelText('writes') +
+  setText('sample', labelText('sampleCount', matched) +
+    (result ? labelText('disclaimer') : labelText('required')));
+  setText('before', result?.monitor.toFixed(3) ?? '');
+  setText('after', result?.adjusted.toFixed(3) ?? '');
+  setText('delta', result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '');
+  setText('actual', result ? labelText('lower') + lower + ' / ' + paired + ' · ' + labelText('writes') +
     number(result.beforeWrites) + ' / ' + number(result.afterWrites) +
     labelText('perMinute') +
-    (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '';
+    (result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
 }
 
 export function initHistory() {
@@ -319,6 +344,7 @@ export function initHistory() {
     const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
   });
+  id('coverage').ontoggle = renderHistory;
   filter.oninput = refresh;
   until.onchange = period.onchange = sort.onchange = refresh;
   id('reset').onclick = () => { filter.value = ''; until.value = day(); period.value = '7'; refresh(); };

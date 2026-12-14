@@ -1,14 +1,14 @@
 import { readDaily, type Daily } from './daily.ts';
 import { dailyPrefix, day } from './history.ts';
 
-export type Entry = { host: string; date: string; item: Daily };
+export type Entry = { key: string; host: string; date: string; item: Daily };
 export type Sort = 'bytes' | 'hour' | 'repeat' | 'idle';
 export function entry(key: string, value: unknown, origins: Map<string, string>): Entry | null {
   if (!key.startsWith(dailyPrefix)) return null;
   const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
   const host = origins.get(key.slice(dailyPrefix.length + 11));
   const item = readDaily(value);
-  return item?.version === 3 && host ? { host, date, item } : null;
+  return item?.version === 3 && host ? { key, host, date, item } : null;
 }
 
 // Keep one bucket per exact origin. Only its aggregate expires on a daily change.

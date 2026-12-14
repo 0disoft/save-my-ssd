@@ -1,14 +1,16 @@
+import { id, element, setText } from '../../ui/dom';
+import { saveError } from '../../core/history';
+import { size } from '../../core/classifier';
 import { blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, labelText } from '../../ui/i18n';
 import { entries, keyFor, savedMode, pauseKey, type Mode } from '../../core/policies';
 import { initHistory, updateHistory, renderHistory } from './history';
 
-const id = (name: string) => document.getElementById(name)!;
 const enabled = id('enabled') as HTMLInputElement;
 const query = id('query') as HTMLInputElement;
 const lang = id('language') as HTMLSelectElement;
-const notice = (text: string) => { id('notice').textContent = text; };
+const notice = (text: string) => { setText('notice', text); };
 const error = () => notice(labelText('saveError'));
 let data: Record<string, unknown> = {};
 
@@ -16,7 +18,7 @@ function renderSites() {
   const locks = policies.filter(p => p.browser === import.meta.env.BROWSER && data[blockKey(grant(p))]);
   id('locks').hidden = !locks.length;
   id('locked').replaceChildren(...locks.map(p => {
-    const b = document.createElement('button');
+    const b = element('button');
     b.textContent = new URL(p.url).hostname + labelText('unlock');
     b.onclick = async () => {
       if (!confirm(labelText('unlockPrompt'))) return;
@@ -28,24 +30,24 @@ function renderSites() {
   }));
   const container = id('sites');
   const sites = entries(data).sort((a, b) => a.origin.localeCompare(b.origin));
-  id('count').textContent = String(sites.length);
+  setText('count', String(sites.length));
   id('siteHint').hidden = query.parentElement!.hidden = !sites.length;
   const found = sites.filter(site => site.origin.includes(query.value.toLowerCase().trim()));
   container.replaceChildren();
   if (!found.length) {
-    const p = document.createElement('p');
+    const p = element('p');
     p.textContent = sites.length ? labelText('no-matches') :
       labelText('addSite');
     container.append(p);
   }
   for (const site of found) {
-    const row = document.createElement('div');
+    const row = element('div');
     row.className = 'site';
-    const name = document.createElement('strong');
+    const name = element('strong');
     name.textContent = site.origin;
-    const actions = document.createElement('div');
+    const actions = element('div');
     actions.className = 'actions';
-    const select = document.createElement('select');
+    const select = element('select');
     select.setAttribute('aria-label', site.origin + labelText('mode'));
     const current = savedMode(site, data[keyFor(site)]);
     if ((data[keyFor(site)] as {review?: boolean})?.review) {
@@ -59,7 +61,7 @@ function renderSites() {
       select.add(new Option(labels[value], value));
     }
     select.value = current;
-    const save = document.createElement('button');
+    const save = element('button');
     save.textContent = labelText('apply');
     save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
     save.disabled = true;
@@ -78,7 +80,7 @@ function renderSites() {
       finally { select.disabled = save.disabled = false; }
     };
     const paused = data[pauseKey(site)] === true;
-    const pause = document.createElement('button');
+    const pause = element('button');
     pause.className = 'pause';
     pause.textContent = paused ? labelText('resume') : labelText('pause');
     pause.setAttribute('aria-label', site.origin + ' ' + pause.textContent);
@@ -100,10 +102,23 @@ function renderSites() {
   }
 }
 
+async function usage() {
+  if (id('settings').hidden || document.hidden) return;
+  const local = browser.storage.local;
+  const limit = local.QUOTA_BYTES;
+  try {
+    const bytes = await local.getBytesInUse(null);
+    setText('usage', size(bytes) + (limit ? ' / ' + size(limit) : ''));
+    id('nearLimit').hidden = !limit || bytes < limit * .9;
+  } catch { setText('usage', '—'); }
+}
+
 async function load() {
   data = await browser.storage.local.get(null);
   renderSites();
   updateHistory(data);
+  if (browser.storage.session) id('saveFailure').hidden = !(await browser.storage.session.get(saveError).catch(() => null))?.[saveError];
+  void usage();
 }
 
 async function changeHistory(action: 'enable' | 'disable' | 'clear') {
@@ -124,7 +139,7 @@ async function changeHistory(action: 'enable' | 'disable' | 'clear') {
 
 async function init() {
   await initializeLanguage();
-  id('version').textContent = 'v' + browser.runtime.getManifest().version;
+  setText('version', 'v' + browser.runtime.getManifest().version);
   lang.value = language;
   lang.onchange = async () => {
     try { await browser.storage.local.set({ language: lang.value }); location.reload(); }
@@ -149,6 +164,7 @@ async function init() {
     id('settings').hidden = stats;
     id('activity').hidden = !stats;
     if (stats) renderHistory();
+    else void usage();
     for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
       if (link.hash === (stats ? '#activity' : '#settings')) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -157,9 +173,12 @@ async function init() {
     window.scrollTo(0, 0);
   }
   navigate();
+  document.addEventListener('visibilitychange', usage);
   window.addEventListener('hashchange', navigate);
   browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes[saveError]) id('saveFailure').hidden = !changes[saveError].newValue;
     if (area !== 'local') return;
+    void usage();
     for (const [key, change] of Object.entries(changes)) {
       if (change.newValue === undefined) delete data[key];
       else data[key] = change.newValue;

@@ -1,17 +1,18 @@
+import { id } from '../../ui/dom';
 import { available, blockKey, grant } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import type { WebSite } from '../../adapters/generic';
 import { keyFor, savedMode, pauseKey } from '../../core/policies';
 import { labelText } from '../../ui/i18n';
 
-const mode = document.querySelector<HTMLSelectElement>('#mode')!;
-const apply = document.querySelector<HTMLButtonElement>('#apply')!;
-const choices = document.querySelector<HTMLElement>('#grants')!;
-const risk = document.querySelector<HTMLElement>('#risk')!;
-const feedback = document.querySelector<HTMLElement>('#policy-feedback')!;
-const panel = document.querySelector<HTMLDetailsElement>('#automation')!;
-const title = document.querySelector<HTMLElement>('#policy-title')!;
-const origin = document.querySelector<HTMLElement>('#origin')!;
+const mode = id('mode') as HTMLSelectElement;
+const apply = id('apply') as HTMLButtonElement;
+const choices = id('grants') as HTMLElement;
+const risk = id('risk') as HTMLElement;
+const feedback = id('policy-feedback') as HTMLElement;
+const panel = id('automation') as HTMLDetailsElement;
+const title = id('policy-title') as HTMLElement;
+const origin = id('origin') as HTMLElement;
 
 export async function showPolicy(site: WebSite, refresh: () => Promise<void>, disableOnly = false) {
   if (!browser.storage?.local || !browser.permissions?.request) return;

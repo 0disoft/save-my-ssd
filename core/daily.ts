@@ -74,6 +74,28 @@ export function readDaily(value: unknown): Daily | null {
   return r;
 }
 
+// Only IDs with a confirmed session mapping can be classified after restart.
+// Unknown versions stay opaque; never interpret old checkpoints as lost.
+export function tracked(row: Daily) {
+  const ext = row.insight?.extensions?.checkpoints as { version: number; ids: string[] } | undefined;
+  if (ext?.version === 1 && Array.isArray(ext.ids) && ext.ids.length <= 16 &&
+      ext.ids.every(sessionId) && new Set(ext.ids).size === ext.ids.length)
+    return ext.ids.filter(id => Object.hasOwn(row.open, id));
+}
+
+export function markCheckpoint(row: Daily, id: string, live: boolean) {
+  const ext = row.insight?.extensions;
+  const ids = tracked(row);
+  if (!ids && (ext?.checkpoints !== undefined || !live)) return;
+  const next = new Set(ids);
+  if (live) next.add(id);
+  else next.delete(id);
+  const extensions = { ...ext };
+  if (next.size) extensions.checkpoints = { version: 1, ids: [...next] };
+  else delete extensions.checkpoints;
+  row.insight = { idle: 0, detailedCalls: 0, repeats: 0, sessions: 0, groups: {}, ...row.insight, extensions };
+}
+
 // Updating the cumulative counters and their receipt in one storage key survives worker restarts.
 export function mergeDaily(value: unknown, id: string, totals: Totals, final: boolean, acknowledged = false) {
   const version = Object.hasOwn(totals, 'completed') ? 3 : 2;

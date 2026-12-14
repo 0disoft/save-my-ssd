@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
-import { changeHost, needsPrune, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
+import { changeHost, needsPrune, prepareSummary, persist, pruneHistory, setHistory } from '../core/history';
 
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
@@ -182,8 +182,8 @@ function main() {
       const url = sender.url;
       if (!webSite(url)) return;
       if (needsPrune()) void enqueue(() => pruneHistory());
-      void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged, message.extra, engine), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
+      void enqueue(() => persist(url, message.token, message.totals, message.id,
+        message.date, message.final, message.acknowledged, message.extra, engine, tabId), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
       return true;
     }
     if (options && message?.type === 'recover') {

@@ -38,6 +38,11 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   const daily = JSON.parse(row);
   t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
   assert.equal(daily.sessions, expected);
+  // Opening the breakdown probes only tracked checkpoint receipts.
+  await run("location.hash='activity'; document.querySelector('#coverage').open=true");
+  for (let i = 0; i < 40 && await run("document.querySelector('#segments b').textContent") !== String(expected - Object.keys(daily.open).length - daily.partial); i++) await delay(50);
+  const states = JSON.parse(await run("JSON.stringify(Array.from(document.querySelectorAll('#segments b'), el => el.textContent))"));
+  assert.deepEqual(states.map(Number), [expected - Object.keys(daily.open).length - daily.partial, 0, daily.partial, Object.keys(daily.open).length]);
   assert.equal(daily.calls, expected);
   assert.equal(daily.detail.localStorage, expected);
   assert.equal(daily.detail.lightSessions, expected);

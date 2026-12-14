@@ -2,7 +2,7 @@ import { include, regression, validExtra } from './impact.ts';
 import { approvals, keyFor, savedMode } from './policies.ts';
 import { grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
-import { fields, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
+import { fields, markCheckpoint, type Daily, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
 import { consent } from './migration.ts';
 export { consent };
 
@@ -10,6 +10,7 @@ export const excludePrefix = 'exclude:';
 export const originPrefix = 'v1:origin:';
 export const dailyPrefix = 'v1:daily:';
 export const legacyPrefix = 'daily:';
+export const saveError = 'v1:saveError';
 const epoch = (scope: string) => 'epoch:' + scope;
 
 async function access(origin: string) {
@@ -38,11 +39,14 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
   const runtime = (api.browser ?? api.chrome).runtime;
   const live = new Map<number, { id: string; date: string; seq: number; ack: boolean }>();
+  function probe(message: unknown, _sender: unknown, reply: (ok: boolean) => void) {
+    if (typeof message === 'string' && Array.from(live.values()).some(r => r.id === message)) reply(true);
+  }
   let highest = -1;
   function receive(e: Event) {
     const payload = (e as CustomEvent).detail;
     if (typeof payload !== 'string' || payload.length > 1280) return;
-    if (payload === 'X') { window.removeEventListener(event, receive, true); return; }
+    if (payload === 'X') { runtime.onMessage.removeListener(probe); window.removeEventListener(event, receive, true); return; }
     try {
       const final = payload.startsWith('F');
       if (!final && !payload.startsWith('C')) return;
@@ -67,6 +71,7 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
         acknowledged: current.ack, extra }).then(ok => { if (ok === true) current.ack = true; }).catch(() => {});
     } catch { /* Invalid or closing document. */ }
   }
+  runtime.onMessage.addListener(probe);
   window.addEventListener(event, receive, true);
   return true;
 }
@@ -86,7 +91,7 @@ export async function prepareSummary(tabId: number, origin: string) {
 let lastPrunedDay = '';
 
 export async function saveSummary(url: string, token: unknown, totals: unknown,
-  id: unknown, date: unknown, final: unknown, acknowledged: unknown = false, extra?: unknown, engine = '') {
+  id: unknown, date: unknown, final: unknown, acknowledged: unknown = false, extra?: unknown, engine = '', tabId?: number) {
   const site = webSite(url);
   if (!site || !validTotals(totals) || typeof token !== 'string' || !token) return false;
   if (!sessionId(id) || typeof final !== 'boolean' || typeof acknowledged !== 'boolean' || typeof date !== 'string' ||
@@ -127,8 +132,52 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
       }
     }
   }
-  await local.set(changes);
+  // The tab number stays in memory. A failed session write leaves an ordinary
+  // checkpoint rather than evidence of a lost final report.
+  const session = browser.storage.session;
+  const checkpoint = tabId !== undefined && (!final || (value as Daily | undefined)?.open[id]);
+  if (!checkpoint) {
+    await local.set(changes);
+    return true;
+  }
+  const storedTabs = await session.get(key).catch(() => null);
+  const previous = storedTabs?.[key] as Record<string, number> | undefined;
+  const tabs = { ...previous };
+  for (const receipt of Object.keys(tabs)) if (!Object.hasOwn(next.open, receipt)) delete tabs[receipt];
+  if (!final) tabs[id] = tabId;
+  const sync = (map: typeof tabs = {}) => Object.keys(map).length ? session.set({ [key]: map }) : session.remove(key);
+  const live = !final && !!storedTabs && await sync(tabs).then(() => true, () => false);
+  markCheckpoint(next, id, live);
+  try { await local.set(changes); }
+  catch (error) {
+    if (live) await sync(previous).catch(() => {});
+    throw error;
+  }
+  if (final && storedTabs) await sync(tabs).catch(() => {});
   return true;
+}
+
+// Remain in the same dispatch lane for both attempts. Only expired records
+// may be removed concurrently; mapping cleanup requires a global barrier.
+export async function persist(...args: Parameters<typeof saveSummary>) {
+  try { return await saveSummary(...args); }
+  catch {
+    if (args[5] === true) {
+      try {
+        const { all } = await inventory();
+        const expired = all.filter(k => (k.startsWith(dailyPrefix) || k.startsWith(legacyPrefix)) && !recent(k));
+        if (expired.length) await removeRecords(expired);
+        if (await saveSummary(...args)) return true;
+      } catch { /* Preserve the last checkpoint. */ }
+    }
+    await browser.storage.session.set({ [saveError]: true }).catch(() => {});
+    return false;
+  }
+}
+
+async function removeRecords(keys: string[]) {
+  await browser.storage.local.remove(keys);
+  await browser.storage.session.remove(keys).catch(() => {});
 }
 
 async function inventory() {
@@ -149,7 +198,7 @@ export async function pruneHistory(clear = false) {
     else if (k.startsWith(dailyPrefix)) retained.add(k.slice(dailyPrefix.length + 11));
   }
   for (const [k, id] of Object.entries(mappings)) if (!retained.has(String(id))) remove.push(k);
-  if (remove.length) await browser.storage.local.remove(remove);
+  if (remove.length) await removeRecords(remove);
   lastPrunedDay = day();
 }
 
@@ -161,7 +210,10 @@ export async function setHistory(action: 'enable' | 'disable' | 'clear') {
   if (action === 'enable' && sessionId(enabled)) return true;
   if (action === 'disable' || !enabled && action === 'clear') await local.remove(consent);
   else await local.set({ [consent]: crypto.randomUUID() });
-  if (action !== 'enable') await pruneHistory(true);
+  if (action !== 'enable') {
+    await pruneHistory(true);
+    await browser.storage.session.remove(saveError);
+  }
   return true;
 }
 

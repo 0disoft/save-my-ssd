@@ -1,3 +1,4 @@
+import { id, element, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
 import { sites, siteFor } from '../../sites';
 import { webSite } from '../../adapters/generic';
@@ -11,25 +12,24 @@ import { englishPatterns } from '../../ui/english';
 
 type Status = 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
 
-const byId = (id: string) => document.getElementById(id)!;
-const retry = document.querySelector<HTMLButtonElement>('#retry')!;
-const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
-const compare = document.querySelector<HTMLInputElement>('#compare')!;
-const optimize = document.querySelector<HTMLInputElement>('#optimize')!;
-const disable = document.querySelector<HTMLButtonElement>('#disable')!;
-byId('version').textContent = 'v' + browser.runtime.getManifest().version;
+const retry = id('retry') as HTMLButtonElement;
+const toggle = id('toggle') as HTMLButtonElement;
+const compare = id('compare') as HTMLInputElement;
+const optimize = id('optimize') as HTMLInputElement;
+const disable = id('disable') as HTMLButtonElement;
+setText('version', 'v' + browser.runtime.getManifest().version);
 
 function status(state: Status) {
-  const copy = byId('state-' + state);
-  byId('message').textContent = copy.lastElementChild!.textContent;
-  byId('status').textContent = copy.firstElementChild!.textContent;
-  byId('status').dataset.state = state;
+  const copy = id('state-' + state);
+  setText('message', copy.lastElementChild!.textContent);
+  setText('status', copy.firstElementChild!.textContent);
+  id('status').dataset.state = state;
 }
 
 function renderMetrics(stats: Snapshot) {
   if (stats.automatic && stats.running) {
-    byId('source').textContent = labelText('automatic');
-    byId('source').hidden = false;
+    setText('source', labelText('automatic'));
+    id('source').hidden = false;
   }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
@@ -39,82 +39,77 @@ function renderMetrics(stats: Snapshot) {
         labelText('waiting') : pilot.state === 'active' ?
         labelText('verified') :
         labelText('checking');
-    byId('pilot-status').textContent = label + t(' · 대상 저장 ' + pilot.writes + '회 · 예약 조정 ' + pilot.adjusted + '회',
-      ' · Target writes ' + pilot.writes + ' · Adjusted ' + pilot.adjusted);
-    if (pilot.pending) byId('pilot-status').append(t(' · 대기 ' + pilot.pending + '건', ' · Pending ' + pilot.pending));
-    byId('pilot-status').hidden = false;
+    setText('pilot-status', label + labelText('pilotTotals', pilot.writes, pilot.adjusted));
+    if (pilot.pending) id('pilot-status').append(labelText('waitingCount', pilot.pending));
+    id('pilot-status').hidden = false;
   }
   disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
   if (pilot.reason) {
-    byId('safety').textContent = byId('reason-' + pilot.reason).textContent +
-      (stats.running ? labelText('retryHint') : '');
-    byId('safety').hidden = false;
+    setText('safety', id('reason-' + pilot.reason).textContent +
+      (stats.running ? labelText('retryHint') : ''));
+    id('safety').hidden = false;
   }
   const info = classify(stats);
-  byId('pattern').textContent = t(info.pattern, englishPatterns[info.pattern] ?? 'Unknown');
-  byId('volume').textContent = info.exact + info.sampled ? size(info.bytes) : labelText('no-estimate');
-  byId('coverage').textContent = t('직접 계산 ' + info.exact + ' · 추정 ' + info.sampled + ' · 미산출 ' + info.unknown,
-    'Exact ' + info.exact + ' · Estimated ' + info.sampled + ' · Unknown ' + info.unknown);
-  byId('simulation').textContent = t('가상 병합 시 감소 후보 ' + info.candidates + '건', 'Simulated reduction · ' + info.candidates + ' calls') + ' · ' + size(info.candidateBytes);
-  byId('pace').textContent = Math.floor(stats.elapsedMs / 1000) + labelText('s-monitored') +
-    (info.hourlyBytes === null ? labelText('minute') : labelText('hourly-estimate') + size(info.hourlyBytes));
-  byId('activity').textContent = t('30초 이상 유휴 중 ' + info.idle + '건 · 반복 ' + info.repeats + '건',
-    'Idle ≥30s ' + info.idle + ' · Repeats ' + info.repeats) +
-    (info.meanGap === null ? '' : labelText('mean-interval') + info.meanGap + 'ms');
+  setText('pattern', t(info.pattern, englishPatterns[info.pattern] ?? 'Unknown'));
+  setText('volume', info.exact + info.sampled ? size(info.bytes) : labelText('no-estimate'));
+  setText('coverage', labelText('measurements', info.exact, info.sampled, info.unknown));
+  setText('simulation', labelText('candidateCount', info.candidates) + ' · ' + size(info.candidateBytes));
+  setText('pace', Math.floor(stats.elapsedMs / 1000) + labelText('s-monitored') +
+    (info.hourlyBytes === null ? labelText('minute') : labelText('hourly-estimate') + size(info.hourlyBytes)));
+  setText('activity', labelText('repetitions', info.idle, info.repeats) +
+    (info.meanGap === null ? '' : labelText('mean-interval') + info.meanGap + 'ms'));
   const bg = stats.background;
-  byId('background').textContent = t('숨긴 탭 요청 ' + bg.writes + '건 · 추정 ' + size(bg.bytes) + ' · 이 중 유휴 ' + bg.idle + '건',
-    'Hidden tab ' + bg.writes + ' calls · Est. ' + size(bg.bytes) + ' · Idle ' + bg.idle);
-  byId('background').classList.toggle('frequent', bg.idle >= 10);
-  if (bg.idle >= 10) byId('background').append(labelText('repeated'));
+  setText('background', labelText('backgroundTotals', bg.writes, size(bg.bytes), bg.idle));
+  id('background').classList.toggle('frequent', bg.idle >= 10);
+  if (bg.idle >= 10) id('background').append(labelText('repeated'));
   const done = stats.traffic.indexedDB.completedBytes + stats.traffic.localStorage.completedBytes;
-  byId('breakdown').textContent = labelText('est-completed') + size(done) + labelText('requested') + stores.map(key => {
+  id('breakdown').textContent = labelText('est-completed') + size(done) + labelText('requested') + stores.map(key => {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
   }).join(' · ');
   if (stats.light) {
-    byId('pattern').textContent = labelText('light-mode');
-    byId('simulation').textContent = labelText('detailedHint');
-    byId('activity').textContent = t('30초 이상 유휴 중 ' + info.idle + '건', 'Idle ≥30s ' + info.idle + ' calls');
+    setText('pattern', labelText('light-mode'));
+    setText('simulation', labelText('detailedHint'));
+    setText('activity', labelText('idleCount', info.idle));
   }
   const db = stats.indexedDB;
   const pending = calls(db) - db.succeeded - db.failed;
   const coverage = info.coverage === null ? labelText('noValues') :
     labelText('size-coverage') + info.coverage + '%';
-  byId('quality').textContent = [
+  setText('quality', [
     stats.intact ? labelText('main-document') : labelText('incomplete'),
-    coverage, pending ? t('미확정 ' + pending + '건', pending + ' pending') : '',
-  ].filter(Boolean).join(' · ');
+    coverage, pending ? labelText('pendingCount', pending) : '',
+  ].filter(Boolean).join(' · '));
   const { localStorage: local, sessionStorage: session } = stats;
-  byId('transactions').textContent = t('트랜잭션 완료 ' + stats.committed + ' · 중단 ' + stats.aborted + ' · 미확정 요청 ' + pending,
-    'Transactions committed ' + stats.committed + ' · Aborted ' + stats.aborted + ' · Pending requests ' + pending);
-  byId('duplicates').textContent = stats.compare
+  setText('transactions', labelText('transactionCount', stats.committed, stats.aborted, pending));
+  setText('duplicates', stats.compare
     ? labelText('duplicates') + (local.duplicates + session.duplicates) +
       labelText('checked') + (local.compared + session.compared) + labelText('countUnit')
-    : labelText('unchecked');
-  byId('shares').replaceChildren();
-  byId('results').replaceChildren();
-  byId('methods').replaceChildren();
+    : labelText('unchecked'));
+  id('shares').replaceChildren();
+  id('results').replaceChildren();
+  id('methods').replaceChildren();
   for (const key of stores) {
     const row = stats[key];
     const name = key === 'indexedDB' ? 'IndexedDB' : key;
-    const segment = document.createElement('span');
+    const segment = element('span');
     segment.style.flexGrow = String(stats.traffic[key].bytes);
-    byId('shares').append(segment);
-    const tr = document.createElement('tr');
+    id('shares').append(segment);
+    const tr = element('tr');
     for (const value of [name, calls(row), row.succeeded, row.failed]) {
-      const cell = document.createElement(typeof value === 'string' ? 'th' : 'td');
+      const cell = element(typeof value === 'string' ? 'th' : 'td');
       cell.textContent = String(value);
       tr.append(cell);
     }
-    byId('results').append(tr);
-    const line = document.createElement('p');
+    id('results').append(tr);
+    const line = element('p');
     line.textContent = name + ' · ' + (key === 'indexedDB'
       ? 'put ' + row.sets + ' / add ' + row.adds + ' / delete '
       : 'setItem ' + row.sets + ' / removeItem ') + row.deletes + ' / clear ' + row.clears;
-    byId('methods').append(line);
+    id('methods').append(line);
   }
-  byId('metrics').hidden = false;
-  byId('apis').hidden = true;
+  id('metrics').hidden = false;
+  id('apis').hidden = true;
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
@@ -127,15 +122,15 @@ let running = false;
 async function refresh(command: Command = 'read') {
   if (toggle.disabled) return;
   retry.disabled = toggle.disabled = true;
-  byId('source').hidden = byId('automation').hidden = true;
-  disable.hidden = byId('safety').hidden = true;
-  byId('pilot-status').hidden = byId('experiment').hidden = true;
-  toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
+  id('source').hidden = id('automation').hidden = true;
+  disable.hidden = id('safety').hidden = true;
+  id('pilot-status').hidden = id('experiment').hidden = true;
+  toggle.hidden = id('options').hidden = id('metrics').hidden = id('apis').hidden = true;
   retry.textContent = labelText('retry');
-  byId('site').textContent = labelText('current-tab');
-  byId('status').textContent = labelText('checkingStatus');
-  byId('status').dataset.state = 'checking';
-  byId('message').textContent = labelText('checkingSite');
+  setText('site', labelText('current-tab'));
+  setText('status', labelText('checkingStatus'));
+  id('status').dataset.state = 'checking';
+  setText('message', labelText('checkingSite'));
   try {
     const tab = await activeTab();
     if (command !== 'read' && (!selected || selected.id !== tab?.id ||
@@ -155,15 +150,15 @@ async function refresh(command: Command = 'read') {
     );
     const site = tab.url && webSite(tab.url);
     const known = tab.url && siteFor(tab.url);
-    if ('host' in result) byId('site').textContent = known ? sites[known].name : result.host;
+    if ('host' in result) setText('site', known ? sites[known].name : result.host);
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
     const policy = policyFor(tab.url, import.meta.env.BROWSER);
     const key = policy && blockKey(grant(policy));
     const locked = key && (await browser.storage.local.get(key))[key];
     const eligible = !!policy && !locked && result.apis.indexedDB;
-    byId('review').textContent = policy ? labelText('policy') + policy.revision +
-      labelText('reviewed') + policy.reviewed : '';
+    setText('review', policy ? labelText('policy') + policy.revision +
+      labelText('reviewed') + policy.reviewed : '');
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const stats = command === 'start' || command === 'compare'
       ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: enable && policy ? grant(policy) : null })
@@ -177,21 +172,21 @@ async function refresh(command: Command = 'read') {
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
     if (known && !eligible) {
-      byId('pilot-status').hidden = false;
-      byId('pilot-status').textContent = locked ? byId('reason-locked').textContent : labelText('unsupported');
+      id('pilot-status').hidden = false;
+      setText('pilot-status', locked ? id('reason-locked').textContent : labelText('unsupported'));
     }
     if (stats) renderMetrics(stats);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
-        byId(api).textContent = ok ? labelText('detected') : labelText('unavailable');
-        byId(api).dataset.ok = String(ok);
+        setText(api, ok ? labelText('detected') : labelText('unavailable'));
+        id(api).dataset.ok = String(ok);
       }
-      byId('apis').hidden = false;
+      id('apis').hidden = false;
       status(result.state);
     }
     toggle.hidden = !running && result.state === 'blocked';
-    byId('options').hidden = toggle.hidden || running;
-    byId('experiment').hidden = !eligible || running;
+    id('options').hidden = toggle.hidden || running;
+    id('experiment').hidden = !eligible || running;
     optimize.checked = false;
     toggle.textContent = running ? labelText('stop-monitoring') : labelText('start-monitoring');
     retry.textContent = running ? labelText('refresh-results') : labelText('retry');
@@ -206,5 +201,5 @@ async function refresh(command: Command = 'read') {
 retry.addEventListener('click', () => refresh());
 disable.addEventListener('click', () => refresh('disable'));
 toggle.addEventListener('click', () => refresh(running ? 'stop' : compare.checked ? 'compare' : 'start'));
-byId('settings').addEventListener('click', () => browser.runtime.openOptionsPage());
+id('settings').addEventListener('click', () => browser.runtime.openOptionsPage());
 void initializeLanguage().then(() => refresh());

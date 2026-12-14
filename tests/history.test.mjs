@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHost, consent, day, recent, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
-import { mergeDaily, readDaily, validTotals } from '../core/daily.ts';
+import { changeHost, consent, day, recent, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
+import { mergeDaily, readDaily, validTotals, tracked, markCheckpoint } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
   indexedDB: 2, localStorage: 5, sessionStorage: 3, repeats: 3, candidateBytes: 50,
@@ -196,4 +196,108 @@ test('only repeated paired days lock the grant, revoking timing but retaining mo
   assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
   await setHistory('clear');
   assert.equal(data[lock], true);
+});
+
+test('checkpoint metadata is bounded, independent of v3 counters and safe across session restart', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const send = (id, final) => persist('https://notes.example/', data[consent] + '//', current,
+    id, day(), final, false, { inputs: 20, writes: 1, idle: 1 }, 'chrome', 1234567);
+  const ids = Array.from({ length: 17 }, () => crypto.randomUUID());
+  for (const id of ids) assert.equal(await send(id, false), true);
+  const key = Object.keys(data).find(k => k.startsWith('v1:daily:'));
+  assert.equal(data[key].partial, 1);
+  assert.equal(data[key].insight.sessions, 0);
+  assert.deepEqual(tracked(data[key]), ids.slice(1));
+  assert.deepEqual(Object.keys(session[key]), ids.slice(1));
+  assert.equal(JSON.stringify(data).includes('1234567'), false);
+  const last = ids.at(-1);
+  assert.equal(await send(last, true), true);
+  assert.equal(await send(last, true), false);
+  assert.equal(data[key].insight.sessions, 1);
+  assert.equal(data[key].calls, 170);
+  assert.equal(session[key][last], undefined);
+  const snapshot = structuredClone(data[key]);
+  delete session[key];
+  await pruneHistory();
+  assert.deepEqual(data[key], snapshot);
+  assert.equal(tracked(snapshot).length, 15);
+  assert.ok(await changeHost('notes.example', 'delete'));
+  assert.equal(data[key], undefined);
+});
+
+test('old and unknown optional extensions never manufacture tracking or invalidate core totals', () => {
+  const old = mergeDaily(undefined, first, current, false);
+  assert.equal(tracked(old), undefined);
+  markCheckpoint(old, first, true);
+  assert.deepEqual(tracked(old), [first]);
+  for (const x of [{ version: 2, ids: [first] }, { version: 1, ids: [first, first] }, { version: 1, ids: ['invalid'] }]) {
+    old.insight.extensions = { checkpoints: x, future: { version: 7 } };
+    assert.ok(readDaily(old));
+    assert.equal(tracked(old), undefined);
+    markCheckpoint(old, first, false);
+    assert.deepEqual(old.insight.extensions, { checkpoints: x, future: { version: 7 } });
+  }
+});
+
+test('a failed final retries once after expiry cleanup and preserves partial evidence on permanent failure', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const token = data[consent] + '//';
+  const submit = (id, final) => persist('https://notes.example/', token, current, id,
+    day(), final, false, { inputs: 10, idle: 1, writes: 1 }, 'chrome', 9);
+  const expired = 'daily:' + day(-30) + ':notes.example';
+  const recentKey = 'daily:' + day(-29) + ':notes.example';
+  data[expired] = data[recentKey] = { calls: 1, sessions: 1, bytes: 0, failures: 0, unknown: 0 };
+  const local = browser.storage.local;
+  const write = local.set;
+  let attempts = 0;
+  local.set = async changes => {
+    attempts++;
+    if (data[expired]) throw Error('QUOTA_BYTES');
+    await write(changes);
+  };
+  assert.equal(await submit(first, true), true);
+  assert.equal(attempts, 2);
+  assert.ok(data[recentKey]);
+  assert.equal(data[expired], undefined);
+  assert.equal(session[saveError], undefined);
+  assert.equal(await submit(second, false), true);
+  const key = Object.keys(data).find(k => k.startsWith('v1:daily:'));
+  const before = structuredClone(data);
+  attempts = 0;
+  local.set = async () => { attempts++; throw Error('storage full'); };
+  assert.equal(await submit(second, true), false);
+  assert.equal(attempts, 2);
+  assert.deepEqual(data, before);
+  assert.equal(data[key].insight.sessions, 1);
+  assert.equal(session[saveError], true);
+  local.set = write;
+  await setHistory('clear');
+  assert.equal(session[saveError], undefined);
+  assert.equal(session[key], undefined);
+  assert.equal(await submit(second, true), false);
+  assert.equal(data[key], undefined);
+});
+
+test('failed checkpoints leave no tab mapping and a session quota failure keeps ordinary partial totals', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const token = data[consent] + '//';
+  const send = () => persist('https://notes.example/', token, current, first, day(), false, false, undefined, 'chrome', 42);
+  const local = browser.storage.local;
+  const write = local.set;
+  local.set = async () => { throw Error('quota'); };
+  assert.equal(await send(), false);
+  assert.deepEqual(session, { [saveError]: true });
+  local.set = write;
+  browser.storage.session.set = async () => { throw Error('session quota'); };
+  assert.ok(await send());
+  const row = data[Object.keys(data).find(k => k.startsWith('v1:daily:'))];
+  assert.equal(tracked(row), undefined);
+  assert.deepEqual(row.open[first], current);
+  assert.equal(row.insight, undefined);
 });
