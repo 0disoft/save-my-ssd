@@ -70,7 +70,8 @@ test('changed draft signature keeps the original timer and disables adjustment',
   await page.evaluate(() => write());
   await page.locator('div').focus();
   await page.keyboard.insertText('kept');
-  assert.deepEqual((await command('read')).pilot, { state: 'paused', adjusted: 0, writes: 1 });
+  assert.deepEqual((await command('read')).pilot, { state: 'paused', adjusted: 0, writes: 1,
+    reason: 'scheduler', pending: 0 });
   await page.waitForFunction(() => saves.length === 1);
   assert.deepEqual(await page.evaluate(() => saves), ['kept']);
   await command('stop');

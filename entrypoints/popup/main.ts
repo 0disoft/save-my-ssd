@@ -4,6 +4,7 @@ import { observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
 import { draftRule, supportsPilot } from '../../adapters/chatgpt';
+import { reasons } from '../../core/safety';
 
 const messages = {
   ready: ['API 확인됨', '관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.'],
@@ -15,6 +16,7 @@ const messages = {
   changed: ['탭 변경', '페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.'],
   running: ['관측 중', '팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.'],
   limited: ['관측 제한', '일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.'],
+  safe: ['안전 모드', '저장 간격은 사이트가 정합니다. 관측만 계속합니다.'],
   stopped: ['관측 종료', '마지막 집계입니다. 다시 시작하면 0부터 집계합니다.'],
 } as const;
 
@@ -23,6 +25,7 @@ const retry = document.querySelector<HTMLButtonElement>('#retry')!;
 const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
 const compare = document.querySelector<HTMLInputElement>('#compare')!;
 const optimize = document.querySelector<HTMLInputElement>('#optimize')!;
+const disable = document.querySelector<HTMLButtonElement>('#disable')!;
 byId('version').textContent = 'v' + browser.runtime.getManifest().version;
 
 function status(state: keyof typeof messages) {
@@ -38,7 +41,14 @@ function renderMetrics(stats: Snapshot) {
     const label = !stats.running ? '종료' : pilot.state === 'off' ? '관측만' :
       pilot.state === 'paused' ? '조정 중단' : pilot.adjusted ? '간격 조정 중' : '호환성 확인 대기';
     byId('pilot-status').textContent = label + ' · 대상 저장 ' + pilot.writes + '회 · 예약 조정 ' + pilot.adjusted + '회';
+    if (pilot.pending) byId('pilot-status').append(' · 대기 ' + pilot.pending + '건');
     byId('pilot-status').hidden = false;
+  }
+  disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
+  if (pilot.reason) {
+    byId('safety').textContent = reasons[pilot.reason] +
+      (stats.running ? ' 다시 적용하려면 관측을 중지한 뒤 실험을 선택하세요.' : '');
+    byId('safety').hidden = false;
   }
   const info = classify(stats);
   byId('pattern').textContent = info.pattern;
@@ -83,7 +93,8 @@ function renderMetrics(stats: Snapshot) {
   byId('metrics').hidden = false;
   byId('apis').hidden = true;
   compare.checked = stats.compare;
-  status(!stats.running ? 'stopped' : stats.intact ? 'running' : 'limited');
+  status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
+    pilot.state === 'paused' ? 'safe' : 'running');
 }
 
 const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
@@ -93,6 +104,7 @@ let running = false;
 async function refresh(command: Command = 'read') {
   if (toggle.disabled) return;
   retry.disabled = toggle.disabled = true;
+  disable.hidden = byId('safety').hidden = true;
   byId('pilot-status').hidden = byId('experiment').hidden = true;
   toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
   retry.textContent = '다시 확인';
@@ -102,7 +114,8 @@ async function refresh(command: Command = 'read') {
   byId('message').textContent = '사이트를 확인하고 있습니다.';
   try {
     const tab = await activeTab();
-    if (command !== 'read' && (!selected || selected.id !== tab?.id || selected.url !== tab.url)) {
+    if (command !== 'read' && (!selected || selected.id !== tab?.id ||
+        ((command === 'start' || command === 'compare') && selected.url !== tab.url))) {
       return status('changed');
     }
     if (!tab) return status('unavailable');
@@ -154,5 +167,6 @@ async function refresh(command: Command = 'read') {
 }
 
 retry.addEventListener('click', () => refresh());
+disable.addEventListener('click', () => refresh('disable'));
 toggle.addEventListener('click', () => refresh(running ? 'stop' : compare.checked ? 'compare' : 'start'));
 void refresh();

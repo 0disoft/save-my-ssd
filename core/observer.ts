@@ -1,6 +1,8 @@
 import type { DraftRule } from '../adapters/chatgpt.ts';
-export type Command = 'read' | 'start' | 'compare' | 'stop';
-export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number };
+import type { PauseReason } from './safety.ts';
+export type Command = 'read' | 'start' | 'compare' | 'stop' | 'disable';
+export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number;
+  reason: PauseReason | null; pending: number };
 export type Counts = { sets: number; adds: number; deletes: number; clears: number;
   succeeded: number; failed: number; compared: number; duplicates: number };
 export type Traffic = {
@@ -25,19 +27,20 @@ export type Snapshot = {
 // No runtime messaging, storage writes, request payload copies or periodic tasks.
 export function observe(host: string, command: Command, rule?: DraftRule | null): Snapshot | null {
   if (location.protocol !== 'https:' || location.host !== host || window !== window.top) return null;
-  const slot = Symbol.for('save-my-ssd.observer.v4');
-  const scope = window as Window & { [slot]?: (stop: boolean) => Snapshot };
+  const slot = Symbol.for('save-my-ssd.observer.v5');
+  const scope = window as Window & { [slot]?: (stop: boolean, disable?: boolean) => Snapshot };
   const existing = scope[slot];
-  if (existing) return existing(command === 'stop');
+  if (existing) return existing(command === 'stop', command === 'disable');
   if (command !== 'start' && command !== 'compare') return null;
-  if (['v2','v3'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
+  if (['v2','v3','v4'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
 
   const counts = (): Counts => ({ sets: 0, adds: 0, deletes: 0, clears: 0,
     succeeded: 0, failed: 0, compared: 0, duplicates: 0 });
   const traffic = (): Traffic => ({ bytes: 0, exact: 0, sampled: 0, unknown: 0, idle: 0,
     repeats: 0, gapMs: 0, candidates: 0, candidateBytes: 0 });
   const stats: Snapshot = {
-    pilot: { state: rule && location.href === 'https://chatgpt.com/' ? 'waiting' : 'off', writes: 0, adjusted: 0 },
+    pilot: { state: rule && location.href === 'https://chatgpt.com/' ? 'waiting' : 'off',
+      writes: 0, adjusted: 0, reason: null, pending: 0 },
     elapsedMs: 0,
     traffic: { indexedDB: traffic(), localStorage: traffic(), sessionStorage: traffic() },
     running: true, compare: command === 'compare', intact: true,
@@ -178,15 +181,65 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
-  function pause() {
+  let unlock = () => {};
+  let ownsLock = false;
+  let channel: BroadcastChannel | undefined;
+  let lastRun = 0;
+  let confirmed = (_generation: number) => {};
+
+  function pause(reason: PauseReason) {
     if (pilot.state === 'off' || pilot.state === 'paused') return;
     pilot.state = 'paused';
-    release();
+    pilot.reason = reason;
+    try { release(); } finally { unlock(); }
+  }
+
+  // A Web Lock excludes racing pilots. Presence messages also protect an
+  // observation-only tab. Messages can only cause a fallback, never activation.
+  function coordinate() {
+    if (host !== 'chatgpt.com') return;
+    try {
+      channel = new BroadcastChannel('save-my-ssd.draft.v5');
+      channel.onmessage = ({ data }) => {
+        if (!stats.running || (data !== 'hello' && data !== 'present')) return;
+        if (data === 'hello') channel?.postMessage('present');
+        pause('conflict');
+      };
+      channel.onmessageerror = () => pause('coordination');
+      channel.postMessage('hello');
+      if (pilot.state !== 'waiting') return;
+      void navigator.locks.request('save-my-ssd.draft.v5', { ifAvailable: true }, lock => {
+        if (!stats.running || pilot.state !== 'waiting') return;
+        if (!lock) return pause('conflict');
+        ownsLock = true;
+        if (pilot.writes) pilot.state = 'active';
+        return new Promise<void>(resolve => { unlock = resolve; });
+      }).catch(() => pause('coordination'));
+    } catch { pause('coordination'); }
+  }
+
+  function storageError(error: unknown, fallback: PauseReason = 'storage'): PauseReason {
+    if (error instanceof DOMException) {
+      if (error.name === 'QuotaExceededError') return 'quota';
+      if (error.name === 'SecurityError' || error.name === 'NotAllowedError') return 'denied';
+      if (error.name === 'AbortError') return 'aborted';
+    }
+    return fallback;
   }
   function installScheduler(schedule: DraftRule) {
     const first = hooks.length;
     const pending = new Map<number, () => void>();
     const cancel = window.clearTimeout.bind(window);
+    const scheduleTimeout = window.setTimeout.bind(window);
+    let watchdog: number | undefined;
+    confirmed = generation => {
+      // A transaction already in flight before the callback cannot confirm it.
+      if (generation !== lastRun) return;
+      if (watchdog !== undefined) cancel(watchdog);
+      watchdog = undefined;
+    };
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
     let inputAt = -Infinity;
     function input(event: Event) {
       if (event.isTrusted && event.target instanceof HTMLElement &&
@@ -195,31 +248,40 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
     function flush() {
       for (const [id, run] of [...pending]) {
         cancel(id);
-        try { run(); } catch { pause(); }
+        try { run(); } catch { pause('callback'); }
       }
     }
     function leave() {
-      if (location.href !== 'https://chatgpt.com/') pause();
+      inputAt = -Infinity;
+      if (location.href !== 'https://chatgpt.com/') pause('navigation');
       else flush();
     }
     function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
-    const boundaries = ['blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange'];
     release = () => {
-      window.removeEventListener('beforeinput', input, true);
-      window.removeEventListener('input', input, true);
-      window.removeEventListener('keydown', enter, true);
-      for (const name of boundaries) window.removeEventListener(name, leave, true);
+      release = () => {};
+      listeners.abort();
+      confirmed(lastRun);
+      confirmed = () => {};
       for (const hook of hooks.splice(first)) {
         try { hook.undo(); } catch { stats.intact = false; }
       }
       flush();
     };
-    window.addEventListener('beforeinput', input, true);
-    window.addEventListener('input', input, true);
-    window.addEventListener('keydown', enter, true);
-    for (const name of boundaries) window.addEventListener(name, leave, true);
+    window.addEventListener('beforeinput', input, options);
+    window.addEventListener('input', input, options);
+    window.addEventListener('keydown', enter, options);
+    for (const name of ['blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange']) {
+      window.addEventListener(name, leave, options);
+    }
+    window.addEventListener('offline', () => pause('offline'), options);
+    document.addEventListener('freeze', () => pause('lifecycle'), options);
+    window.addEventListener('pageshow', event => { if (event.persisted) pause('lifecycle'); }, options);
+    // The Navigation API covers pushState/replaceState without wrapping the site's history.
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    navigation?.addEventListener('navigate', () => pause('navigation'), options);
+    navigation?.addEventListener('currententrychange', leave, options);
     hook(window, 'clearTimeout', (target, receiver, args) => {
-      if (typeof args[0] === 'number') pending.delete(args[0]);
+      if (typeof args[0] === 'number' && pending.delete(args[0])) pilot.pending = pending.size;
       return apply(target, receiver, args);
     });
     hook(window, 'setTimeout', (target, receiver, args) => {
@@ -229,9 +291,10 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
           typeof fn !== 'function' || args.length !== 2) return original();
       let match = false;
       try {
-        if (location.href !== 'https://chatgpt.com/' || !stats.intact ||
-            !hooks.every(h => h.intact())) pause();
-        else if (now() - inputAt <= 100 && document.visibilityState === 'visible' &&
+        if (location.href !== 'https://chatgpt.com/') pause('navigation');
+        else if (!navigator.onLine) pause('offline');
+        else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
+        else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
             document.activeElement?.getAttribute('role') === 'textbox') {
           const stack = new Error().stack ?? '';
           const frames = stack.split('\n');
@@ -240,17 +303,23 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
             !!frames[i + 2]?.includes(schedule.draft + ')') &&
             schedule.callers.some(c => frames[i + 3]?.includes(c + ')')) &&
             Function.prototype.toString.call(fn) === schedule.callback;
-          if (!match && stack.includes(schedule.draft)) pause();
+          if (!match && stack.includes(schedule.draft)) pause('scheduler');
         }
-      } catch { pause(); }
+      } catch { pause('scheduler'); }
       if (!match || pilot.state !== 'active') return original();
-      if (pending.size >= 2) { pause(); return original(); }
+      if (pending.size >= 2) { pause('scheduler'); return original(); }
       const run = () => {
         if (!pending.delete(id)) return;
-        try { apply(fn, window, []); } catch (error) { pause(); throw error; }
+        pilot.pending = pending.size;
+        lastRun++;
+        try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
+        if (stats.running && pilot.state === 'active' && watchdog === undefined) {
+          watchdog = scheduleTimeout(() => pause('timeout'), 5000);
+        }
       };
       const id: number = apply(target, receiver, [run, 1000]);
       pending.set(id, run);
+      pilot.pending = pending.size;
       pilot.adjusted++;
       return id;
     });
@@ -265,16 +334,22 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
         const field = value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, key)?.value;
         return field && typeof field === 'object' && !Array.isArray(field);
       });
-      if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') pause();
+      if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') pause('schema');
     }
+    const generation = lastRun;
     let failed = false;
-    request.addEventListener('error', () => { failed = true; pause(); }, { once: true });
+    request.addEventListener('error', () => {
+      failed = true;
+      pause(storageError(request.error));
+    }, { once: true });
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
-      if (pilot.state === 'waiting') pilot.state = 'active';
+      confirmed(generation);
+      if (ownsLock && pilot.state === 'waiting') pilot.state = 'active';
     }, { once: true });
-    store.transaction.addEventListener('abort', pause, { once: true });
+    const tx = store.transaction;
+    tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
   }
 
   // Only counts are held per live transaction. A request success alone is not a commit.
@@ -322,7 +397,7 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
         request = apply(target, receiver, args);
       } catch (error) {
         stats.indexedDB.failed++;
-        pause();
+        pause(storageError(error));
         record(stats.traffic.indexedDB);
         throw error;
       }
@@ -331,8 +406,12 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
         const bytes = method === 'sets' || method === 'adds'
           ? measure(stats.traffic.indexedDB, args[0], at) : undefined;
         track(request, method === 'sets' ? { at, bytes } : undefined);
-        if (method === 'sets') checkTarget(receiver as IDBObjectStore, args, request);
-      } catch { stats.intact = false; pause(); }
+        const store = receiver as IDBObjectStore;
+        if (method === 'sets') checkTarget(store, args, request);
+        if ((method === 'clears' || method === 'deletes') && store.name === 'records' &&
+            store.transaction.db.name === 'codex-browser-host' &&
+            (method === 'clears' || args[0] === 'codex.browser.persistedAtomState')) pause('reset');
+      } catch { stats.intact = false; pause('changed'); }
       return request;
     };
   }
@@ -367,10 +446,11 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
             const bytes = measure(area, args[1], at, true);
             record(area, equal ? undefined : { at, bytes, id: fingerprint(args[0]) });
           } else record(area);
-        } catch { stats.intact = false; }
+        } catch { stats.intact = false; pause('changed'); }
         return result;
       } catch (error) {
         row.failed++;
+        pause(storageError(error));
         record(area);
         throw error;
       }
@@ -378,19 +458,24 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
   }
 
   function stop() {
+    if (!stats.running) return;
     stats.running = false;
-    release();
+    try { release(); } finally { unlock(); }
+    channel?.close();
     previous.clear();
     for (const name of events) window.removeEventListener(name, activity, true);
     for (const hook of hooks) {
       try { hook.undo(); } catch { stats.intact = false; }
     }
     if (scope[slot] === snapshot) delete scope[slot];
-    window.removeEventListener('pagehide', stop);
+    window.removeEventListener('pagehide', stop, true);
   }
-  function snapshot(end: boolean): Snapshot {
+  function snapshot(end: boolean, disable = false): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
-    if (!stats.intact || location.href !== 'https://chatgpt.com/') pause();
+    if (!stats.intact) pause('changed');
+    if (location.href !== 'https://chatgpt.com/') pause('navigation');
+    if (!navigator.onLine) pause('offline');
+    if (disable) pause('manual');
     if (end) stop();
     stats.elapsedMs = now() - started;
     return { ...stats, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
@@ -414,11 +499,12 @@ export function observe(host: string, command: Command, rule?: DraftRule | null)
     }
     if (!hooks.length) return null;
     if (rule && pilot.state === 'waiting') {
-      try { installScheduler(rule); } catch { pause(); }
+      try { installScheduler(rule); } catch { pause('scheduler'); }
     }
     Object.defineProperty(scope, slot, { value: snapshot, configurable: true });
     for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
-    window.addEventListener('pagehide', stop, { once: true });
+    window.addEventListener('pagehide', stop, { once: true, capture: true });
+    coordinate();
     return snapshot(false);
   } catch (error) {
     stop();

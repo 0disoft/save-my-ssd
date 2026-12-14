@@ -74,7 +74,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     localStorage.setItem('draft', 'original');
     sessionStorage.clear();
   });
-  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v4')](false));
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v5')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
@@ -83,7 +83,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
-  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v4')]), 'undefined');
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v5')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -120,7 +120,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.4.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.5.0' }) },
       tabs: { query: async () => [window.tab] },
       scripting: { executeScript: async ({ func, args }) => {
         if (++window.calls === 1) throw Error('denied');
@@ -181,6 +181,11 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await page.keyboard.insertText('test');
   const measured = await evaluatePopup("document.querySelector('#retry').click()");
   assert.match(measured, /대상 저장 1회 · 예약 조정 1회/);
+  const disabled = await evaluatePopup("document.querySelector('#disable').click()");
+  assert.match(disabled, /안전 모드/);
+  assert.match(disabled, /직접 간격 조정을 해제/);
+  assert.ok(await page.evaluate(() => original[0] === setTimeout && original[1] === clearTimeout));
+  assert.deepEqual(await page.evaluate(() => saves), ['test']);
   await evaluatePopup("document.querySelector('#toggle').click()");
   assert.deepEqual(await page.evaluate(() => saves), ['test']);
   assert.ok(await page.evaluate(() => original[0] === setTimeout && original[1] === clearTimeout));

@@ -40,12 +40,19 @@ export async function setupDraftFixture(page) {
       open.onsuccess = () => resolve(open.result);
       open.onerror = reject;
     });
-    window.write = mode => new Promise(resolve => {
+    window.readDraft = () => new Promise((resolve, reject) => {
+      const get = db.transaction('records').objectStore('records').get('codex.browser.persistedAtomState');
+      get.onsuccess = () => resolve(get.result?.['composer-prompt-drafts-v2']?.text ?? null);
+      get.onerror = () => reject(get.error);
+    });
+    window.write = (mode, text) => new Promise(resolve => {
       const tx = db.transaction('records', 'readwrite');
       tx.oncomplete = tx.onabort = () => resolve();
       const value = mode === 'unknown' ? {} :
-        { 'composer-prompt-drafts-v2': {}, 'chatgpt-conversation-prompt-drafts-v2': {} };
-      tx.objectStore('records').put(value, 'codex.browser.persistedAtomState');
+        { 'composer-prompt-drafts-v2': { text }, 'chatgpt-conversation-prompt-drafts-v2': { text } };
+      const store = tx.objectStore('records');
+      if (mode === 'reset') store.delete('codex.browser.persistedAtomState');
+      else store.put(value, 'codex.browser.persistedAtomState');
       if (mode === 'abort') tx.abort();
     });
   });

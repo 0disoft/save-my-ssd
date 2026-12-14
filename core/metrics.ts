@@ -1,4 +1,5 @@
 import type { Counts, Snapshot, Traffic } from './observer.ts';
+import { reasons } from './safety.ts';
 
 export const stores = ['indexedDB', 'localStorage', 'sessionStorage'] as const;
 const fields = ['sets', 'adds', 'deletes', 'clears', 'succeeded', 'failed', 'compared', 'duplicates'] as const;
@@ -15,10 +16,14 @@ export function isSnapshot(data: unknown): data is Snapshot {
   if (!data || typeof data !== 'object' || Object.keys(data).length !== 11) return false;
   const s = data as Snapshot;
   const pilot = s.pilot;
-  if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 3 ||
+  if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 5 ||
       !['off', 'waiting', 'active', 'paused'].includes(pilot.state) ||
       !counter(pilot.adjusted) || !counter(pilot.writes) ||
       (pilot.state === 'off' && pilot.adjusted !== 0)) return false;
+  if (!counter(pilot.pending) || pilot.pending > Math.min(2, pilot.adjusted) ||
+      (pilot.pending && (!s.running || pilot.state !== 'active')) ||
+      (pilot.state === 'paused' ? typeof pilot.reason !== 'string' || !Object.hasOwn(reasons, pilot.reason)
+        : pilot.reason !== null)) return false;
   if (pilot.writes > s.indexedDB?.sets || (pilot.state === 'active' && !pilot.writes)) return false;
   if (!counter(s.elapsedMs) || !s.traffic || typeof s.traffic !== 'object' ||
       Object.keys(s.traffic).length !== stores.length) return false;

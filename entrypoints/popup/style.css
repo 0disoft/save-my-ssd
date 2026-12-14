@@ -58,3 +58,5 @@ body { max-height: 590px; overflow-y: auto }
 #experiment span { display: block; color: var(--warning); font-size: 12px; font-weight: 400 }
 #optimize { accent-color: var(--accent); margin: 0 4px 0 0 }
 #pilot-status { color: var(--accent); font-weight: 600; font-size: 12px }
+#safety, #status[data-state="safe"] { color: var(--warning) }
+#disable { margin-top: 9px; background: var(--paper); color: var(--accent); padding: 6px; font-size: 13px }
