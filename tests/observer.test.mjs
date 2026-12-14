@@ -102,6 +102,8 @@ for (const engine of [chromium, firefox]) {
     assert.deepEqual(end.indexedDB, {
       sets: 3, adds: 2, deletes: 1, clears: 2, succeeded: 5, failed: 3, compared: 0, duplicates: 0,
     });
+    assert.equal(end.traffic.indexedDB.completedBytes, 16);
+    assert.equal(end.traffic.indexedDB.bytes, 36);
     assert.equal(end.committed, 3);
     assert.equal(end.aborted, 1);
     assert.equal(await page.evaluate(() => window.orig[0] === Storage.prototype.setItem &&
@@ -132,7 +134,7 @@ for (const engine of [chromium, firefox]) {
 
 test('rejects malformed, excessive or inconsistent page statistics', () => {
   const row = { sets: 1, adds: 0, deletes: 0, clears: 0, succeeded: 1, failed: 0, compared: 0, duplicates: 0 };
-  const flow = { bytes: 1, exact: 1, sampled: 0, unknown: 0, idle: 0, repeats: 0, gapMs: 0,
+  const flow = { bytes: 1, completedBytes: 1, exact: 1, sampled: 0, unknown: 0, idle: 0, repeats: 0, gapMs: 0,
     candidates: 0, candidateBytes: 0 };
   const valid = { running: true, compare: false, intact: true, committed: 1, aborted: 0,
     light: false, automatic: false, background: { writes: 0, bytes: 0, idle: 0 },

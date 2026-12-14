@@ -15,7 +15,7 @@ function counter(n: unknown): n is number {
 export function isSnapshot(data: unknown): data is Snapshot {
   if (!data || typeof data !== 'object' || Object.keys(data).length !== 14) return false;
   const s = data as Snapshot;
-  if (typeof s.light !== 'boolean' || (s.light && (s.compare || s.pilot?.state !== 'off'))) return false;
+  if (typeof s.light !== 'boolean' || (s.light && s.compare)) return false;
   const bg = s.background;
   if (typeof s.automatic !== 'boolean' || !bg || typeof bg !== 'object' || Object.keys(bg).length !== 3 ||
       !counter(bg.writes) || !counter(bg.bytes) || !counter(bg.idle) || bg.idle > bg.writes) return false;
@@ -27,7 +27,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       (pilot.state === 'off' && pilot.adjusted !== 0)) return false;
   if (!counter(pilot.pending) || pilot.pending > Math.min(2, pilot.adjusted) ||
       (pilot.pending && (!s.running || pilot.state !== 'active')) ||
-      (pilot.state === 'paused' ? typeof pilot.reason !== 'string' || !Object.hasOwn(reasons, pilot.reason)
+      (pilot.state === 'paused' ? typeof pilot.reason !== 'string' || !reasons.includes(pilot.reason)
         : pilot.reason !== null)) return false;
   if (pilot.writes > s.indexedDB?.sets || (pilot.state === 'active' && !pilot.writes)) return false;
   if (!counter(s.elapsedMs) || !s.traffic || typeof s.traffic !== 'object' ||
@@ -53,13 +53,13 @@ export function isSnapshot(data: unknown): data is Snapshot {
 }
 
 function validTraffic(t: Traffic, row: Counts, db: boolean, elapsed: number) {
-  const fields = ['bytes', 'exact', 'sampled', 'unknown', 'idle', 'repeats', 'gapMs',
+  const fields = ['bytes', 'completedBytes', 'exact', 'sampled', 'unknown', 'idle', 'repeats', 'gapMs',
     'candidates', 'candidateBytes'] as const;
   if (!t || typeof t !== 'object' || Object.keys(t).length !== fields.length ||
       !fields.every(k => counter(t[k]))) return false;
   const measured = t.exact + t.sampled;
   const writes = measured + t.unknown;
-  return writes <= row.sets + row.adds && writes >= row.sets + row.adds - row.failed &&
+  return t.completedBytes <= t.bytes && (row.succeeded > 0 || !t.completedBytes) && writes <= row.sets + row.adds && writes >= row.sets + row.adds - row.failed &&
     (db || writes <= row.succeeded) && (measured > 0 || t.bytes === 0) &&
     t.idle <= writes && t.repeats <= Math.max(0, Math.min(row.sets, row.succeeded) - 1) &&
     t.gapMs <= elapsed * t.repeats && t.candidates <= t.repeats &&

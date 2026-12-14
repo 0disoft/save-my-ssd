@@ -12,6 +12,13 @@ Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에�
 
 이 명령은 태그 생성, 원격 푸시, 서명, 스토어 제출을 하지 않습니다. 정식 출시 전에는 실제 사이트의 정책 검증 자료, CPU 예산, 장시간 사용 결과와 Firefox 이탈 시 통계 누락을 검토하세요.
 
+## v1 전환과 복구
+
+- core/migration.ts는 이전 자동 설정 문자열을 monitoring과 grants가 있는 레코드로 전환하며 paused 키는 유지합니다. 이전 동의 식별자는 제거합니다. 준비 상태에서 중단되면 다음 워커 시작 때 재실행합니다.
+- 일별 통계 v3는 v1:origin:<origin>의 임의 ID와 v1:daily:<date>:<id>로 구성합니다. v0의 daily 키는 이전 통계로만 읽습니다. v7 관측기는 구형 v6 관측을 다음 제어·시작 때 중단합니다. 이미 열린 탭에는 새로고침이 필요할 수 있습니다.
+- 복구는 v1의 설정에서 실행합니다. 진단 모드와 일시 중지는 유지하고 자동 조정 승인과 신규 수집 동의를 제거합니다. 구형 바이너리로 직접 다운그레이드하면 새 기록의 삭제·제외 범위를 해석하지 못합니다.
+- tests/v1.test.mjs로 자정 경계, 중단, 동일 값, 세션 저장소 분리와 구형 관측 해제를 검사합니다. tests/history.test.mjs에서 중단된 전환을 단계별로 재개하고 tests/extension.test.mjs에서 동결 후 기록 삭제를 확인합니다.
+
 ## 정책 변경 절차
 
-core/registry.ts의 policies에 출처별 정책을 하나씩 등록하고 core/runtime.ts의 factories에 같은 ID의 실행기를 연결합니다. 백그라운드는 승인 문자열만 넘기며 MAIN에서 주소와 버전을 다시 검사합니다. adapters/chatgpt.ts의 draftPolicy에 검증일, 검토 자료, 버전, 지원 브라우저와 주소를 둡니다. 검증된 조건은 [실험 기록](benchmarks/chatgpt-v0.4.md)에서 확인합니다. 자산 서명이나 조정 방식을 변경할 때는 자료를 갱신하고 revision을 올립니다. 검증이 불충분하면 enabled를 false로 둡니다. 타이머·트랜잭션 재현 테스트와 이전 버전의 자동 설정이 진단으로 돌아가는 테스트를 다시 실행합니다. 새 규칙은 패키지 업데이트로만 배포합니다.
+core/registry.ts의 policies에 정책 ID와 revision, scope, action을 등록하고 core/runtime.ts의 factories에 같은 ID의 실행기를 연결합니다. 백그라운드는 승인 문자열만 넘기며 MAIN에서 주소와 버전을 다시 검사합니다. adapters/chatgpt.ts의 draftPolicy에 검증일, 검토 자료, 버전, 지원 브라우저와 주소를 둡니다. 검증된 조건은 [실험 기록](benchmarks/chatgpt-v0.4.md)에서 확인합니다. 자산 서명이나 조정 방식을 변경할 때는 자료를 갱신하고 revision을 올립니다. 검증이 불충분하면 enabled를 false로 둡니다. 타이머·트랜잭션 재현 테스트와 이전 버전의 자동 설정이 진단으로 돌아가는 테스트를 다시 실행합니다. 새 규칙은 패키지 업데이트로만 배포합니다.

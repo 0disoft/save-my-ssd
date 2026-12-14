@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHost, consent, day, recent, saveSummary, setHistory } from '../core/history.ts';
+import { changeHost, consent, day, recent, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
 import { mergeDaily, readDaily, validTotals } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
   indexedDB: 2, localStorage: 5, sessionStorage: 3, repeats: 3, candidateBytes: 50,
   adjusted: 0, lightSessions: 0, pilotSessions: 0, paused: 0, limited: 0 };
+const current = { ...totals, completed: 9, dbCompletedBytes: 15, localCompletedBytes: 80,
+  completedUnknown: 1, equalityUnknown: 3, unchanged: 1 };
 const first = crypto.randomUUID();
 const second = crypto.randomUUID();
 const save = (url, token, data, id = first, final = true) => saveSummary(url, token, data, id, day(), final);
@@ -68,60 +70,102 @@ test('local calendar includes today and the last 29 days across a leap day', () 
 });
 
 test('only bounded numeric totals for nonempty sessions are accepted', () => {
-  assert.ok(validTotals(totals));
-  for (const item of [{ calls: 0, failures: 0, unknown: 0 }, { unknown: 11 }, { failures: -1 },
+  assert.ok(validTotals(current));
+  for (const item of [{ completed: 10 }, { dbCompletedBytes: 21 }, { completedUnknown: 3 }, { calls: 0, failures: 0, unknown: 0 }, { unknown: 11 }, { failures: -1 },
     { bytes: Infinity }, { bytes: 0.1 }, { bytes: 4e12 }, { content: 'private' }]) {
-    assert.equal(validTotals({ ...totals, ...item }), false);
+    assert.equal(validTotals({ ...current, ...item }), false);
   }
 });
 
-test('history uses host totals and invalidates pending summaries on clear or disable', async t => {
-  const data = { language: 'en' };
-  const writes = [];
-  globalThis.browser = { storage: { local: {
-    get: async keys => keys === null ? { ...data } :
-      Object.fromEntries([].concat(keys).map(k => [k, data[k]])),
-    set: async values => { writes.push(values); Object.assign(data, values); },
-    remove: async keys => { for (const k of [].concat(keys)) delete data[k]; },
-  } } };
-  t.after(() => { delete globalThis.browser; });
-  const url = 'https://example.org:8443/private?query=test';
-  assert.equal(await save(url, 'missing', totals), false);
-  assert.equal(writes.length, 0);
-  await setHistory('enable');
-  const token = data[consent];
-  const expired = 'daily:' + day(-30) + ':example.org';
-  data[expired] = { ...totals, sessions: 1 };
-  assert.ok(await save(url, token, totals));
-  assert.ok(await save('http://example.org/', token, totals, second));
-  assert.equal(writes.length, 3);
-  const item = data['daily:' + day() + ':example.org'];
-  assert.deepEqual([item.sessions, item.calls, item.bytes, item.failures, item.unknown], [2, 20, 240, 2, 4]);
-  assert.equal(data[expired], undefined);
-  assert.equal(await save(url, token, totals), false);
-  assert.equal(writes.length, 3);
+function fixture(t, data) {
   const epochs = {};
-  browser.storage.session = { get: async () => epochs, set: async values => Object.assign(epochs, values) };
-  const other = 'https://other.org/';
-  const old = crypto.randomUUID();
-  assert.ok(await save(other, token, totals, old, false));
-  assert.equal(await changeHost('other.org/path', 'delete'), false);
-  assert.ok(await changeHost('other.org', 'delete'));
-  assert.equal(await save(other, token, totals, old), false);
-  assert.equal(await save(other, token, totals, crypto.randomUUID()), false);
-  assert.ok(await save(url, token, totals, crypto.randomUUID()));
-  assert.ok(await changeHost('other.org', 'exclude'));
-  const fresh = token + '/' + epochs['epoch:other.org'];
-  assert.equal(await save(other, fresh, totals), false);
-  assert.ok(await changeHost('other.org', 'allow'));
-  assert.equal(await save(other, token, totals), false);
-  assert.ok(await save(other, fresh, totals));
+  function storage(values) {
+    return {
+      get: async keys => keys === null ? { ...values } :
+        Object.fromEntries([].concat(keys).filter(k => Object.hasOwn(values, k)).map(k => [k, values[k]])),
+      set: async entry => Object.assign(values, entry),
+      remove: async keys => { for (const k of [].concat(keys)) delete values[k]; },
+    };
+  }
+  globalThis.browser = { storage: { local: storage(data), session: storage(epochs) } };
+  t.after(() => { delete globalThis.browser; });
+  return epochs;
+}
+
+test('origin totals are isolated and late reports cannot undo exact or host deletion', async t => {
+  const data = { language: 'en' };
+  const epochs = fixture(t, data);
+  const origin = 'https://example.org:8443';
+  const url = origin + '/private?query=test';
+  const other = 'http://example.org';
+  assert.equal(await save(url, 'missing', current), false);
+  await setHistory('enable');
+  const token = data[consent] + '//';
+  const expired = 'daily:' + day(-30) + ':example.org';
+  const legacy = 'daily:' + day() + ':example.org';
+  data[legacy] = data[expired] = { sessions: 1, bytes: 44, calls: 2, unknown: 0, failures: 0 };
+  await pruneHistory();
+  assert.equal(data[expired], undefined);
+  assert.ok(await save(url, token, current));
+  assert.ok(await save(other, token, current, second));
+  assert.equal(await save(url, token, current), false);
+  const mapping = address => data['v1:origin:' + address];
+  const row = address => data['v1:daily:' + day() + ':' + mapping(address)];
+  assert.notEqual(mapping(origin), mapping(other));
+  assert.equal(row(origin).calls, 10);
+  assert.equal(row(other).version, 3);
+  assert.doesNotMatch(JSON.stringify(data), /private|query/);
+  assert.equal(await changeHost(url, 'delete'), false);
+  assert.ok(await changeHost(origin, 'exclude'));
+  assert.equal(mapping(origin), undefined);
+  assert.ok(row(other));
+  assert.ok(data[legacy]);
+  assert.ok(await changeHost(origin, 'allow'));
+  assert.equal(await save(url, token, current), false);
+  const fresh = token + epochs['epoch:' + origin];
+  assert.ok(await save(url, fresh, current));
+  assert.ok(await changeHost('example.org', 'exclude'));
+  assert.equal(data[legacy], undefined);
+  assert.equal(mapping(other), undefined);
+  assert.equal(mapping(origin), undefined);
+  assert.equal(await save(url, fresh, current), false);
+  assert.ok(await changeHost('example.org', 'allow'));
+  assert.equal(await save(other, token, current), false);
+  const renewed = data[consent] + '/' + epochs['epoch:example.org'] + '/';
+  assert.ok(await save(other, renewed, current));
   await setHistory('clear');
-  assert.equal(await save(url, token, totals), false);
-  const current = data[consent];
-  assert.deepEqual(data, { language: 'en', [consent]: current });
-  assert.ok(await save(url, current, totals));
+  assert.equal(await save(other, renewed, current), false);
   await setHistory('disable');
-  assert.equal(await save(url, current, totals), false);
   assert.deepEqual(data, { language: 'en' });
+});
+
+test('migration resumes each interrupted stage and recovery never restores old grants or consent', async t => {
+  const { migrate } = await import('../core/migration.ts');
+  const key = 'auto:https://chatgpt.com';
+  for (const stop of [1, 2, 3, 4]) {
+    const data = { [key]: 'optimize@draft-pilot/2', 'paused:https://chatgpt.com': true,
+      'exclude:example.org': true, historyConsent: crypto.randomUUID(), language: 'en' };
+    fixture(t, data);
+    const local = browser.storage.local;
+    let writes = 0;
+    for (const method of ['set', 'remove']) {
+      const original = local[method];
+      local[method] = async value => {
+        await original(value);
+        if (++writes === stop) throw Error('worker suspended');
+      };
+    }
+    await assert.rejects(migrate());
+    await migrate();
+    assert.equal(data.historyConsent, undefined);
+    assert.equal(data[consent], undefined);
+    assert.deepEqual(data[key], { monitoring: 'detailed', grants: [], review: true });
+    assert.equal(data['paused:https://chatgpt.com'], true);
+    assert.equal(data['exclude:example.org'], true);
+    await setHistory('enable');
+    data[key].grants.push('draft-pilot/2/new-chat/delay-draft');
+    await migrate(true);
+    assert.equal(data[consent], undefined);
+    assert.deepEqual(data[key].grants, []);
+  }
 });

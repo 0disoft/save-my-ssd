@@ -1,4 +1,5 @@
-import type { Snapshot, Counts } from './observer.ts';
+import { journal } from './journal.ts';
+import type { Snapshot } from './observer.ts';
 import type { PolicyHandle } from '../core/registry.ts';
 import type { Meter } from '../observers/estimator.ts';
 import type { Hooks } from '../observers/hooks.ts';
@@ -7,7 +8,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
   now: () => number, started: number, slot: symbol, route: string | undefined, summaryEvent?: string | null) {
   const { pilot, automatic } = stats;
   const { pause } = draft;
-  let lastReport = '';
+  const log = journal(stats, summaryEvent, now, started);
   let inputs = 0;
   let comparable = !!route && !stats.light && !stats.compare;
   function input(event: Event) {
@@ -15,43 +16,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
         event.target.getAttribute('role') === 'textbox') inputs++;
   }
   function moved() { comparable = false; }
-  function report(final: boolean) {
-    if (!summaryEvent) return;
-    const count = (r: Counts) => r.sets + r.adds + r.deletes + r.clears;
-    const rows = [stats.indexedDB, stats.localStorage, stats.sessionStorage];
-    const calls = rows.reduce((n, r) => n + count(r), 0);
-    if (!calls) {
-      if (final) window.dispatchEvent(new CustomEvent(summaryEvent, { detail: 'F' }));
-      return;
-    }
-    const traffic = Object.values(stats.traffic);
-    const totals = {
-      calls, failures: rows.reduce((n, r) => n + r.failed, 0),
-      bytes: traffic.reduce((n, r) => n + r.bytes, 0),
-      unknown: traffic.reduce((n, r) => n + r.unknown, 0),
-      indexedDB: count(stats.indexedDB), localStorage: count(stats.localStorage),
-      sessionStorage: count(stats.sessionStorage),
-      dbBytes: stats.traffic.indexedDB.bytes, localBytes: stats.traffic.localStorage.bytes,
-      sessionBytes: stats.traffic.sessionStorage.bytes,
-      repeats: traffic.reduce((n, r) => n + r.repeats, 0),
-      candidateBytes: traffic.reduce((n, r) => n + r.candidateBytes, 0),
-      lightSessions: Number(stats.light), adjusted: pilot.adjusted, pilotSessions: Number(pilot.state !== 'off'),
-      paused: Number(pilot.state === 'paused'), limited: Number(!stats.intact),
-    };
-    if (!final) {
-      const signature = JSON.stringify(totals);
-      if (signature === lastReport) return;
-      lastReport = signature;
-    }
-    const db = stats.indexedDB;
-    const settled = count(db) === db.succeeded + db.failed;
-    const extra = final ? { idle: traffic.reduce((n, r) => n + r.idle, 0),
-      inputs: settled && comparable && location.href === route ? inputs : 0,
-      writes: pilot.writes } : {};
-    const detail = (final ? 'F' : 'C') + JSON.stringify({ ...totals, ...extra, durationMs: now() - started });
-    window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));
-  }
-  function checkpoint() { report(false); }
+  function checkpoint() { log.report(false, 0); }
   function hidden() { if (document.visibilityState === 'hidden') checkpoint(); }
   const navigation = (window as Window & { navigation?: EventTarget }).navigation;
   function stop() {
@@ -68,11 +33,11 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     }
     if (Reflect.get(window, slot) === snapshot) Reflect.deleteProperty(window, slot);
     window.removeEventListener('pagehide', stop, true);
-    window.removeEventListener('save-my-ssd:stop-auto-v6', stop, true);
+    window.removeEventListener('save-my-ssd:stop-auto-v7', stop, true);
     window.removeEventListener('beforeunload', checkpoint, true);
     document.removeEventListener('visibilitychange', hidden, true);
     navigation?.removeEventListener('navigate', checkpoint, true);
-    report(true);
+    log.report(true, comparable && location.href === route ? inputs : 0);
   }
   function snapshot(end: boolean, disable = false): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
@@ -99,7 +64,7 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
       navigation?.addEventListener('navigate', checkpoint, true);
     }
     window.addEventListener('pagehide', stop, { once: true, capture: true });
-    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v6', stop, { once: true, capture: true });
+    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v7', stop, { once: true, capture: true });
   }
-  return { start, snapshot, stop };
+  return { start, snapshot, stop, log };
 }

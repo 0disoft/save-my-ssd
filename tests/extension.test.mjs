@@ -25,7 +25,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     localStorage.setItem('draft', 'original');
     sessionStorage.clear();
   });
-  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false));
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
   assert.doesNotMatch(await evaluatePopup(''), /저장 API 호출 결과/);
@@ -36,7 +36,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
-  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v6')]), 'undefined');
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v7')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -75,7 +75,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.13.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.0.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -103,7 +103,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('#apply').click();
   await page.getByText(/권한 요청을 취소/).waitFor();
   assert.deepEqual(await page.evaluate(() => window.requested), ['https://claude.ai/*']);
-  assert.equal(await page.locator('#pilot-mode').isDisabled(), true);
+  assert.equal(await page.locator('#grants input').count(), 0);
   await page.locator('#policy-title').click();
   assert.deepEqual(await page.evaluate(() => [
     document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -198,11 +198,11 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     assert.match(enabled, /사이트 설정 · 자동 진단/);
     await page.goto('https://fixture.example:8888/other-port');
     await page.waitForLoadState('networkidle');
-    assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v6')]), 'undefined');
+    assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v7')]), 'undefined');
     await page.goto('https://fixture.example/next');
-    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
-    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).automatic));
-    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).light));
+    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
+    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false).automatic));
+    assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false).light));
     const control = await ctx.newPage();
     await control.goto(url.replace('popup.html', 'options.html'));
     control.setDefaultTimeout(5000);
@@ -212,7 +212,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.locator('#query').fill('fixture');
     await control.locator('#sites .pause').click();
     await control.getByText('재개', { exact: true }).waitFor();
-    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0);
     await control.locator('#sites .pause').click();
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
@@ -227,11 +227,11 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await closed;
     await cdp.detach();
     await page.reload();
-    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
     await control.locator('#enabled').check();
     await control.locator('#history').waitFor();
     const sample = async tab => {
-      await tab.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+      await tab.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
       await tab.evaluate(() => localStorage.setItem('test', 'abc'));
     };
     await page.bringToFront();
@@ -242,7 +242,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
       else await page.goto('https://fixture.example/doc-' + i);
     }
     const row = () => control.evaluate(async () =>
-      Object.entries(await chrome.storage.local.get(null)).find(([k]) => k.startsWith('daily:'))?.[1]);
+      Object.entries(await chrome.storage.local.get(null)).find(([k]) => k.startsWith('v1:daily:'))?.[1]);
     await control.waitForFunction(n => Number(document.querySelector('#calls').textContent) >= n, rounds);
     const daily = await row();
     t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
@@ -270,7 +270,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.locator('#empty').waitFor();
     // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.
     await control.evaluate(() => chrome.storage.local.remove('auto:https://fixture.example'));
-    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
     await control.evaluate(() => chrome.runtime.sendMessage({
       type: 'set-mode', origin: 'https://fixture.example', mode: 'off',
     }));
@@ -300,7 +300,7 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
     await options.evaluate(() => {
       window.changes = 0;
       chrome.storage.onChanged.addListener(changes => {
-        if (Object.keys(changes).some(k => k.startsWith('daily:'))) window.changes++;
+        if (Object.keys(changes).some(k => k.startsWith('v1:daily:'))) window.changes++;
       });
     });
     await tab.bringToFront();
@@ -324,9 +324,9 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.locator('#rows tr').waitFor();
   assert.equal(await options.evaluate(() => window.changes), 1);
   assert.equal(await options.locator('#calls').textContent(), '1,000');
-  assert.equal(await options.locator('#rows td').nth(1).innerText(), 'notes.example');
+  assert.equal(await options.locator('#rows td').nth(1).innerText(), 'https://notes.example');
   const settings = await options.evaluate(() => chrome.storage.local.get(null));
-  const recorded = Object.entries(settings).find(([key]) => key.startsWith('daily:'))[1];
+  const recorded = Object.entries(settings).find(([key]) => key.startsWith('v1:daily:'))[1];
   assert.equal(recorded.insight.detailedCalls, 1000);
   assert.equal(recorded.insight.repeats, 999);
   assert.doesNotMatch(JSON.stringify(settings), /secret|sensitive|draft|private/);
@@ -354,7 +354,11 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
       const d = new Date();
       d.setDate(d.getDate() - offset);
       const day = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-      for (let i = 0; i < 100; i++) data['daily:' + day + ':site' + i + '.example'] = item;
+      for (let i = 0; i < 100; i++) {
+        const key = 'v1:origin:https://site' + i + '.example';
+        data[key] ??= crypto.randomUUID();
+        data['v1:daily:' + day + ':' + data[key]] = item;
+      }
     }
     const start = performance.now();
     await chrome.storage.local.set(data);
@@ -367,7 +371,7 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   }, recorded);
   t.diagnostic('3000 rows, storage + render / filter ms ' + times.join(' / '));
   assert.equal(await options.locator('#rows tr').count(), 25);
-  assert.equal(await options.locator('#ranking strong').innerText(), 'site55.example');
+  assert.equal(await options.locator('#ranking strong').innerText(), 'https://site55.example');
   await options.locator('#dailyNext').click();
   assert.equal(await options.locator('#rows tr').count(), 5);
   await options.locator('#ranking summary').click();
@@ -411,7 +415,7 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
     await evaluatePopup((pilot ? "document.querySelector('#optimize').click();" : '') + click);
     await page.evaluate(() => write());
     await page.locator('div').focus();
-    if (pilot) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v6')](false).pilot.state === 'active');
+    if (pilot) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state === 'active');
     for (let j = 0; j < 10; j++) {
       await page.keyboard.insertText('x');
       if (!pilot || j < 9) await page.evaluate(() => clearTimeout(window.timer));
@@ -430,4 +434,50 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.equal(await options.locator('#before').innerText(), '0.400');
   assert.equal(await options.locator('#after').innerText(), '0.200');
   assert.equal(await options.locator('#delta').innerText(), '-50%');
+});
+
+
+test('installed options separate legacy history, require consent and freeze new records on recovery', { timeout: 20000 }, async t => {
+  let options;
+  const { evaluatePopup, page } = await openPopup(t, async (page, ctx, optionsURL) => {
+    options = await ctx.newPage();
+    options.setDefaultTimeout(5000);
+    await options.goto(optionsURL);
+    await options.locator('#sites p').waitFor();
+    await page.bringToFront();
+    await setupDraftFixture(page);
+  });
+  await evaluatePopup('');
+  const oldKey = await options.evaluate(async () => {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const key = 'daily:' + date + ':chatgpt.com';
+    await chrome.storage.local.set({ [key]: { calls: 22, failures: 0, sessions: 1, unknown: 0, bytes: 123 } });
+    return key;
+  });
+  await options.locator('#legacy summary').click();
+  assert.match(await options.locator('#oldRows').innerText(), /chatgpt.com.*22.*123 B/);
+  assert.equal(await options.locator('#enabled').isChecked(), false);
+  await options.locator('#enabled').check();
+  await options.locator('#empty').waitFor();
+  await page.bringToFront();
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  await page.evaluate(() => localStorage.setItem('key', 'ok'));
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  await options.locator('#ranking strong').waitFor();
+  assert.equal(await options.locator('#calls').innerText(), '1');
+  await options.bringToFront();
+  await options.locator('nav a[href="#settings"]').click();
+  options.on('dialog', dialog => dialog.accept());
+  await options.locator('details:has(#recover) summary').click();
+  await options.locator('#recover').click();
+  await options.waitForFunction(() => !document.querySelector('#enabled').checked);
+  const stored = await options.evaluate(() => chrome.storage.local.get(null));
+  assert.equal(stored[oldKey].calls, 22);
+  assert.equal(stored['v1:consent'], undefined);
+  assert.ok(Object.keys(stored).some(k => k.startsWith('v1:daily:')));
+  await options.locator('#clear').click();
+  await options.locator('#legacy').waitFor({ state: 'hidden' });
+  assert.equal(await options.evaluate(() => chrome.storage.local.get(null).then(data =>
+    Object.keys(data).some(k => k.startsWith('daily:') || k.startsWith('v1:daily:') || k.startsWith('v1:origin:')))), false);
 });

@@ -6,7 +6,7 @@ import { rank } from '../core/ranking.ts';
 import { day } from '../core/history.ts';
 
 const compare = rows => comparePolicy(rows, draftPolicy);
-const monitor = { calls: 30, indexedDB: 30, dbBytes: 2000, durationMs: 20000, failures: 0,
+const monitor = { calls: 30, indexedDB: 30, dbCompletedBytes: 2000, completedUnknown: 0, durationMs: 20000, failures: 0,
   pilotSessions: 0, adjusted: 0, repeats: 5, unknown: 0 };
 const pilot = { ...monitor, pilotSessions: 1, adjusted: 3 };
 const normal = { inputs: 20, writes: 15, idle: 2 };
@@ -21,7 +21,7 @@ test('only completed comparable cohorts contribute, never invent a zero or force
   assert.equal(result.adjusted, 0.5);
   assert.equal(result.difference.toFixed(1), '-33.3');
   assert.deepEqual(result.perMinute, [6000, 6000]);
-  const more = include(undefined, { ...pilot, unknown: 1 }, { ...normal, writes: 18 }, draftPolicy);
+  const more = include(undefined, { ...pilot, completedUnknown: 1 }, { ...normal, writes: 18 }, draftPolicy);
   const increase = compare([a, a, a, more, more, more]).result;
   assert.equal(increase.difference.toFixed(), '20');
   assert.equal(increase.perMinute, null);
@@ -39,10 +39,10 @@ test('only completed comparable cohorts contribute, never invent a zero or force
 
 test('host ranking handles partial coverage, missing measurements and date filters', () => {
   const date = day();
-  const item = { bytes: 500, legacySessions: 0, detail: { durationMs: 60000 },
+  const item = { bytes: 500, legacySessions: 0, detail: { durationMs: 60000, dbCompletedBytes: 500 },
     insight: include(undefined, monitor, normal, undefined) };
   const rows = [{ date, host: 'notes.example', item },
-    { date, host: 'older.example', item: { bytes: 900, legacySessions: 1 } },
+    { date, host: 'older.example', item: { bytes: 900, detail: { localCompletedBytes: 900 }, legacySessions: 1 } },
     { date: day(-1), host: 'notes.example', item }];
   assert.equal(rank(rows, [date], '', 'bytes').ranking[0].host, 'older.example');
   assert.deepEqual(rank(rows, [date], '', 'hour').ranking.map(r => r.value), [30000, null]);

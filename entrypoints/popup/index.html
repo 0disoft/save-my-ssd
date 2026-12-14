@@ -74,17 +74,47 @@
           <option value="off" data-en="Off">자동 실행 끔</option>
           <option value="diagnose" data-en="Monitor · Light">자동 진단 · 경량</option>
           <option value="detailed" data-en="Monitor · Detailed">자동 진단 · 상세</option>
-          <option value="optimize" id="pilot-mode" data-en="Monitor + draft timing" hidden disabled>진단 + 초안 간격 조정</option>
         </select>
         <button id="apply" type="button" data-en="Apply">적용</button>
       </div>
       <p data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
+      <div id="grants"></div>
       <p id="risk" hidden data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits.">새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
       <p role="status" id="policy-feedback"></p>
     </details>
     <p class="notice" data-en="Payload and simulated reductions do not measure disk writes or savings.">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
   </main>
+  <div hidden>
+    <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring to count storage calls on this page.">관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.</span></div>
+    <div id="state-partial"><b data-en="Limited">일부 제한</b><span data-en="Browser settings may restrict some storage APIs.">브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.</span></div>
+    <div id="state-blocked"><b data-en="Unavailable">확인 제한</b><span data-en="No storage APIs detected. Check site permissions.">저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.</span></div>
+    <div id="state-unavailable"><b data-en="Unavailable">접근 불가</b><span data-en="Reopen this popup on a regular web page.">일반 웹페이지에서 팝업을 다시 열어 주세요.</span></div>
+    <div id="state-denied"><b data-en="Access denied">확인 실패</b><span data-en="Check site permissions. Reload the page to end monitoring.">사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.</span></div>
+    <div id="state-unsupported"><b data-en="Unsupported">대상 외</b><span data-en="Open an HTTP or HTTPS site outside browser pages and extension stores.">일반 HTTP·HTTPS 웹페이지에서 사용할 수 있습니다. 브라우저 내부 페이지와 확장 스토어는 제외됩니다.</span></div>
+    <div id="state-changed"><b data-en="Tab changed">탭 변경</b><span data-en="The page changed. Check this tab again.">페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.</span></div>
+    <div id="state-running"><b data-en="Monitoring">관측 중</b><span data-en="Monitoring continues after closing this popup. Reopen it for updated results.">팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.</span></div>
+    <div id="state-limited"><b data-en="Limited">관측 제한</b><span data-en="Some calls may be missing. Reload the page and start again.">일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.</span></div>
+    <div id="state-safe"><b data-en="Safe mode">안전 모드</b><span data-en="The site controls draft timing. Monitoring continues.">저장 간격은 사이트가 정합니다. 관측만 계속합니다.</span></div>
+    <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="Final counts. A new session starts at zero.">마지막 집계입니다. 다시 시작하면 0부터 집계합니다.</span></div>
+    <span id="reason-manual" data-en="You disabled draft timing.">직접 간격 조정을 해제했습니다.</span>
+    <span id="reason-conflict" data-en="Another monitored tab was detected. Use one tab at a time.">같은 사이트에서 다른 관측 탭을 감지했습니다. 한 탭에서만 관측하세요.</span>
+    <span id="reason-coordination" data-en="Could not check for other tabs.">탭 간 충돌 여부를 확인할 수 없습니다.</span>
+    <span id="reason-navigation" data-en="The page or conversation changed.">페이지가 이동하거나 대화 주소가 바뀌었습니다.</span>
+    <span id="reason-offline" data-en="You are offline. Check your connection.">네트워크 연결이 끊겼습니다. 연결 상태를 확인하세요.</span>
+    <span id="reason-lifecycle" data-en="The tab was frozen or restored.">탭이 정지되거나 복원됐습니다.</span>
+    <span id="reason-schema" data-en="The storage format changed.">저장소 형식이 확인한 버전과 다릅니다.</span>
+    <span id="reason-reset" data-en="A storage reset or deletion was detected.">대상 저장소의 삭제 또는 초기화를 감지했습니다.</span>
+    <span id="reason-assets" data-en="Script version differs from the reviewed build.">검증한 스크립트 버전과 다릅니다.</span>
+    <span id="reason-scheduler" data-en="The draft scheduler changed.">초안 저장 예약 방식이 달라졌습니다.</span>
+    <span id="reason-changed" data-en="Monitoring changed or became unreliable.">관측 코드가 교체되거나 일부 동작을 확인하지 못했습니다.</span>
+    <span id="reason-quota" data-en="Storage is full. Keep a separate copy of your draft.">저장 공간이 부족합니다. 초안을 별도로 보존하세요.</span>
+    <span id="reason-denied" data-en="Check site storage permissions.">사이트의 저장 권한을 확인하세요.</span>
+    <span id="reason-aborted" data-en="Storage transaction aborted. Check your draft.">저장 트랜잭션이 중단됐습니다. 초안을 확인하세요.</span>
+    <span id="reason-storage" data-en="Storage error. Check your draft.">저장 오류가 발생했습니다. 초안을 확인하세요.</span>
+    <span id="reason-timeout" data-en="Could not confirm a completed save. Check your draft.">예약 실행 후 대상 저장 완료를 확인하지 못했습니다. 초안을 확인하세요.</span>
+    <span id="reason-callback" data-en="Could not run the site’s draft save. Check your draft.">사이트의 초안 저장을 실행하지 못했습니다. 초안을 확인하세요.</span>
+  </div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

@@ -3,12 +3,12 @@ import { dailyPrefix, day } from './history.ts';
 
 export type Entry = { host: string; date: string; item: Daily };
 export type Sort = 'bytes' | 'hour' | 'repeat' | 'idle';
-export function entry(key: string, value: unknown): Entry | null {
+export function entry(key: string, value: unknown, origins: Map<string, string>): Entry | null {
   if (!key.startsWith(dailyPrefix)) return null;
   const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
-  const host = key.slice(dailyPrefix.length + 11);
+  const host = origins.get(key.slice(dailyPrefix.length + 11));
   const item = readDaily(value);
-  return item && host ? { host, date, item } : null;
+  return item?.version === 3 && host ? { host, date, item } : null;
 }
 
 export function rank(entries: Iterable<Entry>, days: string[], query: string, sort: Sort) {
@@ -23,7 +23,7 @@ export function rank(entries: Iterable<Entry>, days: string[], query: string, so
     if (date < oldest || !selected.has(date) || !host.includes(search)) continue;
     rows.push(row);
     const h = hosts.get(host) ?? { bytes: 0, ms: 0, legacy: 0, detailed: 0, repeats: 0, idle: 0, measured: 0 };
-    h.bytes += item.bytes;
+    h.bytes += (item.detail?.dbCompletedBytes ?? 0) + (item.detail?.localCompletedBytes ?? 0);
     h.ms += item.detail?.durationMs ?? 0;
     h.legacy += item.legacySessions;
     h.detailed += item.insight?.detailedCalls ?? 0;

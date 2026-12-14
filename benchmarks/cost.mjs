@@ -95,7 +95,7 @@ export async function measureDraft(browser) {
     await setupDraftFixture(page);
     await invoke(page, observe, ['chatgpt.com', 'start', enabled ? approval : null]);
     await page.evaluate(() => write());
-    if (enabled) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v6')](false).pilot.state === 'active');
+    if (enabled) await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state === 'active');
     await page.locator('div').focus();
     const start = performance.now();
     for (let i = 0; i < 20; i++) {

@@ -13,7 +13,7 @@ test('generic origins are normalized without paths, wildcard access or special s
   for (const url of ['about:blank', 'ftp://ftp.example', 'file:///doc', 'chrome-extension://id/page',
     'blob:https://chatgpt.com/id', 'https://*.example/', 'https://user@example.org']) assert.equal(webSite(url), undefined);
   for (const url of ['http://chatgpt.com/', 'https://chatgpt.com.evil/', 'https://chatgpt.com:8888/']) {
-    assert.equal(modeFor(webSite(url), 'optimize', 'chrome'), 'off');
+    assert.equal(modeFor('optimize'), 'off');
   }
 });
 
@@ -108,21 +108,23 @@ for (const engine of ['chrome', 'firefox']) {
     assert.deepEqual(data, {});
     assert.ok(!grants.has('https://broken.example/*'));
     grants.add('https://chatgpt.com/*');
-    assert.equal(await save('optimize', 'https://chatgpt.com'), engine === 'chrome');
+    const approve = () => send(popup, { type: 'set-mode', origin: 'https://chatgpt.com', mode: 'detailed', grants: ['draft-pilot/2/new-chat/delay-draft'] });
+    assert.equal(await save('optimize', 'https://chatgpt.com'), false);
+    assert.equal(await approve(), engine === 'chrome');
     if (engine === 'chrome') {
       await start({ ...tab, url: 'https://chatgpt.com/c/id' });
       assert.equal(starts.at(-1)[2], null);
       await start({ ...tab, url: 'https://chatgpt.com/' });
-      assert.equal(starts.at(-1)[2], 'optimize@draft-pilot/2');
+      assert.equal(starts.at(-1)[2], 'draft-pilot/2/new-chat/delay-draft');
       for (const old of ['optimize', 'optimize@draft-pilot/0']) {
         data['auto:https://chatgpt.com'] = old;
         restart();
         assert.equal(await start({ ...tab, url: 'https://chatgpt.com/' }), true);
         assert.equal(starts.at(-1)[2], null);
       }
-      assert.equal(await save('optimize', 'https://chatgpt.com'), true);
+      assert.equal(await approve(), true);
       assert.equal(await start({ ...tab, url: 'https://chatgpt.com/' }), true);
-      assert.equal(starts.at(-1)[2], 'optimize@draft-pilot/2');
+      assert.equal(starts.at(-1)[2], 'draft-pilot/2/new-chat/delay-draft');
     }
   });
 }

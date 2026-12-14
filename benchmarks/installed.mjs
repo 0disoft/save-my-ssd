@@ -1,3 +1,4 @@
+import { grant, policies } from '../core/registry.ts';
 // Disposable profiles only. Sample file length changes, never profile contents.
 import assert from 'node:assert/strict';
 import { cp, readFile, writeFile, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
@@ -14,7 +15,7 @@ const tabs = Number(process.env.SMS_TABS || 1);
 const kib = Number(process.env.SMS_KIB || 250);
 assert.ok([1, 3, 10].includes(tabs) && [250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
-const active = 'window[Symbol.for("save-my-ssd.observer.v6")]';
+const active = 'window[Symbol.for("save-my-ssd.observer.v7")]';
 const snapshot = active + '?.(false)';
 
 async function files(root) {
@@ -52,9 +53,9 @@ async function chrome(t, mode) {
     const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
     page = ctx.pages()[0];
     await page.goto('chrome-extension://' + id + '/options.html');
-    assert.equal(await page.evaluate(mode => chrome.runtime.sendMessage({
-      type: 'set-mode', origin: 'https://chatgpt.com', mode,
-    }), mode), true);
+    assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
+      type: 'set-mode', origin: 'https://chatgpt.com', mode, grants,
+    }), {mode: 'detailed', grants: mode === 'optimize' ? [grant(policies[0])] : []}), true);
     await setupDraftFixture(page);
   } else {
     const popup = await openPopup(t, page => setupDraftFixture(page), undefined, profile);

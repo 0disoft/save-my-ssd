@@ -1,9 +1,10 @@
+import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
 import { grant, policyFor } from '../core/registry';
-import { entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
+import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
-import { changeHost, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
+import { changeHost, needsPrune, prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
 
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
@@ -13,12 +14,12 @@ async function policies() {
   const keys = (await local.getKeys()).filter(k => k.startsWith('auto:') || k.startsWith('paused:'));
   return local.get(keys);
 }
-const list = async () => entries(await policies(), engine);
+const list = async () => entries(await policies());
 
 async function reconcile(removed: string[] = []) {
   const wanted = new Map<string, ReturnType<typeof registration>>();
   const settings = await policies();
-  for (const site of entries(settings, engine)) {
+  for (const site of entries(settings)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
       await browser.storage.local.remove(keyFor(site));
       if (settings[pauseKey(site)]) await browser.storage.local.remove(pauseKey(site));
@@ -37,9 +38,9 @@ async function reconcile(removed: string[] = []) {
   for (const script of wanted.values()) await browser.scripting.registerContentScripts([script]);
 }
 
-async function update(origin: string, value: unknown) {
+async function update(origin: string, value: unknown, grants: unknown = []) {
   const site = webSite(origin);
-  if (!site || site.origin !== origin || modeFor(site, value, engine) !== value) return false;
+  if (!site || site.origin !== origin || modeFor(value) !== value || !Array.isArray(grants)) return false;
   const key = keyFor(site);
   if (value === 'off') {
     await browser.storage.local.remove(key);
@@ -52,11 +53,13 @@ async function update(origin: string, value: unknown) {
   }
   if (!await allowed(site)) return false;
   const previous = (await browser.storage.local.get(key))[key];
-  const stored = value === 'optimize' ? grant(policyFor(origin, engine)!) : value;
+  const stored = { monitoring: value, grants };
+  if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
   await browser.storage.local.set({ [key]: stored });
   try {
     await reconcile();
-    return (await browser.storage.local.get(key))[key] === stored;
+    const result = (await browser.storage.local.get(key))[key];
+    return savedMode(site, result) === value && JSON.stringify(approvals(site, result, engine)) === JSON.stringify(grants);
   } catch {
     if (previous === undefined) await browser.storage.local.remove(key);
     else await browser.storage.local.set({ [key]: previous });
@@ -71,7 +74,7 @@ async function setPaused(origin: string, paused: boolean) {
   const site = webSite(origin);
   if (!site || site.origin !== origin || !await allowed(site)) return false;
   const key = keyFor(site);
-  if (savedMode(site, (await browser.storage.local.get(key))[key], engine) === 'off') return false;
+  if (savedMode(site, (await browser.storage.local.get(key))[key]) === 'off') return false;
   if (paused) await browser.storage.local.set({ [pauseKey(site)]: true });
   else await browser.storage.local.remove(pauseKey(site));
   try {
@@ -88,9 +91,10 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
   const settings = await browser.storage.local.get([key, pauseKey(site)]);
-  const mode = savedMode(site, settings[key], engine);
+  const mode = savedMode(site, settings[key]);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
-  const pilot = mode === 'optimize' && policyFor(url, engine);
+  const policy = policyFor(url, engine);
+  const pilot = policy && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin);
   if (!current()) return false;
@@ -102,21 +106,26 @@ async function start(url: string, tabId: number, current: () => boolean) {
 }
 
 // Share one packaged engine between toolbar starts and automatic starts.
-async function manualStart(tabId: number, origin: string, command: 'start' | 'compare', enable: boolean) {
+async function manualStart(tabId: number, origin: string, command: 'start' | 'compare', approval: unknown) {
   const tab = await browser.tabs.get(tabId);
   const site = tab.url && webSite(tab.url);
   if (!site || !tab.active || site.origin !== origin) return null;
-  const policy = enable && policyFor(tab.url!, engine);
+  const policy = policyFor(tab.url!, engine);
   const event = tab.incognito ? null : await prepareSummary(tabId, origin);
   const [frame] = await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, command, policy ? grant(policy) : null, site.protocol, false, event],
+    args: [site.host, command, policy && approval === grant(policy) ? grant(policy) : null, site.protocol, false, event],
   });
   return frame?.result ?? null;
 }
 
 export default defineBackground(() => {
-  const enqueue = createDispatch();
+  const dispatch = createDispatch();
+  let ready = false;
+  const enqueue = (work: () => Promise<unknown>, key?: string) => dispatch(async () => {
+    if (!ready) { await migrate(); ready = true; }
+    return work();
+  }, key);
   const pending = new Map<number, object>();
   // MV3 workers can be recreated without onStartup. Repair registrations before
   // handling the first request, including after an interrupted settings change.
@@ -135,21 +144,32 @@ export default defineBackground(() => {
     if (sender.id !== browser.runtime.id || sender.tab?.incognito) return;
     if (sender.url === browser.runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
         Number.isInteger(message.tabId) && ['start', 'compare'].includes(message.command)) {
-      void enqueue(() => manualStart(message.tabId, message.origin, message.command, message.enable === true),
+      void enqueue(() => manualStart(message.tabId, message.origin, message.command, message.approval),
         'tab:' + message.tabId).then(reply);
       return true;
     }
     const tabId = sender.tab?.id;
-    const options = sender.url === browser.runtime.getURL('/options.html');
+    const options = sender.url?.split('#')[0] === browser.runtime.getURL('/options.html');
     if (options && message?.type === 'pause' && typeof message.origin === 'string' && typeof message.paused === 'boolean') {
       void enqueue(() => setPaused(message.origin, message.paused)).then(reply);
       return true;
     }
-    if (message?.type === 'summary' && sender.frameId === 0 && sender.url && tabId != null) {
+    if (message?.type === 'summary-v1' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
       if (!webSite(url)) return;
+      if (needsPrune()) void enqueue(() => pruneHistory());
       void enqueue(() => saveSummary(url, message.token, message.totals, message.id,
         message.date, message.final, message.acknowledged, message.extra, engine), 'history:' + new URL(url).hostname).then(reply);
+      return true;
+    }
+    if (options && message?.type === 'recover') {
+      void enqueue(async () => {
+        ready = false;
+        await migrate(true);
+        ready = true;
+        await reconcile();
+        return true;
+      }).then(reply);
       return true;
     }
     if (options && message?.type === 'host-history' && ['delete', 'exclude', 'allow'].includes(message.action)) {
@@ -173,7 +193,7 @@ export default defineBackground(() => {
     }
     if (message?.type === 'set-mode' && (options || sender.url === browser.runtime.getURL('/popup.html')) &&
         typeof message.origin === 'string') {
-      void enqueue(() => update(message.origin, message.mode)).then(reply);
+      void enqueue(() => update(message.origin, message.mode, message.grants)).then(reply);
       return true;
     }
   });

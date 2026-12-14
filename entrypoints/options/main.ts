@@ -1,19 +1,19 @@
+import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, t } from '../../ui/i18n';
-import { entries, keyFor, modeFor, savedMode, pauseKey, type Mode } from '../../core/policies';
+import { entries, keyFor, savedMode, pauseKey, type Mode } from '../../core/policies';
 import { initHistory, updateHistory, renderHistory } from './history';
 
 const id = (name: string) => document.getElementById(name)!;
 const enabled = id('enabled') as HTMLInputElement;
 const query = id('query') as HTMLInputElement;
 const lang = id('language') as HTMLSelectElement;
-const engine = import.meta.env.BROWSER;
 const notice = (text: string) => { id('notice').textContent = text; };
 const error = () => notice(t('저장하지 못했습니다. 권한과 저장 공간을 확인하세요.', 'Could not save. Check permissions and available space.'));
 let data: Record<string, unknown> = {};
 
 function renderSites() {
   const container = id('sites');
-  const sites = entries(data, engine).sort((a, b) => a.origin.localeCompare(b.origin));
+  const sites = entries(data).sort((a, b) => a.origin.localeCompare(b.origin));
   id('count').textContent = String(sites.length);
   id('siteHint').hidden = query.parentElement!.hidden = !sites.length;
   const found = sites.filter(site => site.origin.includes(query.value.toLowerCase().trim()));
@@ -33,30 +33,30 @@ function renderSites() {
     actions.className = 'actions';
     const select = document.createElement('select');
     select.setAttribute('aria-label', site.origin + t(' 실행 모드', ' mode'));
-    const current = savedMode(site, data[keyFor(site)], engine);
-    if (current === 'diagnose' && data[keyFor(site)] !== 'diagnose') {
+    const current = savedMode(site, data[keyFor(site)]);
+    if ((data[keyFor(site)] as {review?: boolean})?.review) {
       name.append(t(' · 정책 변경으로 진단만 실행', ' · Policy changed, monitoring only'));
     }
     const labels: Record<Mode, string> = {
       diagnose: t('자동 진단 · 경량', 'Monitor · Light'), detailed: t('자동 진단 · 상세', 'Monitor · Detailed'),
-      optimize: t('진단 + 초안 간격 조정', 'Monitor + draft timing'),
       off: t('끄고 권한 반납', 'Disable and release access'),
     };
-    for (const value of ['diagnose', 'detailed', 'optimize', 'off'] as const) {
-      if (modeFor(site, value, engine) === value) select.add(new Option(labels[value], value));
+    for (const value of ['diagnose', 'detailed', 'off'] as const) {
+      select.add(new Option(labels[value], value));
     }
     select.value = current;
     const save = document.createElement('button');
     save.textContent = t('적용', 'Apply');
     save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
     save.disabled = true;
-    select.onchange = () => { save.disabled = select.value === current; };
+    const selected = grantControls(actions, site, data[keyFor(site)], select, save);
     save.onclick = async () => {
-      if (select.value === 'optimize' && !confirm(t('새 채팅에서 초안 저장 간격이 1초로 늘어납니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 적용할까요?',
+      const grants = selected();
+      if (grants.length && !confirm(t('새 채팅에서 초안 저장 간격이 1초로 늘어납니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 적용할까요?',
         'Draft saves may be delayed to one second in new chats. A crash could lose recent edits. Apply?'))) return;
       save.disabled = select.disabled = true;
       try {
-        const ok = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: select.value });
+        const ok = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: select.value, grants });
         if (!ok) throw Error();
         notice(site.origin + ' · ' + labels[select.value as Mode]);
         await load();
@@ -119,6 +119,15 @@ async function init() {
   };
   enabled.onchange = () => changeHistory(enabled.checked ? 'enable' : 'disable');
   id('clear').onclick = () => changeHistory('clear');
+  id('recover').onclick = async () => {
+    if (!confirm(t('자동 조정 승인을 해제하고 기록 보관을 중단할까요? 기존 기록은 유지합니다. 열린 탭은 새로고침하세요.',
+      'Revoke timing approvals and freeze history? Existing records stay. Reload open tabs.'))) return;
+    try {
+      if (!await browser.runtime.sendMessage({ type: 'recover' })) throw Error();
+      await load();
+      notice(t('진단 전용으로 복구했습니다.', 'Monitoring only.'));
+    } catch { error(); }
+  };
   query.oninput = renderSites;
   initHistory();
   await browser.runtime.sendMessage({ type: 'history', action: 'prune' });

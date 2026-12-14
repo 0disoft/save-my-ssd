@@ -25,16 +25,21 @@
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
         </div>
-        <p data-en="Keep up to 30 days on this device. Turning this off deletes all history.">이 기기에 최대 30일간 보관합니다. 끄면 기록이 모두 삭제됩니다.</p>
+        <p data-en="Keep site origins (including ports) and totals on this device for 30 days. Turning off deletes history.">사이트 주소(프로토콜·포트 포함)와 통계를 이 기기에 30일간 보관합니다. 끄면 전체 기록이 삭제됩니다.</p>
         <details>
           <summary data-en="What gets saved?">보관 항목</summary>
-          <p data-en="New sessions are grouped by first report date. Only hostnames, totals and random session IDs are stored. Private windows are excluded.">켠 뒤 시작한 관측을 첫 집계일 기준으로 묶습니다. 호스트명, 합계, 중복 방지용 임의 세션 ID만 보관하며 비공개 창은 제외합니다.</p>
+          <p data-en="New activity is grouped by local day. Random IDs prevent duplicates. No paths, text or private windows.">켠 뒤부터 활동일별로 집계하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
         </details>
         <details class="exclusions">
-          <summary data-en="Excluded hosts">기록 제외 호스트</summary>
-          <p data-en="Excluding deletes this host’s history and prevents new history. Monitoring can continue. This applies to all ports and both protocols.">제외하면 해당 호스트의 기록을 지우고 이후 기록도 보관하지 않습니다. 관측은 계속할 수 있습니다. 모든 포트와 HTTP·HTTPS에 적용합니다.</p>
-          <form id="excludeForm" class="filters"><label><span data-en="Hostname">호스트</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button data-en="Exclude">기록 제외</button></form>
+          <summary data-en="Manage history">주소별 기록 관리</summary>
+          <p data-en="Enter an origin or a bare host for all ports and protocols. Excluding also deletes records.">주소 하나 또는 호스트 전체를 지정하세요. 예를 들어 https://example.com:8443은 해당 주소만, example.com은 모든 포트와 프로토콜에 적용됩니다. 제외하면 기록도 지워집니다.</p>
+          <form id="excludeForm" class="filters"><label><span data-en="Origin">주소</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button id="removeScope" class="danger" data-en="Delete">삭제</button><button data-en="Exclude">기록 제외</button></form>
           <div id="excluded"></div>
+        </details>
+        <details id="legacy" hidden>
+          <summary data-en="Previous host history">이전 호스트 통계</summary>
+          <p data-en="First report date, calls and requested bytes. Completed sizes unavailable. Turn on daily totals to start new records.">첫 집계일 기준 호출 수와 요청량입니다. 완료량은 미측정입니다. 새 기록은 보관을 다시 켠 뒤부터 시작합니다.</p>
+          <div id="oldRows" class="scroll"></div>
         </details>
         <button id="clear" class="danger" data-en="Delete all history" hidden>전체 기록 삭제</button>
       </div>
@@ -43,6 +48,7 @@
         <p id="siteHint" data-en="Changes stop monitoring until the next visit.">설정을 바꾸면 자동 관측이 멈추고 다음 방문부터 적용됩니다.</p>
         <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
         <div id="sites"></div>
+        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
       </div>
     </section>
     <section id="activity" hidden>
@@ -63,14 +69,14 @@
       <div id="history" hidden>
         <div class="filters" id="filters" hidden>
           <label><span data-en="Through">종료일</span><input type="date" id="until"></label>
-          <label><span data-en="Hostname">호스트</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
+          <label><span data-en="Origin">주소</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
           <button id="reset" class="secondary" data-en="Reset filters">필터 초기화</button>
         </div>
         <p id="empty" data-en="No reports in this period.">이 기간에 집계된 기록이 없습니다.</p>
         <div id="results" hidden>
           <div class="panel overview">
             <dl>
-              <div><dt data-en="Estimated payload">추정 요청량</dt><dd id="bytes"></dd></div>
+              <div><dt data-en="Est. completed">완료량 추정</dt><dd id="bytes"></dd></div>
               <div><dt data-en="Write calls">저장 호출</dt><dd id="calls"></dd></div>
               <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
             </dl>
@@ -79,15 +85,15 @@
             <details class="help">
               <summary data-en="How estimates work">집계 기준</summary>
               <p id="quality"></p>
-              <p data-en="Estimates exclude unknown sizes and do not measure disk writes. Abrupt closure can leave gaps.">크기를 알 수 없는 요청은 제외합니다. 실제 디스크 쓰기량과 다르며 갑작스러운 종료 시 기록이 누락될 수 있습니다.</p>
-              <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed v0.12+ sessions, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 v0.12 이후 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
+              <p data-en="Completed estimates include IndexedDB and localStorage only. Known unchanged values and unknown sizes are excluded. Not disk writes.">완료량은 IndexedDB와 localStorage에서 성공한 요청의 추정치입니다. 확인된 동일 값과 미산출 크기는 제외합니다. 실제 디스크 쓰기량과 다릅니다.</p>
+              <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 요청량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
             </details>
           </div>
           <div class="panel breakdown">
             <div class="line">
               <h2 data-en="By site">사이트별 활동</h2>
               <select id="sort" aria-label="정렬" data-label="Sort by">
-                <option value="bytes" data-en="Estimated payload">추정 요청량</option>
+                <option value="bytes" data-en="Est. completed">완료량 추정</option>
                 <option value="hour" data-en="Per hour">시간당 요청량</option>
                 <option value="repeat" data-en="Repeat rate">반복 비율</option>
                 <option value="idle" data-en="Idle writes">유휴 요청</option>
@@ -110,8 +116,8 @@
             <summary data-en="Daily history">일별 기록</summary>
             <div class="scroll">
               <table>
-                <caption data-en="Daily totals per hostname">호스트별 일일 합계</caption>
-                <thead><tr><th data-en="Date">날짜</th><th data-en="Hostname">호스트</th><th data-en="Calls">호출</th><th data-en="Estimate">추정량</th><th data-en="Unknown">미산출</th><th data-en="Failed">실패</th></tr></thead>
+                <caption data-en="Daily totals per origin">주소별 일일 합계</caption>
+                <thead><tr><th data-en="Date">날짜</th><th data-en="Origin">주소</th><th data-en="Calls">호출</th><th data-en="Est. completed">완료량</th><th data-en="Unknown">미산출</th><th data-en="Failed">실패</th></tr></thead>
                 <tbody id="rows"></tbody>
               </table>
             </div>

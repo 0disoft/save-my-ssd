@@ -5,7 +5,7 @@ export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: nu
 export type Counts = { sets: number; adds: number; deletes: number; clears: number;
   succeeded: number; failed: number; compared: number; duplicates: number };
 export type Traffic = {
-  bytes: number; exact: number; sampled: number; unknown: number; idle: number;
+  bytes: number; completedBytes: number; exact: number; sampled: number; unknown: number; idle: number;
   repeats: number; gapMs: number; candidates: number; candidateBytes: number;
 };
 export type Snapshot = {
@@ -26,12 +26,11 @@ export type Snapshot = {
 };
 
 // Send only a small control function for an already installed observer.
-// v0.12 observers in open tabs have no confirmation flag.
 export function control(host: string, command: 'read' | 'stop' | 'disable', protocol: string): Snapshot | null {
   if (window !== top || location.host !== host || location.protocol !== protocol) return null;
-  const current = Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'));
+  Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
+  const current = Reflect.get(window, Symbol.for('save-my-ssd.observer.v7'));
   const result = typeof current === 'function' ? current(command === 'stop', command === 'disable') : null;
-  if (result?.pilot && !('confirmed' in result.pilot)) result.pilot.confirmed = false;
   return result;
 }
 

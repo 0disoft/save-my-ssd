@@ -1,31 +1,34 @@
 import { webSite, type WebSite } from '../adapters/generic.ts';
-import { forOrigin, grant, policyFor } from './registry.ts';
+import { available, grant, policies } from './registry.ts';
 
-export type Mode = 'off' | 'diagnose' | 'detailed' | 'optimize';
+export type Mode = 'off' | 'diagnose' | 'detailed';
 export const prefix = 'auto:';
 export const keyFor = (site: WebSite) => prefix + site.origin;
 export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
 
-export function modeFor(site: WebSite, value: unknown, browserName: string): Mode {
-  if (value === 'optimize' && policyFor(site.origin, browserName)) return value;
+export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[] };
+export function modeFor(value: unknown): Mode {
   return value === 'diagnose' || value === 'detailed' ? value : 'off';
 }
 
-// A saved grant covers only the reviewed revision. Legacy settings retain diagnosis.
-export function savedMode(site: WebSite, value: unknown, browserName: string): Mode {
-  const policy = policyFor(site.origin, browserName);
-  if (policy && value === grant(policy)) return 'optimize';
-  if (forOrigin(site.origin) && typeof value === 'string' &&
-      (value === 'optimize' || value.startsWith('optimize@'))) return 'diagnose';
-  return value === 'diagnose' || value === 'detailed' ? value : 'off';
+export function savedMode(site: WebSite, value: unknown): Mode {
+  if (typeof value === 'string' && (value === 'optimize' || value.startsWith('optimize@')) &&
+      policies.some(p => new URL(p.url).origin === site.origin)) return 'detailed';
+  return modeFor(typeof value === 'object' && value ? (value as Settings).monitoring : value);
 }
 
-export function entries(settings: Record<string, unknown>, browserName: string) {
+export function approvals(site: WebSite, value: unknown, browser: string) {
+  const list = (value as Settings | undefined)?.grants;
+  if (!Array.isArray(list) || savedMode(site, value) === 'off') return [];
+  return available(site.origin, browser).map(grant).filter(g => list.includes(g));
+}
+
+export function entries(settings: Record<string, unknown>) {
   const enabled: WebSite[] = [];
   for (const [key, value] of Object.entries(settings)) {
     if (!key.startsWith(prefix)) continue;
     const site = webSite(key.slice(prefix.length));
-    if (site && key === keyFor(site) && savedMode(site, value, browserName) !== 'off') enabled.push(site);
+    if (site && key === keyFor(site) && savedMode(site, value) !== 'off') enabled.push(site);
   }
   return enabled;
 }

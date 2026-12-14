@@ -12,10 +12,10 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   assert.equal(await run('browser.runtime.sendMessage({type:"history",action:"enable"})'), true);
 
   await navigate(page, origin);
-  const active = 'typeof window[Symbol.for("save-my-ssd.observer.v6")] === "function"';
+  const active = 'typeof window[Symbol.for("save-my-ssd.observer.v7")] === "function"';
   for (let i = 0; i < 50 && !await evaluate(page, active); i++) await delay(50);
   assert.equal(await evaluate(page, active), true);
-  assert.equal(await evaluate(page, 'localStorage.setItem("test","abc"); window[Symbol.for("save-my-ssd.observer.v6")](true).localStorage.sets'), 1);
+  assert.equal(await evaluate(page, 'localStorage.setItem("test","abc"); window[Symbol.for("save-my-ssd.observer.v7")](true).localStorage.sets'), 1);
   for (let i = 0; i < rounds; i++) {
     if (i % 2) await send('browsingContext.reload', { context: page, wait: 'complete' });
     else await navigate(page, origin + '/doc-' + i);
@@ -32,9 +32,9 @@ test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout
   await send('browsingContext.close', { context: child, promptUnload: true });
   const expected = rounds + 2;
   assert.equal(await setMode('off'), true);
-  const calls = 'browser.storage.local.get(null).then(data => Object.entries(data).find(([k]) => k.startsWith("daily:"))?.[1].calls)';
+  const calls = 'browser.storage.local.get(null).then(data => Object.entries(data).find(([k]) => k.startsWith("v1:daily:"))?.[1].calls)';
   for (let i = 0; i < 30 && (await run(calls)) !== expected; i++) await delay(50);
-  const row = await run('browser.storage.local.get(null).then(d => JSON.stringify(Object.entries(d).find(([k]) => k.startsWith("daily:"))?.[1]))');
+  const row = await run('browser.storage.local.get(null).then(d => JSON.stringify(Object.entries(d).find(([k]) => k.startsWith("v1:daily:"))?.[1]))');
   const daily = JSON.parse(row);
   t.diagnostic(JSON.stringify({ rounds, sessions: daily.sessions, calls: daily.calls, unfinished: Object.keys(daily.open).length }));
   assert.equal(daily.sessions, expected);

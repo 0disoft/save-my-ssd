@@ -37,7 +37,7 @@ for (const engine of [chromium, firefox]) {
     assert.ok(isSnapshot(stats));
     assert.deepEqual(stats.background, { writes: 2, bytes: 2, idle: 1 });
     assert.deepEqual(stats.traffic.localStorage, {
-      bytes: 8206, exact: 3, sampled: 1, unknown: 0, idle: 0, repeats: 2,
+      bytes: 8206, completedBytes: 8206, exact: 3, sampled: 1, unknown: 0, idle: 0, repeats: 2,
       gapMs: 601, candidates: 1, candidateBytes: 10,
     });
     const analysis = classify(stats);
@@ -80,7 +80,7 @@ for (const engine of [chromium, firefox]) {
     assert.equal(classify(end).coverage, 71);
     assert.ok(isSnapshot(end));
     assert.deepEqual(end.traffic.indexedDB, {
-      bytes: 1524, exact: 4, sampled: 1, unknown: 2, idle: 0, repeats: 0,
+      bytes: 1524, completedBytes: 1524, exact: 4, sampled: 1, unknown: 2, idle: 0, repeats: 0,
       gapMs: 0, candidates: 0, candidateBytes: 0,
     });
     assert.doesNotMatch(JSON.stringify(end), /secret|private/);

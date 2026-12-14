@@ -6,6 +6,8 @@ import type { Hooks, Method } from '../observers/hooks.ts';
 export interface OptimizationPolicy {
   id: string;
   revision: string;
+  scope: string;
+  action: string;
   reviewed: string;
   evidence: string;
   browser: string;
@@ -25,17 +27,20 @@ export interface PolicyHandle {
 }
 export type Factory = (stats: Snapshot, hooks: Hooks, now: () => number) => PolicyHandle;
 
-// One opt-in per origin. Routes are exact, including query and fragment.
+// Only one matching runtime may modify a page. Routes are exact, including query and fragment.
 export const policies = [draftPolicy] as const satisfies readonly OptimizationPolicy[];
-export function forOrigin(origin: string) {
-  return policies.find(p => new URL(p.url).origin === origin);
+export function available(origin: string, browser: string) {
+  return policies.filter(p => p.enabled && p.browser === browser && new URL(p.url).origin === origin);
+}
+export function routePolicy(url: string) {
+  const matches = policies.filter(p => p.enabled && p.url === url);
+  if (matches.length === 1) return matches[0];
 }
 export function policyFor(url: string, browser: string) {
   if (!URL.canParse(url)) return;
-  const page = new URL(url);
-  const policy = forOrigin(page.origin);
-  if (policy?.enabled && policy.browser === browser && policy.url === page.href) return policy;
+  const policy = routePolicy(new URL(url).href);
+  if (policy?.browser === browser) return policy;
 }
 export function grant(p: OptimizationPolicy) {
-  return 'optimize@' + p.id + '/' + p.revision;
+  return [p.id, p.revision, p.scope, p.action].join('/');
 }

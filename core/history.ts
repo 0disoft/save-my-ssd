@@ -2,57 +2,69 @@ import { include, validExtra } from './impact.ts';
 import { policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, mergeDaily, sessionId, validTotals } from './daily.ts';
+import { consent } from './migration.ts';
+export { consent };
 
-export const consent = 'historyConsent';
 export const excludePrefix = 'exclude:';
-const epoch = (host: string) => 'epoch:' + host;
-async function access(host: string) {
-  const key = excludePrefix + host;
-  const settings = await browser.storage.local.get([consent, key]);
+export const originPrefix = 'v1:origin:';
+export const dailyPrefix = 'v1:daily:';
+export const legacyPrefix = 'daily:';
+const epoch = (scope: string) => 'epoch:' + scope;
+
+async function access(origin: string) {
+  const host = new URL(origin).hostname;
+  const settings = await browser.storage.local.get([consent, excludePrefix + host, excludePrefix + origin]);
   const token = settings[consent];
-  if (settings[key] || typeof token !== 'string' || !token) return null;
-  const generation = (await browser.storage.session?.get(epoch(host)))?.[epoch(host)];
-  return generation ? token + '/' + generation : token;
+  if (settings[excludePrefix + host] || settings[excludePrefix + origin] || !sessionId(token)) return null;
+  const epochs = await browser.storage.session.get([epoch(host), epoch(origin)]);
+  return [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/');
 }
 
-export const dailyPrefix = 'daily:';
-// Calendar days on the device, including the current day.
 export function day(offset = 0, now = new Date()) {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
 
 export function recent(key: string, now = new Date()) {
-  const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
-  return key.startsWith(dailyPrefix) && date >= day(-29, now) && date <= day(0, now);
+  const prefix = key.startsWith(dailyPrefix) ? dailyPrefix : legacyPrefix;
+  const date = key.slice(prefix.length, prefix.length + 10);
+  return key.startsWith(prefix) && date >= day(-29, now) && date <= day(0, now);
 }
 
-// Serialized into the isolated world. Keep consent and session identity out of MAIN.
-function listenSummary(origin: string, token: string, event: string, id: string, keys: readonly string[]) {
+// Each segment gets a fresh isolated-world receipt ID. MAIN never sees the consent token.
+function listenSummary(origin: string, token: string, event: string, keys: readonly string[]) {
   if (location.origin !== origin || window !== top) return false;
   const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
   const runtime = (api.browser ?? api.chrome).runtime;
-  let date = '';
-  let acknowledged = false;
+  const live = new Map<number, { id: string; date: string; seq: number; ack: boolean }>();
+  let highest = -1;
   function receive(e: Event) {
     const payload = (e as CustomEvent).detail;
-    if (typeof payload !== 'string' || payload.length > 768) return;
+    if (typeof payload !== 'string' || payload.length > 1280) return;
+    if (payload === 'X') { window.removeEventListener(event, receive, true); return; }
     try {
       const final = payload.startsWith('F');
-      if (final) window.removeEventListener(event, receive, true);
-      if (payload.length === 1) return;
-      const { inputs, writes, idle, ...totals } = JSON.parse(payload.slice(1));
+      if (!final && !payload.startsWith('C')) return;
+      const { date, segment, sequence, inputs, writes, idle, ...totals } = JSON.parse(payload.slice(1));
+      if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          !Number.isSafeInteger(segment) || segment < 0 || !Number.isSafeInteger(sequence) || sequence < 1 ||
+          Object.keys(totals).length !== keys.length || !keys.every(k => Number.isSafeInteger(totals[k]))) return;
       const extra = final ? { inputs, writes, idle } : undefined;
       if (extra && !Object.values(extra).every(Number.isSafeInteger)) return;
-      if (!totals || Object.keys(totals).length !== keys.length ||
-          !keys.every(k => Number.isSafeInteger(totals[k]))) return;
-      if (!date) {
-        const d = new Date();
-        date = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      let receipt = live.get(segment);
+      if (!receipt) {
+        if (segment <= highest || live.size >= 32) return;
+        highest = segment;
+        receipt = { id: crypto.randomUUID(), date, seq: 0, ack: false };
+        live.set(segment, receipt);
       }
-      void runtime.sendMessage({ type: 'summary', token, totals, id, date, final, acknowledged, extra })
-        .then(ok => { if (ok === true) acknowledged = true; }).catch(() => {});
-    } catch { /* The document or extension may already be closing. */ }
+      if (receipt.date !== date || sequence <= receipt.seq) return;
+      receipt.seq = sequence;
+      if (final) live.delete(segment);
+      const current = receipt;
+      void runtime.sendMessage({ type: 'summary-v1', token, totals, id: current.id, date, final,
+        acknowledged: current.ack, extra }).then(ok => { if (ok === true) current.ack = true; }).catch(() => {});
+    } catch { /* Invalid or closing document. */ }
   }
   window.addEventListener(event, receive, true);
   return true;
@@ -60,11 +72,11 @@ function listenSummary(origin: string, token: string, event: string, id: string,
 
 export async function prepareSummary(tabId: number, origin: string) {
   try {
-    const token = await access(new URL(origin).hostname);
-    if (typeof token !== 'string' || !token) return null;
+    const token = await access(origin);
+    if (!token) return null;
     const event = 'sms-' + crypto.randomUUID();
     const [frame] = await browser.scripting.executeScript({
-      target: { tabId }, func: listenSummary, args: [origin, token, event, crypto.randomUUID(), fields],
+      target: { tabId }, func: listenSummary, args: [origin, token, event, fields],
     });
     return frame?.result ? event : null;
   } catch { return null; }
@@ -77,55 +89,86 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   const site = webSite(url);
   if (!site || !validTotals(totals) || typeof token !== 'string' || !token) return false;
   if (!sessionId(id) || typeof final !== 'boolean' || typeof acknowledged !== 'boolean' || typeof date !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date)) return false;
-  const today = day();
-  const host = new URL(site.origin).hostname;
-  if (await access(host) !== token) return false;
-  const key = dailyPrefix + date + ':' + host;
-  const settings = await browser.storage.local.get(key);
-  if (lastPrunedDay !== today) await pruneHistory();
-  const next = mergeDaily(settings[key], id, totals, final, acknowledged);
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date) ||
+      day(0, new Date(date + 'T12:00:00')) !== date) return false;
+  if (await access(site.origin) !== token) return false;
+  const local = browser.storage.local;
+  const mapping = originPrefix + site.origin;
+  const stored = (await local.get(mapping))[mapping];
+  if (stored !== undefined && !sessionId(stored)) return false;
+  const originId = stored ?? crypto.randomUUID();
+  const key = dailyPrefix + date + ':' + originId;
+  const value = (await local.get(key))[key];
+  const next = mergeDaily(value, id, totals, final, acknowledged);
   if (!next) return false;
   if (final && validExtra(extra, totals)) {
     next.insight = include(next.insight, totals, extra, policyFor(url, engine));
   }
-  await browser.storage.local.set({ [key]: next });
+  await local.set(stored ? { [key]: next } : { [key]: next, [mapping]: originId });
   return true;
 }
 
-export async function pruneHistory(clear = false) {
-  const now = new Date();
+async function inventory() {
   const local = browser.storage.local;
   const all = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
-  const keys = all.filter(k =>
-    k.startsWith(dailyPrefix) && (clear || !recent(k, now)));
-  if (keys.length) await browser.storage.local.remove(keys);
-  lastPrunedDay = day(0, now);
+  const mappings = await local.get(all.filter(k => k.startsWith(originPrefix)));
+  return { all, mappings };
 }
 
+// Pruning also removes orphaned origins. Run behind a dispatch barrier, never in parallel with save.
+export async function pruneHistory(clear = false) {
+  const { all, mappings } = await inventory();
+  const retained = new Set<string>();
+  const remove: string[] = [];
+  for (const k of all) {
+    if (!k.startsWith(legacyPrefix) && !k.startsWith(dailyPrefix)) continue;
+    if (clear || !recent(k)) remove.push(k);
+    else if (k.startsWith(dailyPrefix)) retained.add(k.slice(dailyPrefix.length + 11));
+  }
+  for (const [k, id] of Object.entries(mappings)) if (!retained.has(String(id))) remove.push(k);
+  if (remove.length) await browser.storage.local.remove(remove);
+  lastPrunedDay = day();
+}
+
+export const needsPrune = () => lastPrunedDay !== day();
+
 export async function setHistory(action: 'enable' | 'disable' | 'clear') {
-  const enabled = (await browser.storage.local.get(consent))[consent];
-  if (action === 'enable' && enabled) return true;
-  if (action === 'disable' || !enabled && action === 'clear') await browser.storage.local.remove(consent);
-  else await browser.storage.local.set({ [consent]: crypto.randomUUID() });
+  const local = browser.storage.local;
+  const enabled = (await local.get(consent))[consent];
+  if (action === 'enable' && sessionId(enabled)) return true;
+  if (action === 'disable' || !enabled && action === 'clear') await local.remove(consent);
+  else await local.set({ [consent]: crypto.randomUUID() });
   if (action !== 'enable') await pruneHistory(true);
   return true;
 }
 
-export async function changeHost(host: string, action: 'delete' | 'exclude' | 'allow') {
-  if (typeof host !== 'string' || !host || !URL.canParse('https://' + host) ||
-      new URL('https://' + host).hostname !== host || host.includes('*')) return false;
+export async function changeHost(scope: string, action: 'delete' | 'exclude' | 'allow') {
+  if (typeof scope !== 'string' || !scope) return false;
+  const exact = webSite(scope)?.origin === scope;
+  if (!exact && (!URL.canParse('https://' + scope) || new URL('https://' + scope).hostname !== scope ||
+      scope.includes('*'))) return false;
   const local = browser.storage.local;
-  const key = excludePrefix + host;
+  const key = excludePrefix + scope;
   if (action === 'allow') {
     await local.remove(key);
     return true;
   }
-  // Rotate before deleting. The host-specific token lasts only for this browser session.
-  await browser.storage.session.set({ [epoch(host)]: crypto.randomUUID() });
+  await browser.storage.session.set({ [epoch(scope)]: crypto.randomUUID() });
   if (action === 'exclude') await local.set({ [key]: true });
-  const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
-  const remove = keys.filter(k => k.startsWith(dailyPrefix) && k.slice(dailyPrefix.length + 11) === host);
+  const { all, mappings } = await inventory();
+  const remove: string[] = [];
+  const ids = new Set<string>();
+  for (const [k, id] of Object.entries(mappings)) {
+    const origin = k.slice(originPrefix.length);
+    if (exact ? scope === origin : URL.canParse(origin) && new URL(origin).hostname === scope) {
+      remove.push(k);
+      ids.add(String(id));
+    }
+  }
+  for (const k of all) {
+    if (k.startsWith(dailyPrefix) && ids.has(k.slice(dailyPrefix.length + 11)) ||
+        !exact && k.startsWith(legacyPrefix) && k.slice(legacyPrefix.length + 11) === scope) remove.push(k);
+  }
   if (remove.length) await local.remove(remove);
   return true;
 }

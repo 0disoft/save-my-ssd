@@ -1,0 +1,31 @@
+import { available, grant } from '../core/registry';
+import { approvals } from '../core/policies';
+import { t } from './i18n';
+import type { WebSite } from '../adapters/generic';
+
+export function grantControls(parent: HTMLElement, site: WebSite, stored: unknown,
+  mode: HTMLSelectElement, save: HTMLButtonElement, locked = false) {
+  const engine = import.meta.env.BROWSER;
+  const initial = approvals(site, stored, engine);
+  const choices = available(site.origin, engine).map(p => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = grant(p);
+    input.defaultChecked = input.checked = initial.includes(input.value);
+    label.append(input, p.action === 'delay-draft' && p.scope === 'new-chat'
+      ? t('새 채팅 초안 간격 조정', 'New chat draft timing') : p.scope + ' · ' + p.action);
+    parent.append(label);
+    return input;
+  });
+  const previous = mode.value;
+  const selected = () => choices.filter(c => c.checked && !c.disabled).map(c => c.value);
+  const refresh = () => {
+    for (const c of choices) c.disabled = locked || mode.value === 'off';
+    save.disabled = previous === mode.value && choices.every(c => c.defaultChecked === c.checked);
+  };
+  for (const c of choices) c.onchange = refresh;
+  mode.onchange = refresh;
+  refresh();
+  return selected;
+}

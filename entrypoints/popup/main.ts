@@ -5,37 +5,11 @@ import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
-import { policyFor } from '../../core/registry';
-import { reasons } from '../../core/safety';
-import { initializeLanguage, language, t } from '../../ui/i18n';
-import { englishReasons, englishPatterns } from '../../ui/english';
+import { grant, policyFor } from '../../core/registry';
+import { initializeLanguage, t } from '../../ui/i18n';
+import { englishPatterns } from '../../ui/english';
 
-const messages = {
-  ready: ['API 확인됨', '관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.'],
-  partial: ['일부 제한', '브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.'],
-  blocked: ['확인 제한', '저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.'],
-  unavailable: ['접근 불가', '일반 웹페이지에서 팝업을 다시 열어 주세요.'],
-  denied: ['확인 실패', '사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.'],
-  unsupported: ['대상 외', '일반 HTTP·HTTPS 웹페이지에서 사용할 수 있습니다. 브라우저 내부 페이지와 확장 스토어는 제외됩니다.'],
-  changed: ['탭 변경', '페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.'],
-  running: ['관측 중', '팝업을 닫아도 집계합니다. 다시 열면 최신 결과가 표시됩니다.'],
-  limited: ['관측 제한', '일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.'],
-  safe: ['안전 모드', '저장 간격은 사이트가 정합니다. 관측만 계속합니다.'],
-  stopped: ['관측 종료', '마지막 집계입니다. 다시 시작하면 0부터 집계합니다.'],
-} as const;
-const english: Record<keyof typeof messages, [string, string]> = {
-  ready: ['APIs detected', 'Start monitoring to count storage calls on this page.'],
-  partial: ['Limited', 'Browser settings may restrict some storage APIs.'],
-  blocked: ['Unavailable', 'No storage APIs detected. Check site permissions.'],
-  unavailable: ['Unavailable', 'Reopen this popup on a regular web page.'],
-  denied: ['Access denied', 'Check site permissions. Reload the page to end monitoring.'],
-  unsupported: ['Unsupported', 'Open an HTTP or HTTPS site outside browser pages and extension stores.'],
-  changed: ['Tab changed', 'The page changed. Check this tab again.'],
-  running: ['Monitoring', 'Monitoring continues after closing this popup. Reopen it for updated results.'],
-  limited: ['Limited', 'Some calls may be missing. Reload the page and start again.'],
-  safe: ['Safe mode', 'The site controls draft timing. Monitoring continues.'],
-  stopped: ['Stopped', 'Final counts. A new session starts at zero.'],
-};
+type Status = 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
 
 const byId = (id: string) => document.getElementById(id)!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
@@ -45,10 +19,10 @@ const optimize = document.querySelector<HTMLInputElement>('#optimize')!;
 const disable = document.querySelector<HTMLButtonElement>('#disable')!;
 byId('version').textContent = 'v' + browser.runtime.getManifest().version;
 
-function status(state: keyof typeof messages) {
-  const [label, message] = (language === 'en' ? english : messages)[state];
-  byId('message').textContent = message;
-  byId('status').textContent = label;
+function status(state: Status) {
+  const copy = byId('state-' + state);
+  byId('message').textContent = copy.lastElementChild!.textContent;
+  byId('status').textContent = copy.firstElementChild!.textContent;
   byId('status').dataset.state = state;
 }
 
@@ -72,7 +46,7 @@ function renderMetrics(stats: Snapshot) {
   }
   disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
   if (pilot.reason) {
-    byId('safety').textContent = t(reasons[pilot.reason], englishReasons[pilot.reason]) +
+    byId('safety').textContent = byId('reason-' + pilot.reason).textContent +
       (stats.running ? t(' 다시 적용하려면 관측을 중지한 뒤 실험을 선택하세요.', ' Stop monitoring and select the experiment to retry.') : '');
     byId('safety').hidden = false;
   }
@@ -92,7 +66,8 @@ function renderMetrics(stats: Snapshot) {
     'Hidden tab ' + bg.writes + ' calls · Est. ' + size(bg.bytes) + ' · Idle ' + bg.idle);
   byId('background').classList.toggle('frequent', bg.idle >= 10);
   if (bg.idle >= 10) byId('background').append(t(' · 백그라운드 유휴 저장 반복', ' · Repeated background activity'));
-  byId('breakdown').textContent = stores.map(key => {
+  const done = stats.traffic.indexedDB.completedBytes + stats.traffic.localStorage.completedBytes;
+  byId('breakdown').textContent = t('완료량 추정 ', 'Est. completed ') + size(done) + t(' · 요청 ', ' · Requested ') + stores.map(key => {
     const row = stats.traffic[key];
     return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
   }).join(' · ');
@@ -189,7 +164,7 @@ async function refresh(command: Command = 'read') {
       t(' · 검증일 ', ' · Reviewed ') + policy.reviewed : '';
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const stats = command === 'start' || command === 'compare'
-      ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, enable })
+      ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: enable && policy ? grant(policy) : null })
       : (await browser.scripting.executeScript({
           target: { tabId: tab.id }, world: 'MAIN', func: control, args: [result.host, command, site.protocol],
         }))[0]?.result;

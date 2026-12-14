@@ -1,5 +1,5 @@
 import type { Totals } from './daily.ts';
-import type { OptimizationPolicy } from './registry.ts';
+import { grant, type OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
 type Pair = { monitor?: Sample; adjusted?: Sample };
@@ -34,11 +34,11 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   const duration = Math.floor(Math.log2(t.durationMs / 10000));
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
   if (duration > 11 || rate < 0 || rate > 10) return result;
-  const key = policy.revision + '/' + duration + '/' + rate;
+  const key = grant(policy) + '/' + duration + '/' + rate;
   const mode = t.adjusted ? 'adjusted' : 'monitor';
   const pair = { ...result.groups[key] };
   pair[mode] = add(pair[mode], { sessions: 1, inputs: e.inputs, writes: e.writes, ms: t.durationMs,
-    bytes: t.dbBytes, unknown: t.unknown });
+    bytes: t.dbCompletedBytes, unknown: t.completedUnknown });
   result.groups[key] = pair;
   return result;
 }
@@ -47,7 +47,7 @@ export function compare(rows: Insight[], policy: OptimizationPolicy) {
   const groups = new Map<string, Pair>();
   for (const row of rows) {
     for (const [key, pair] of Object.entries(row.groups)) {
-      if (!key.startsWith(policy.revision + '/') || !pair) continue;
+      if (!key.startsWith(grant(policy) + '/') || !pair) continue;
       const group = groups.get(key) ?? {};
       for (const mode of ['monitor', 'adjusted'] as const) {
         const item = pair[mode];

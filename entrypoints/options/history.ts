@@ -1,7 +1,8 @@
+import { readDaily, sessionId } from '../../core/daily';
 import { policies } from '../../core/registry';
 import { compare } from '../../core/impact';
 import { entry, rank, type Entry, type Sort } from '../../core/ranking';
-import { consent, dailyPrefix, day, excludePrefix } from '../../core/history';
+import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
 import { size } from '../../core/classifier';
 import { language, t } from '../../ui/i18n';
 
@@ -12,6 +13,7 @@ const enabled = input('enabled'), filter = input('filter'), until = input('until
 const period = id('period') as HTMLSelectElement, sort = id('sort') as HTMLSelectElement;
 const pages = { rank: 0, daily: 0 };
 const entries = new Map<string, Entry>();
+const origins = new Map<string, string>();
 const exclusions = new Set<string>();
 let active = false;
 
@@ -69,9 +71,29 @@ function renderExcluded() {
 }
 
 export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
-  if (!keys) { entries.clear(); exclusions.clear(); }
+  if (keys?.some(k => k.startsWith(originPrefix))) keys = undefined;
+  if (!keys) {
+    entries.clear(); exclusions.clear(); origins.clear();
+    for (const [k, id] of Object.entries(data)) {
+      if (k.startsWith(originPrefix) && sessionId(id)) {
+        const origin = k.slice(originPrefix.length);
+        if (URL.canParse(origin) && new URL(origin).origin === origin) origins.set(id, origin);
+      }
+    }
+  }
+  if (!keys || keys.some(k => k.startsWith(legacyPrefix))) {
+    const rows = Object.keys(data).filter(k => k.startsWith(legacyPrefix) && recent(k)).sort().reverse();
+    id('legacy').hidden = !rows.length;
+    id('oldRows').replaceChildren(...rows.map(k => {
+      const item = readDaily(data[k]);
+      const line = document.createElement('p');
+      line.textContent = k.slice(legacyPrefix.length).replace(':', ' · ') + ' · ' +
+        (item ? number(item.calls) + t('회 · ', ' calls · ') + size(item.bytes) : '—');
+      return line;
+    }));
+  }
   let dirty = !keys, changed = !keys;
-  active = Boolean(data[consent]);
+  active = sessionId(data[consent]);
   for (const key of keys ?? Object.keys(data)) {
     if (key.startsWith(excludePrefix)) {
       changed = true;
@@ -80,7 +102,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       else exclusions.delete(host);
     } else if (key.startsWith(dailyPrefix)) {
       dirty = true;
-      const item = entry(key, data[key]);
+      const item = entry(key, data[key], origins);
       if (item) entries.set(key, item);
       else entries.delete(key);
     } else if (key === consent) dirty = true;
@@ -104,7 +126,8 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
 export function renderHistory() {
   enabled.checked = active;
   id('off').hidden = active;
-  id('history').hidden = id('tools').hidden = id('clear').hidden = !active;
+  id('history').hidden = id('tools').hidden = !active && !entries.size;
+  id('clear').hidden = !active && !entries.size && id('legacy').hidden;
   id('refine').classList.toggle('filtered', !!filter.value || until.value !== day());
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
   const oldest = day(-29);
@@ -112,13 +135,21 @@ export function renderHistory() {
     .filter(d => d >= oldest);
   const values = days.map(() => 0);
   const mode = sort.value as Sort;
-  const { rows, ranking } = rank(active ? entries.values() : [], days, filter.value, mode);
+  const { rows, ranking } = rank(entries.values(), days, filter.value, mode);
   let calls = 0, bytes = 0, failures = 0, light = 0, sessions = 0, legacy = 0, unfinished = 0, limited = 0;
+  let requested = 0, completed = 0, unchanged = 0, untested = 0, unknown = 0;
   for (const { date, item } of rows) {
+    const d = item.detail!;
+    const amount = d.dbCompletedBytes + d.localCompletedBytes;
+    requested += item.bytes;
+    completed += d.completed;
+    unchanged += d.unchanged;
+    untested += d.equalityUnknown;
+    unknown += d.completedUnknown;
     const index = days.indexOf(date);
-    values[index] = values[index]! + item.bytes;
+    values[index] = values[index]! + amount;
     calls += item.calls;
-    bytes += item.bytes;
+    bytes += amount;
     failures += item.failures;
     sessions += item.sessions;
     legacy += item.legacySessions;
@@ -129,7 +160,11 @@ export function renderHistory() {
   id('results').hidden = !rows.length;
   id('empty').hidden = Boolean(rows.length);
   id('quality').textContent = [
-    t('관측 ' + number(sessions) + '회', number(sessions) + ' sessions'),
+    t('요청량 ', 'Requested ') + size(requested), t('완료 ', 'Completed ') + number(completed),
+    t('미확정 ', 'Pending ') + number(calls - failures - completed),
+    t('동일 값 ', 'Unchanged ') + number(unchanged), t('동일 여부 미확인 ', 'Not compared ') + number(untested),
+    t('완료 크기 미산출 ', 'Unknown completed sizes ') + number(unknown),
+    t('관측 구간 ', 'Segments ') + number(sessions),
     light ? t('경량 ' + number(light) + '회', number(light) + ' light sessions') : '',
     unfinished ? t('종료 미확인 ' + number(unfinished) + '회 (중간 집계 포함)', number(unfinished) + ' not confirmed closed (partial totals included)') : '',
     limited ? t('관측 제한 ' + number(limited) + '회', number(limited) + ' limited') : '',
@@ -178,7 +213,7 @@ export function renderHistory() {
     },
   })));
   sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
-    const cells = [date, host, number(item.calls), size(item.bytes), number(item.unknown), number(item.failures)];
+    const cells = [date, host, number(item.calls), size(item.detail!.dbCompletedBytes + item.detail!.localCompletedBytes), number(item.detail!.completedUnknown), number(item.failures)];
     return { key: cells.join('/'), build: () => {
       const tr = document.createElement('tr');
       for (const value of cells) tr.insertCell().textContent = value;
@@ -186,10 +221,10 @@ export function renderHistory() {
     } };
   }));
   const policy = policies.find(p => p.enabled && p.browser === import.meta.env.BROWSER &&
-    rows.some(r => r.host === new URL(p.url).hostname));
+    rows.some(r => r.host === new URL(p.url).origin));
   id('impact').hidden = !policy;
   if (!policy) return;
-  const host = new URL(policy.url).hostname;
+  const host = new URL(policy.url).origin;
   id('impactHost').textContent = host;
   const { matched, result } = compare(rows.flatMap(r => r.host === host && r.item.insight ? [r.item.insight] : []), policy);
   id('rates').hidden = !result;
@@ -231,6 +266,6 @@ export function initHistory() {
   id('excludeForm').onsubmit = event => {
     event.preventDefault();
     const host = input('excludeHost').value.trim().toLowerCase();
-    void manage(host, 'exclude');
+    void manage(host, (event as SubmitEvent).submitter?.id === 'removeScope' ? 'delete' : 'exclude');
   };
 }

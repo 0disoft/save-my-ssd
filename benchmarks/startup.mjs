@@ -8,7 +8,7 @@ export async function measureStarts(engine, count, ms = 5) {
   let receive, active = 0, peak = 0;
   const noop = { addListener() {} };
   const origin = 'https://example.org';
-  const settings = { ['auto:' + origin]: 'diagnose' };
+  const settings = { ['auto:' + origin]: {monitoring: 'diagnose', grants: []} };
   const browser = {
     runtime: { id: 'bench', getURL: p => 'extension://bench' + p, onInstalled: noop, onStartup: noop,
       onMessage: { addListener: fn => { receive = fn; } } },

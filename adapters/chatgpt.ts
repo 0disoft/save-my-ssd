@@ -5,6 +5,8 @@ const base = 'https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/';
 export const draftPolicy = {
   id: 'draft-pilot',
   revision: '2',
+  scope: 'new-chat',
+  action: 'delay-draft',
   reviewed: '2026-12-14',
   browser: 'chrome',
   url: 'https://chatgpt.com/',

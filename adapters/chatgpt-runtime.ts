@@ -165,7 +165,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     if (args[1] !== 'codex.browser.persistedAtomState' ||
         store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
     const value = args[0];
-    if (!stats.light) {
+    if (!stats.light || pilot.state !== 'off') {
       const record = (v: unknown) => !!v && typeof v === 'object' &&
         (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
       const valid = record(value) && ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {

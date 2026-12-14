@@ -12,7 +12,7 @@ export default defineContentScript({
     if (!site || window !== top || browser.extension.inIncognitoContext) return;
     const key = keyFor(site);
     if (!(await browser.storage.local.get(key))[key]) return;
-    const stop = () => window.dispatchEvent(new Event('save-my-ssd:stop-auto-v6'));
+    const stop = () => window.dispatchEvent(new Event('save-my-ssd:stop-auto-v7'));
     let cancelled = false;
     browser.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && (changes[pauseKey(site)]?.newValue === true ||
