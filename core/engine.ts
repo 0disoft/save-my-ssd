@@ -1,24 +1,33 @@
 import type { Snapshot, Command, Counts, Traffic } from './observer.ts';
-import { runtimeFor } from './runtime.ts';
+import type { Factory, PolicyHandle } from './registry.ts';
 import { createHooks } from '../observers/hooks.ts';
 import { createMeter } from '../observers/estimator.ts';
 import { installDatabase } from '../observers/indexeddb.ts';
 import { installWeb } from '../observers/web-storage.ts';
 import { lifecycle } from './lifecycle.ts';
 
-export function observe(host: string, command: Command, approval?: string | null,
-  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false): Snapshot | null {
+const noop = () => {};
+const passive: PolicyHandle = {
+  activate: noop, coordinate: noop, stop: noop, checkPage: noop, comparable: () => false,
+  pause: noop, storageError: (_, fallback) => fallback ?? 'storage', onRequest: noop,
+};
+
+export default function observe(host: string, command: Command, approval?: string | null,
+  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false, token?: string | null): Snapshot | null {
   if (!['https:', 'http:'].includes(protocol) || location.protocol !== protocol ||
       location.host !== host || window !== window.top) return null;
   Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
   const slot = Symbol.for('save-my-ssd.observer.v7');
   const scope = window as Window & { [slot]?: (stop: boolean, disable?: boolean) => Snapshot };
+  const load = token && Reflect.get(window, token);
+  if (token) Reflect.deleteProperty(window, token);
   const existing = scope[slot];
   if (existing) return existing(command === 'stop', command === 'disable');
   if (command !== 'start' && command !== 'compare') return null;
   if (['v2','v3','v4','v5','v6'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
 
-  const policy = runtimeFor(approval);
+  const policy: { create: Factory; route?: string; enable: boolean } =
+    (load && load(approval)) ?? { create: () => passive, enable: false };
   const counts = (): Counts => ({ sets: 0, adds: 0, deletes: 0, clears: 0,
     succeeded: 0, failed: 0, compared: 0, duplicates: 0 });
   const traffic = (): Traffic => ({ bytes: 0, completedBytes: 0, exact: 0, sampled: 0, unknown: 0, idle: 0,

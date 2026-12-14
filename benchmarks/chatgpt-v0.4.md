@@ -35,3 +35,9 @@ Windows의 로그인된 Ego Lite(Chromium)에서 https://chatgpt.com/ 의 빈 �
 ## v0.13.0 정책 2 검토 범위
 
 기존 파일 서명과 간격을 유지하고 호출 프레임 끝과 일반 객체 형태를 더 엄격하게 검사합니다. 변경된 파일·예약 함수·잘못된 저장 객체에서 중단하는 합성 회귀 시험과 설치 시험을 추가했습니다. 위 실사이트 수치는 정책 2의 새 측정값이 아닙니다. Firefox와 기존 대화는 진단만 제공합니다.
+
+## 패키지 서명 대조
+
+기존 실험에 대응하는 승인 키와 signatures 배열의 JSON SHA-256입니다. v1.6에서 대조용으로 추가했습니다.
+
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915

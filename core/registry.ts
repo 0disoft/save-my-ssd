@@ -29,20 +29,22 @@ export type Factory = (stats: Snapshot, hooks: Hooks, now: () => number) => Poli
 
 // Only one matching runtime may modify a page. Routes are exact, including query and fragment.
 export const policies = [draftPolicy] as const satisfies readonly OptimizationPolicy[];
-export function available(origin: string, browser: string) {
-  return policies.filter(p => p.enabled && p.browser === browser && new URL(p.url).origin === origin);
-}
-export function routePolicy(url: string) {
-  const matches = policies.filter(p => p.enabled && p.url === url);
+type Catalog = readonly OptimizationPolicy[];
+export function policyFor(url: string, browser: string, catalog: Catalog = policies) {
+  if (!URL.canParse(url)) return;
+  const href = new URL(url).href;
+  const matches = catalog.filter(p => p.enabled && p.browser === browser && p.url === href);
   if (matches.length === 1) return matches[0];
 }
-export function policyFor(url: string, browser: string) {
-  if (!URL.canParse(url)) return;
-  const policy = routePolicy(new URL(url).href);
-  if (policy?.browser === browser) return policy;
+export function available(origin: string, browser: string, catalog: Catalog = policies) {
+  return catalog.filter(p => new URL(p.url).origin === origin && policyFor(p.url, browser, catalog) === p);
 }
+
 export function grant(p: OptimizationPolicy) {
-  return [p.id, p.revision, p.scope, p.action].join('/');
+  // Pin the pre-1.6 alias to the original tuple, including locks and impact cohorts.
+  const key = JSON.stringify([p.browser, p.url, p.id, p.revision, p.scope, p.action]);
+  return key === '["chrome","https://chatgpt.com/","draft-pilot","2","new-chat","delay-draft"]'
+    ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
 }
 
 export const blockKey = (approval: string) => 'v1:block:' + approval;

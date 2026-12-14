@@ -1,5 +1,5 @@
 import type { Snapshot } from '../core/observer.ts';
-import { draftPolicy, signatures } from './chatgpt.ts';
+import { draftUrl, matchDraft } from './chatgpt.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
@@ -80,7 +80,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     }
     function leave() {
       inputAt = -Infinity;
-      if (location.href !== draftPolicy.url) pause('navigation');
+      if (location.href !== draftUrl) pause('navigation');
       else flush();
     }
     function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
@@ -118,28 +118,14 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
           typeof fn !== 'function' || args.length !== 2) return original();
       let match = false;
       try {
-        if (location.href !== draftPolicy.url) pause('navigation');
+        if (location.href !== draftUrl) pause('navigation');
         else if (!navigator.onLine) pause('offline');
         else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
         else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
             document.activeElement?.getAttribute('role') === 'textbox') {
-          const stack = new Error().stack ?? '';
-          const frames = stack.split('\n');
-          const at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')');
-          const callback = Function.prototype.toString.call(fn);
-          let known = false, candidate = false;
-          // All four frames must come from the same reviewed signature.
-          for (const s of signatures) {
-            known ||= stack.includes(s.draft) || stack.includes(s.scheduler);
-            candidate ||= stack.includes(s.assetBase) && callback === s.callback;
-            const i = frames.findIndex(f => at(f, s.scheduler));
-            if (i > 0 && at(frames[i + 1], s.update) && at(frames[i + 2], s.draft) &&
-                s.callers.some(c => at(frames[i + 3], c)) && callback === s.callback) {
-              match = true;
-              break;
-            }
-          }
-          if (!match && (known || candidate)) pause(known ? 'scheduler' : 'assets');
+          const result = matchDraft(new Error().stack ?? '', Function.prototype.toString.call(fn));
+          if (result === true) match = true;
+          else if (result) pause(result);
         }
       } catch { pause('scheduler'); }
       if (!match || pilot.state !== 'active') return original();
@@ -205,7 +191,7 @@ export function createDraftRuntime(stats: Snapshot, { hooks, hook }: Hooks, now:
     channel?.close();
   }
   function checkPage() {
-    if (location.href !== draftPolicy.url) pause('navigation');
+    if (location.href !== draftUrl) pause('navigation');
     if (!navigator.onLine) pause('offline');
   }
   function comparable() {

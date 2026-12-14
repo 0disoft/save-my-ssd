@@ -52,7 +52,7 @@ for (const engine of ['chrome', 'firefox']) {
       },
     };
     const { source } = await worker(engine);
-    const restart = () => runInNewContext(source, { browser: mock, URL });
+    const restart = () => runInNewContext(source, { browser: mock, URL, crypto });
     restart();
     const send = (sender, msg) => new Promise(resolve => {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
@@ -80,6 +80,7 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(starts.length, 1);
     assert.equal(starts[0][2], null);
     assert.equal(starts[0][6], true);
+    assert.equal(starts[0][7], null);
     assert.equal(await save('detailed'), true);
     assert.deepEqual(await Promise.all([start(tab), start(tab)]), [false, true]);
     assert.equal(starts.at(-1)[6], false);
@@ -116,6 +117,8 @@ for (const engine of ['chrome', 'firefox']) {
       assert.equal(starts.at(-1)[2], null);
       await start({ ...tab, url: 'https://chatgpt.com/' });
       assert.equal(starts.at(-1)[2], 'draft-pilot/2/new-chat/delay-draft');
+      assert.equal(starts.at(-2)[0], starts.at(-1)[7]);
+      assert.match(starts.at(-1)[7], /^[a-f0-9-]{36}$/);
       const approval = 'draft-pilot/2/new-chat/delay-draft';
       const lock = 'v1:block:' + approval;
       data[lock] = true;

@@ -2,6 +2,7 @@
 // A new asset build requires a new review. No downloaded code or remote rules.
 const base = 'https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/';
 // Increment the revision whenever the reviewed signatures or behavior change.
+export const draftUrl = 'https://chatgpt.com/';
 export const draftPolicy = {
   id: 'draft-pilot',
   revision: '2',
@@ -9,7 +10,7 @@ export const draftPolicy = {
   action: 'delay-draft',
   reviewed: '2026-12-14',
   browser: 'chrome',
-  url: 'https://chatgpt.com/',
+  url: draftUrl,
   evidence: 'benchmarks/chatgpt-v0.4.md',
   enabled: true,
 } as const;
@@ -27,3 +28,18 @@ export const draftRule = {
 };
 
 export const signatures = [draftRule] as const;
+
+// Never combine the scheduler of one reviewed build with another build's caller.
+export function matchDraft(stack: string, callback: string, rules: readonly typeof draftRule[] = signatures) {
+  const frames = stack.split('\n');
+  const at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')');
+  let known = false, candidate = false;
+  for (const s of rules) {
+    known ||= stack.includes(s.draft) || stack.includes(s.scheduler);
+    candidate ||= stack.includes(s.assetBase) && callback === s.callback;
+    const i = frames.findIndex(f => at(f, s.scheduler));
+    if (i > 0 && at(frames[i + 1], s.update) && at(frames[i + 2], s.draft) &&
+        s.callers.some(c => at(frames[i + 3], c)) && callback === s.callback) return true;
+  }
+  return known ? 'scheduler' : candidate ? 'assets' : false;
+}

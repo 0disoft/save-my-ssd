@@ -1,17 +1,13 @@
 import { createDraftRuntime } from '../adapters/chatgpt-runtime.ts';
-import { routePolicy, policies, grant, type Factory, type PolicyHandle } from './registry.ts';
+import { draftUrl } from '../adapters/chatgpt.ts';
 
-// Only MAIN imports executable adapters. The worker supplies a revision-bound grant.
-const factories = { 'draft-pilot': createDraftRuntime } satisfies Record<typeof policies[number]['id'], Factory>;
-const noop = () => {};
-const passive: PolicyHandle = {
-  activate: noop, coordinate: noop, stop: noop, checkPage: noop, comparable: () => false,
-  pause: noop, storageError: (_, fallback) => fallback ?? 'storage', onRequest: noop,
-};
-
-export function runtimeFor(approval?: string | null) {
-  const policy = routePolicy(location.href) ?? policies.find(p => new URL(p.url).origin === location.origin);
-  const create: Factory = policy?.enabled ? factories[policy.id] : () => passive;
-  const route = policy && routePolicy(location.href) === policy ? policy.url : undefined;
-  return { create, route, enable: !!route && !!policy && approval === grant(policy) };
+// MAIN scripts cannot share lexical scope across executeScript calls. Stage only
+// a factory, never a running hook. Consume once or expire after an interrupted start.
+export default function stagePolicy(expected: string, key: string) {
+  if (location.origin !== new URL(draftUrl).origin || window !== window.top) return;
+  Object.defineProperty(window, key, { configurable: true, value: (approval?: string) => {
+    const route = location.href === draftUrl ? location.href : undefined;
+    return { create: createDraftRuntime, route, enable: !!route && approval === expected };
+  } });
+  setTimeout(() => Reflect.deleteProperty(window, key), 5000);
 }

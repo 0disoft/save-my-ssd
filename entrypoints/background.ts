@@ -1,15 +1,15 @@
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
-import { blockKey, grant, policies as catalog, policyFor } from '../core/registry';
+import { available, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
-import { observe } from '../core/observer';
+import { observePage, stagePolicy } from '../.generated/observer.js';
 import { changeHost, needsPrune, prepareSummary, persist, pruneHistory, setHistory } from '../core/history';
 
+const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
-const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
+const allowed = (site: WebSite) => permissions.contains({ origins: [site.pattern] });
 async function policies() {
-  const local = browser.storage.local;
   if (!local.getKeys) return local.get(null);
   const keys = (await local.getKeys()).filter(k => k.startsWith('auto:') || k.startsWith('paused:'));
   return local.get(keys);
@@ -21,21 +21,21 @@ async function reconcile(removed: string[] = []) {
   const settings = await policies();
   for (const site of entries(settings)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
-      await browser.storage.local.remove(keyFor(site));
-      if (settings[pauseKey(site)]) await browser.storage.local.remove(pauseKey(site));
+      await local.remove(keyFor(site));
+      if (settings[pauseKey(site)]) await local.remove(pauseKey(site));
       continue;
     }
     if (settings[pauseKey(site)]) continue;
     const script = registration(site);
     wanted.set(script.id, script);
   }
-  const current = await browser.scripting.getRegisteredContentScripts();
+  const current = await scripting.getRegisteredContentScripts();
   for (const script of current) {
     if (!script.id.startsWith('sms-')) continue;
     if (wanted.delete(script.id)) continue;
-    await browser.scripting.unregisterContentScripts({ ids: [script.id] });
+    await scripting.unregisterContentScripts({ ids: [script.id] });
   }
-  for (const script of wanted.values()) await browser.scripting.registerContentScripts([script]);
+  for (const script of wanted.values()) await scripting.registerContentScripts([script]);
 }
 
 async function update(origin: string, value: unknown, grants: unknown = []) {
@@ -43,29 +43,29 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   if (!site || site.origin !== origin || modeFor(value) !== value || !Array.isArray(grants)) return false;
   const key = keyFor(site);
   if (value === 'off') {
-    await browser.storage.local.remove(key);
-    await browser.storage.local.remove(pauseKey(site));
+    await local.remove(key);
+    await local.remove(pauseKey(site));
     await reconcile();
     if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site)) {
-      await browser.permissions.remove({ origins: [site.pattern] });
+      await permissions.remove({ origins: [site.pattern] });
     }
     return true;
   }
   if (!await allowed(site)) return false;
-  const previous = (await browser.storage.local.get(key))[key];
+  const previous = (await local.get(key))[key];
   const stored = { monitoring: value, grants };
   if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
-  if (grants.length && Object.values(await browser.storage.local.get(grants.map(blockKey))).some(Boolean)) return false;
-  await browser.storage.local.set({ [key]: stored });
+  if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
+  await local.set({ [key]: stored });
   try {
     await reconcile();
-    const result = (await browser.storage.local.get(key))[key];
+    const result = (await local.get(key))[key];
     return savedMode(site, result) === value && JSON.stringify(approvals(site, result, engine)) === JSON.stringify(grants);
   } catch {
-    if (previous === undefined) await browser.storage.local.remove(key);
-    else await browser.storage.local.set({ [key]: previous });
+    if (previous === undefined) await local.remove(key);
+    else await local.set({ [key]: previous });
     if (previous === undefined && !(await list()).some(other => other.pattern === site.pattern)) {
-      await browser.permissions.remove({ origins: [site.pattern] });
+      await permissions.remove({ origins: [site.pattern] });
     }
     throw Error('Registration failed');
   }
@@ -75,16 +75,26 @@ async function setPaused(origin: string, paused: boolean) {
   const site = webSite(origin);
   if (!site || site.origin !== origin || !await allowed(site)) return false;
   const key = keyFor(site);
-  if (savedMode(site, (await browser.storage.local.get(key))[key]) === 'off') return false;
-  if (paused) await browser.storage.local.set({ [pauseKey(site)]: true });
-  else await browser.storage.local.remove(pauseKey(site));
+  if (savedMode(site, (await local.get(key))[key]) === 'off') return false;
+  if (paused) await local.set({ [pauseKey(site)]: true });
+  else await local.remove(pauseKey(site));
   try {
     await reconcile();
     return true;
   } catch {
-    await browser.storage.local.set({ [pauseKey(site)]: true });
+    await local.set({ [pauseKey(site)]: true });
     return false;
   }
+}
+
+// Off-route tabs on the same origin participate in conflict detection only.
+async function stage(tabId: number, site: WebSite) {
+  if (import.meta.env.BROWSER === 'chrome' && available(site.origin, engine).some(p => p.id === 'draft-pilot')) {
+    const token = crypto.randomUUID();
+    await scripting.executeScript({ target: { tabId }, world: 'MAIN', func: stagePolicy, args: [token] });
+    return token;
+  }
+  return null;
 }
 
 async function start(url: string, tabId: number, current: () => boolean) {
@@ -92,16 +102,18 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
   const policy = policyFor(url, engine);
-  const settings = await browser.storage.local.get([key, pauseKey(site), ...policy ? [blockKey(grant(policy))] : []]);
+  const settings = await local.get([key, pauseKey(site), ...policy ? [blockKey(grant(policy))] : []]);
   const mode = savedMode(site, settings[key]);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
   const pilot = policy && !settings[blockKey(grant(policy))] && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin);
   if (!current()) return false;
-  await browser.scripting.executeScript({
-    target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode === 'diagnose'],
+  const token = await stage(tabId, site);
+  if (!current()) return false;
+  await scripting.executeScript({
+    target: { tabId }, world: 'MAIN', func: observePage,
+    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode === 'diagnose', token],
   });
   return true;
 }
@@ -126,12 +138,12 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   if (!site || !tab.active || site.origin !== origin) return null;
   const policy = policyFor(tab.url!, engine);
   const block = policy && blockKey(grant(policy));
-  const permitted = policy && block && approval === grant(policy) && !(await browser.storage.local.get(block))[block] &&
-    (await browser.scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
+  const permitted = policy && block && approval === grant(policy) && !(await local.get(block))[block] &&
+    (await scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
   const event = tab.incognito ? null : await prepareSummary(tabId, origin);
-  const [frame] = await browser.scripting.executeScript({
-    target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event],
+  const [frame] = await scripting.executeScript({
+    target: { tabId }, world: 'MAIN', func: observePage,
+    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event, false, await stage(tabId, site)],
   });
   return frame?.result ?? null;
 }
@@ -154,22 +166,22 @@ function main() {
   };
   restore();
   const startup = () => { restore(); void enqueue(() => pruneHistory()); };
-  browser.runtime.onInstalled.addListener(startup);
-  browser.runtime.onStartup.addListener(startup);
-  browser.permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });
-  browser.runtime.onMessage.addListener((message, sender, reply) => {
-    if (sender.id !== browser.runtime.id || sender.tab?.incognito) return;
-    if (sender.url === browser.runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
+  runtime.onInstalled.addListener(startup);
+  runtime.onStartup.addListener(startup);
+  permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });
+  runtime.onMessage.addListener((message, sender, reply) => {
+    if (sender.id !== runtime.id || sender.tab?.incognito) return;
+    if (sender.url === runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
         Number.isInteger(message.tabId) && ['start', 'compare'].includes(message.command)) {
       void enqueue(() => manualStart(message.tabId, message.origin, message.command, message.approval),
         'tab:' + message.tabId).then(reply);
       return true;
     }
     const tabId = sender.tab?.id;
-    const options = sender.url?.split('#')[0] === browser.runtime.getURL('/options.html');
+    const options = sender.url?.split('#')[0] === runtime.getURL('/options.html');
     if (options && message?.type === 'unlock' && catalog.some(p => p.browser === engine && grant(p) === message.approval)) {
       void enqueue(async () => {
-        await browser.storage.local.remove(blockKey(message.approval));
+        await local.remove(blockKey(message.approval));
         return true;
       }).then(reply);
       return true;
@@ -215,7 +227,7 @@ function main() {
       });
       return true;
     }
-    if (message?.type === 'set-mode' && (options || sender.url === browser.runtime.getURL('/popup.html')) &&
+    if (message?.type === 'set-mode' && (options || sender.url === runtime.getURL('/popup.html')) &&
         typeof message.origin === 'string') {
       void enqueue(() => update(message.origin, message.mode, message.grants)).then(reply);
       return true;

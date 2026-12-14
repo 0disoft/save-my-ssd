@@ -71,7 +71,7 @@ test('safety denominators include failed, paused and unresolved runs without mix
   assert.deepEqual([mixed.days, mixed.lower, mixed.matched], [3, 2, 3]);
   assert.equal(mixed.outcomes[1].segments, 2);
   assert.equal(compare([old]).outcomes.length, 0);
-  for (const patch of [{ action: 'other' }, { revision: '3' }, { id: 'other' }, { scope: 'other' }]) {
+  for (const patch of [{ browser: 'firefox' }, { url: 'https://chatgpt.com/c' }, { action: 'other' }, { revision: '3' }, { id: 'other' }, { scope: 'other' }]) {
     const different = comparePolicy([pair], { ...draftPolicy, ...patch });
     assert.equal(different.matched, 0);
     assert.deepEqual(different.outcomes, []);
