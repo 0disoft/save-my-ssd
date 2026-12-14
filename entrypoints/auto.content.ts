@@ -1,5 +1,5 @@
 import { webSite } from '../adapters/generic';
-import { keyFor } from '../core/policies';
+import { keyFor, pauseKey } from '../core/policies';
 
 export default defineContentScript({
   // WXT copies static matches into required host_permissions, even at runtime.
@@ -15,7 +15,8 @@ export default defineContentScript({
     const stop = () => window.dispatchEvent(new Event('save-my-ssd:stop-auto-v6'));
     let cancelled = false;
     browser.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes[key] && changes[key].oldValue !== changes[key].newValue) {
+      if (area === 'local' && (changes[pauseKey(site)]?.newValue === true ||
+          (changes[key] && changes[key].oldValue !== changes[key].newValue))) {
         cancelled = true;
         stop();
       }

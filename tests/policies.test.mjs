@@ -26,6 +26,7 @@ for (const engine of ['chrome', 'firefox']) {
     const registered = new Map();
     const starts = [];
     const popup = { url: 'extension://test/popup.html', id: 'test' };
+    const options = { url: 'extension://test/options.html', id: 'test' };
     const origin = 'https://site.example';
     const pattern = origin + '/*';
     const tab = { url: origin + '/path', id: 'test', frameId: 0, tab: { id: 3 } };
@@ -60,6 +61,14 @@ for (const engine of ['chrome', 'firefox']) {
     grants.add(pattern);
     assert.equal(await save('optimize'), false);
     assert.equal(await save('diagnose'), true);
+    assert.equal(registered.size, 1);
+    const pause = { type: 'pause', origin, paused: true };
+    assert.equal(await send(tab, pause), false);
+    assert.equal(await send(options, pause), true);
+    assert.equal(registered.size, 0);
+    assert.ok(grants.has(pattern));
+    assert.equal(await start(tab), false);
+    assert.equal(await send(options, { ...pause, paused: false }), true);
     assert.equal(registered.size, 1);
     for (const changed of [{ frameId: 1 }, { tab: { id: 3, incognito: true } }, { url: origin + ':8080/' },
       { id: 'other' }, { url: 'https://other.example/' }]) assert.equal(await start({ ...tab, ...changed }), false);

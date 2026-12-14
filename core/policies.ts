@@ -3,6 +3,7 @@ import { webSite, type WebSite } from '../adapters/generic.ts';
 export type Mode = 'off' | 'diagnose' | 'optimize';
 export const prefix = 'auto:';
 export const keyFor = (site: WebSite) => prefix + site.origin;
+export const pauseKey = (site: WebSite) => 'paused:' + site.origin;
 
 export function modeFor(site: WebSite, value: unknown, browserName: string): Mode {
   if (value === 'optimize' && site.origin === 'https://chatgpt.com' && browserName === 'chrome') return value;

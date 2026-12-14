@@ -16,7 +16,7 @@ async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3')) {
   const session = await ctx.browser().newBrowserCDPSession();
   const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
   const page = ctx.pages()[0];
-  await prepare(page);
+  await prepare(page, ctx, 'chrome-extension://' + id + '/options.html');
   const { targetInfos } = await session.send('Target.getTargets', {filter:[{type:'tab'}]});
   const { targetId } = targetInfos.find(t => t.url === page.url());
   await session.send('Extensions.triggerAction', { id, targetId });
@@ -110,7 +110,7 @@ for (const browser of ['chrome', 'firefox']) {
 test('Firefox built popup handles denial and retry with a mocked extension bridge', async t => {
   const browser = await firefox.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 344, height: 500 } });
+  const page = await browser.newPage({ viewport: { width: 364, height: 600 } });
   page.setDefaultTimeout(5000);
   const dir = resolve('.output/firefox-mv3');
   await page.route('**/*', route => {
@@ -122,7 +122,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.6.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.7.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -245,7 +245,20 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
     assert.ok(await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v6')](false).automatic));
     const control = await ctx.newPage();
-    await control.goto(url);
+    await control.goto(url.replace('popup.html', 'options.html'));
+    control.setDefaultTimeout(5000);
+    await control.locator('.site').waitFor();
+    await control.locator('#query').fill('not-listed');
+    assert.equal(await control.locator('.site').count(), 0);
+    await control.locator('#query').fill('fixture');
+    await control.locator('.pause').click();
+    await control.getByText('재개', { exact: true }).waitFor();
+    await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
+    await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0);
+    await control.locator('.pause').click();
+    await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
+    await page.reload();
+    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
     // Simulate losing the setting. Required fixture grants cannot be revoked like user grants.
     await control.evaluate(() => chrome.storage.local.remove('auto:https://fixture.example'));
     await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v6')], null, { timeout: 4000 });
@@ -259,4 +272,54 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     assert.match(dir.slice(resolve(tmpdir()).length + 1), /^sms-grant-[a-z0-9]+$/i);
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('options, English popup and one local summary for 1000 calls', { timeout: 22000 }, async t => {
+  let options;
+  const { evaluatePopup, page } = await openPopup(t, async (tab, ctx, optionsURL) => {
+    options = await ctx.newPage();
+    options.setDefaultTimeout(5000);
+    await options.goto(optionsURL);
+    await options.locator('#sites p').waitFor();
+    assert.equal(await options.locator('#enabled').isChecked(), false);
+    await options.locator('#language').selectOption('en');
+    await options.getByText('Site settings & history', { exact: true }).waitFor();
+    await options.locator('#sites p').waitFor();
+    await options.locator('#enabled').check();
+    await options.locator('#history').waitFor();
+    await options.evaluate(() => {
+      window.changes = 0;
+      chrome.storage.onChanged.addListener(changes => {
+        if (Object.keys(changes).some(k => k.startsWith('daily:'))) window.changes++;
+      });
+    });
+    await tab.bringToFront();
+    await tab.route('**/*', route => route.fulfill({ contentType:'text/html', body:'<main></main>' }));
+    await tab.goto('https://notes.example/private?account=secret');
+  });
+  assert.match(await evaluatePopup(''), /APIs detected/);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Monitoring/);
+  await page.evaluate(() => {
+    for (let i = 0; i < 1000; i++) localStorage.setItem('sensitive', 'draft');
+  });
+  const running = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.doesNotMatch(running, /[가-힣]/);
+  assert.equal(await options.evaluate(() => window.changes), 0);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);
+  await options.locator('#rows tr').waitFor();
+  assert.equal(await options.evaluate(() => window.changes), 1);
+  assert.equal(await options.locator('#calls').textContent(), '1,000');
+  assert.equal(await options.locator('#rows td').nth(1).innerText(), 'notes.example');
+  const settings = await options.evaluate(() => chrome.storage.local.get(null));
+  assert.doesNotMatch(JSON.stringify(settings), /secret|sensitive|draft|private/);
+  await options.locator('#period').selectOption('30');
+  assert.equal(await options.locator('#chart span').count(), 30);
+  await options.bringToFront();
+  options.on('dialog', dialog => dialog.accept());
+  await options.locator('#clear').click();
+  await options.locator('#empty').waitFor();
+  assert.ok(await options.locator('#enabled').isChecked());
+  await options.locator('#enabled').uncheck();
+  await options.locator('#history').waitFor({ state: 'hidden' });
+  assert.deepEqual(await options.evaluate(() => chrome.storage.local.get(null)), { language: 'en' });
 });

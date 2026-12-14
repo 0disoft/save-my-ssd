@@ -69,3 +69,19 @@ h1, #origin { min-width: 0; overflow-wrap: anywhere; word-break: break-all }
 #apply { width: auto; padding: 7px 16px }
 #automation #risk, #policy-feedback { color: var(--warning) }
 #background.frequent { color: var(--warning); font-weight: 600 }
+#settings { width:auto; padding:6px 11px; font-size:13px; background:transparent; color:var(--accent); border:1px solid var(--line) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+#shares { display:flex; background:var(--line); height:7px; border-radius:4px; overflow:hidden; margin:6px 0 9px }
+#shares span, #results th::before { background:var(--accent) }
+#shares span:nth-child(2), #results tr:nth-child(2) th::before { background:light-dark(#5475c4,#91aff4) }
+#shares span:nth-child(3), #results tr:nth-child(3) th::before { background:light-dark(#ae6523,#f2b073) }
+#results th::before { display:inline-block; content:""; width:7px; height:7px; margin-right:5px; border-radius:50% }
+#results th { font-weight:500 }
+#results td { font-variant-numeric:tabular-nums }
+#results td:last-child:not(:empty) { font-weight:600 }
+#metrics summary { padding:4px 0 }
+#options span, #experiment span { margin-left:20px }
+body { width: 364px; scroll-padding-bottom: 70px }
+.summary strong { font-size:26px; letter-spacing:-.04em }
+#status { max-width:55%; text-align:center }
+@media (forced-colors: active) { button, select { border:1px solid ButtonText } }

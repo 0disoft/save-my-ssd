@@ -1,7 +1,8 @@
 import { webSite, type WebSite } from '../adapters/generic';
 import { draftRule, supportsPilot } from '../adapters/chatgpt';
-import { entries, keyFor, modeFor, registration } from '../core/policies';
+import { entries, keyFor, modeFor, pauseKey, registration } from '../core/policies';
 import { observe } from '../core/observer';
+import { prepareSummary, saveSummary, pruneHistory, setHistory } from '../core/history';
 
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => browser.permissions.contains({ origins: [site.pattern] });
@@ -9,11 +10,14 @@ const list = async () => entries(await browser.storage.local.get(null), engine);
 
 async function reconcile(removed: string[] = []) {
   const wanted = new Map<string, ReturnType<typeof registration>>();
-  for (const site of await list()) {
+  const settings = await browser.storage.local.get(null);
+  for (const site of entries(settings, engine)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
       await browser.storage.local.remove(keyFor(site));
+      if (settings[pauseKey(site)]) await browser.storage.local.remove(pauseKey(site));
       continue;
     }
+    if (settings[pauseKey(site)]) continue;
     const script = registration(site);
     wanted.set(script.id, script);
   }
@@ -32,6 +36,7 @@ async function update(origin: string, value: unknown) {
   const key = keyFor(site);
   if (value === 'off') {
     await browser.storage.local.remove(key);
+    await browser.storage.local.remove(pauseKey(site));
     await reconcile();
     if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site)) {
       await browser.permissions.remove({ origins: [site.pattern] });
@@ -54,16 +59,34 @@ async function update(origin: string, value: unknown) {
   }
 }
 
+async function setPaused(origin: string, paused: boolean) {
+  const site = webSite(origin);
+  if (!site || site.origin !== origin || !await allowed(site)) return false;
+  const key = keyFor(site);
+  if (modeFor(site, (await browser.storage.local.get(key))[key], engine) === 'off') return false;
+  if (paused) await browser.storage.local.set({ [pauseKey(site)]: true });
+  else await browser.storage.local.remove(pauseKey(site));
+  try {
+    await reconcile();
+    return true;
+  } catch {
+    await browser.storage.local.set({ [pauseKey(site)]: true });
+    return false;
+  }
+}
+
 async function start(url: string, tabId: number) {
   const site = webSite(url);
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
   const mode = modeFor(site, (await browser.storage.local.get(key))[key], engine);
   if (mode === 'off') return false;
+  if ((await browser.storage.local.get(pauseKey(site)))[pauseKey(site)]) return false;
   const pilot = mode === 'optimize' && supportsPilot(url, engine);
+  const summary = await prepareSummary(tabId, site.origin);
   await browser.scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observe,
-    args: [site.host, 'start', pilot ? draftRule : null, site.protocol, true],
+    args: [site.host, 'start', pilot ? draftRule : null, site.protocol, true, summary],
   });
   return true;
 }
@@ -76,18 +99,33 @@ export default defineBackground(() => {
     tail = next.then(() => {});
     return next;
   };
-  browser.runtime.onInstalled.addListener(() => { void enqueue(reconcile); });
-  browser.runtime.onStartup.addListener(() => { void enqueue(reconcile); });
+  const startup = () => { void enqueue(reconcile); void enqueue(() => pruneHistory()); };
+  browser.runtime.onInstalled.addListener(startup);
+  browser.runtime.onStartup.addListener(startup);
   browser.permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });
   browser.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== browser.runtime.id || sender.tab?.incognito) return;
     const tabId = sender.tab?.id;
+    const options = sender.url === browser.runtime.getURL('/options.html');
+    if (options && message?.type === 'pause' && typeof message.origin === 'string' && typeof message.paused === 'boolean') {
+      void enqueue(() => setPaused(message.origin, message.paused)).then(reply);
+      return true;
+    }
+    if (message?.type === 'summary' && sender.frameId === 0 && sender.url && tabId != null) {
+      const url = sender.url;
+      void enqueue(() => saveSummary(url, message.token, message.totals)).then(reply);
+      return true;
+    }
+    if (options && message?.type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {
+      void enqueue(() => message.action === 'prune' ? pruneHistory() : setHistory(message.action)).then(reply);
+      return true;
+    }
     if (message?.type === 'auto-start' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
       void enqueue(() => start(url, tabId)).then(reply);
       return true;
     }
-    if (message?.type === 'set-mode' && sender.url === browser.runtime.getURL('/popup.html') &&
+    if (message?.type === 'set-mode' && (options || sender.url === browser.runtime.getURL('/popup.html')) &&
         typeof message.origin === 'string') {
       void enqueue(() => update(message.origin, message.mode)).then(reply);
       return true;

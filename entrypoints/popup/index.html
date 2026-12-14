@@ -5,22 +5,23 @@
   <title>Save My SSD</title>
   <link rel="stylesheet" href="./style.css">
 </head>
-<body>
+<body hidden>
   <header>
     <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
       <rect width="26" height="26" rx="7" fill="currentColor"/>
       <path d="M5 14h4l2-6 4 11 2-7 1 2h3" stroke="var(--paper)" stroke-width="2" stroke-linejoin="round"/>
     </svg>
     <strong>Save My SSD</strong><small id="version"></small>
+    <button id="settings" type="button" data-en="Settings" aria-label="사이트 설정 및 통계" data-label="Site settings and history">설정</button>
   </header>
   <main>
-    <section aria-live="polite">
-      <div class="row"><h1 id="site">현재 탭</h1><span id="status">확인 중</span></div>
+    <section>
+      <div class="row"><h1 id="site">현재 탭</h1><span id="status" role="status" aria-live="polite">확인 중</span></div>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <p id="pilot-status" hidden></p>
-      <p id="safety" hidden></p>
+      <p id="safety" role="alert" hidden></p>
       <p id="source" hidden></p>
-      <button id="disable" type="button" hidden>간격 조정만 끄기</button>
+      <button id="disable" type="button" data-en="Disable draft timing" hidden>간격 조정만 끄기</button>
       <dl id="apis" hidden>
         <div><dt>IndexedDB</dt><dd id="indexedDB"></dd></div>
         <div><dt>localStorage</dt><dd id="localStorage"></dd></div>
@@ -28,34 +29,35 @@
       </dl>
       <div id="metrics" hidden>
         <div class="summary">
-          <div class="row"><span>저장 요청량 추정</span><span id="pattern"></span></div>
+          <div class="row"><span data-en="Estimated payload">저장 요청량 추정</span><span id="pattern"></span></div>
           <strong id="volume"></strong>
+          <div id="shares" aria-hidden="true"></div>
           <p id="coverage"></p>
           <p id="simulation"></p>
         </div>
         <details>
-          <summary>반복 패턴과 추정 기준</summary>
+          <summary data-en="Patterns and estimates">반복 패턴과 추정 기준</summary>
           <p id="pace"></p>
           <p id="activity"></p>
           <p id="breakdown"></p>
-          <p>같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
+          <p data-en="Assumes only the last write to the same target within 300 ms is kept. Unknown sizes are excluded.">같은 대상에 300ms 이내 연속 저장할 때 마지막 값만 남긴 가정입니다. 미추정 값은 용량에서 제외합니다.</p>
         </details>
         <table>
-          <caption>저장 API 호출 결과</caption>
-          <thead><tr><th scope="col">저장소</th><th>호출</th><th>성공</th><th>실패</th></tr></thead>
+          <caption data-en="Storage API activity">저장 API 호출 결과</caption>
+          <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th></tr></thead>
           <tbody id="results"></tbody>
         </table>
         <p id="transactions"></p>
         <p id="duplicates"></p>
         <p id="background"></p>
-        <details><summary>메서드별 호출</summary><div id="methods"></div></details>
+        <details><summary data-en="Calls by method">메서드별 호출</summary><div id="methods"></div></details>
       </div>
     </section>
-    <label id="options" hidden><input type="checkbox" id="compare"> Web Storage 동일 값 비교
-      <span>문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
+    <label id="options" hidden><input type="checkbox" id="compare"> <b data-en="Check Web Storage duplicates">Web Storage 동일 값 비교</b>
+      <span data-en="Reads the previous value once per string write.">문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
     </label>
-    <label id="experiment" hidden><input type="checkbox" id="optimize"> ChatGPT 초안 저장 간격 조정 · 실험
-      <span>새 채팅에서 확인된 예약만 250ms에서 1초로 늘립니다. 한 탭에서만 사용하세요. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
+    <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="ChatGPT draft timing · Experimental">ChatGPT 초안 저장 간격 조정 · 실험</b>
+      <span data-en="Extends verified draft timers from 250 ms to 1 s. Use one tab. A crash could lose recent edits.">새 채팅에서 확인된 예약만 250ms에서 1초로 늘립니다. 한 탭에서만 사용하세요. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
     </label>
     <div class="controls">
       <button id="retry" disabled>현재 탭 다시 확인</button>
@@ -65,18 +67,18 @@
       <summary id="policy-title">사이트 자동 실행</summary>
       <p id="origin"></p>
       <div class="policy-row">
-        <select id="mode" aria-label="사이트 자동 실행 모드">
-          <option value="off">자동 실행 끔</option>
-          <option value="diagnose">자동 진단</option>
-          <option value="optimize" id="pilot-mode" hidden disabled>진단 + 초안 간격 조정</option>
+        <select id="mode" aria-label="사이트 자동 실행 모드" data-label="Automatic monitoring mode">
+          <option value="off" data-en="Off">자동 실행 끔</option>
+          <option value="diagnose" data-en="Monitor">자동 진단</option>
+          <option value="optimize" id="pilot-mode" data-en="Monitor + draft timing" hidden disabled>진단 + 초안 간격 조정</option>
         </select>
-        <button id="apply" type="button">적용</button>
+        <button id="apply" type="button" data-en="Apply">적용</button>
       </div>
-      <p id="risk" hidden>새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
-      <p>다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
+      <p id="risk" hidden data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits.">새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
+      <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
       <p role="status" id="policy-feedback"></p>
     </details>
-    <p class="notice">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
+    <p class="notice" data-en="Payload and simulated reductions do not measure disk writes or savings.">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
   </main>
   <script type="module" src="./main.ts"></script>
 </body>

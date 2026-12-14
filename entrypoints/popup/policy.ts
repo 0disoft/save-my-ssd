@@ -1,5 +1,6 @@
 import type { WebSite } from '../../adapters/generic';
-import { keyFor, modeFor } from '../../core/policies';
+import { keyFor, modeFor, pauseKey } from '../../core/policies';
+import { t } from '../../ui/i18n';
 
 const mode = document.querySelector<HTMLSelectElement>('#mode')!;
 const apply = document.querySelector<HTMLButtonElement>('#apply')!;
@@ -26,7 +27,8 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     pilot.disabled = pilot.hidden || disableOnly;
     mode.querySelector<HTMLOptionElement>('[value="diagnose"]')!.disabled = disableOnly;
     mode.value = active;
-    title.textContent = '사이트 설정 · ' + mode.selectedOptions[0]?.textContent;
+    const paused = (await browser.storage.local.get(pauseKey(site)))[pauseKey(site)];
+    title.textContent = t('사이트 설정 · ', 'Site settings · ') + (paused ? t('일시 중지', 'Paused') : mode.selectedOptions[0]?.textContent);
     const changed = () => {
       apply.disabled = mode.value === active;
       risk.hidden = mode.value !== 'optimize';
@@ -45,16 +47,16 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       try {
         // Must execute synchronously within the user's click.
         if (desired !== 'off' && !await browser.permissions.request({ origins: [site.pattern] })) {
-          feedback.textContent = '권한 요청을 취소했습니다. 기존 설정을 유지합니다.';
+          feedback.textContent = t('권한 요청을 취소했습니다. 기존 설정을 유지합니다.', 'Access declined. Settings unchanged.');
           return;
         }
         const saved = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: desired });
         if (saved !== true) throw Error('Settings unavailable');
         applied = true;
-        feedback.textContent = desired === 'off' ? '자동 실행을 해제했습니다.' : '다음 방문부터 적용합니다.';
+        feedback.textContent = desired === 'off' ? t('자동 실행을 해제했습니다.', 'Automatic monitoring off.') : t('다음 방문부터 적용합니다.', 'Applies on your next visit.');
         await refresh();
       } catch {
-        feedback.textContent = '적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요.';
+        feedback.textContent = t('적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요.', 'Could not save. Check site permissions and retry.');
       } finally {
         mode.disabled = false;
         if (!applied) changed();

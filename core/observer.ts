@@ -28,7 +28,7 @@ export type Snapshot = {
 // This whole function runs in MAIN via scripting.executeScript. Keep it self-contained.
 // No runtime messaging, storage writes, request payload copies or periodic tasks.
 export function observe(host: string, command: Command, rule?: DraftRule | null,
-  protocol = 'https:', automatic = false): Snapshot | null {
+  protocol = 'https:', automatic = false, summaryEvent?: string | null): Snapshot | null {
   if (!['https:', 'http:'].includes(protocol) || location.protocol !== protocol ||
       location.host !== host || window !== window.top) return null;
   const slot = Symbol.for('save-my-ssd.observer.v6');
@@ -481,6 +481,19 @@ export function observe(host: string, command: Command, rule?: DraftRule | null,
     if (scope[slot] === snapshot) delete scope[slot];
     window.removeEventListener('pagehide', stop, true);
     window.removeEventListener('save-my-ssd:stop-auto-v6', stop, true);
+    if (summaryEvent) {
+      const rows = [stats.indexedDB, stats.localStorage, stats.sessionStorage];
+      const calls = rows.reduce((n, r) => n + r.sets + r.adds + r.deletes + r.clears, 0);
+      if (calls) {
+        const traffic = Object.values(stats.traffic);
+        const detail = JSON.stringify({
+          calls, failures: rows.reduce((n, r) => n + r.failed, 0),
+          bytes: traffic.reduce((n, r) => n + r.bytes, 0),
+          unknown: traffic.reduce((n, r) => n + r.unknown, 0),
+        });
+        window.dispatchEvent(new CustomEvent(summaryEvent, { detail }));
+      }
+    }
   }
   function snapshot(end: boolean, disable = false): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;

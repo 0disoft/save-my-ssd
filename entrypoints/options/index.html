@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="manifest.open_in_tab" content="true">
+  <title data-en="Settings · Save My SSD">설정 · Save My SSD</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body hidden>
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M5 17h6l2-8 5 15 3-11 2 4h4" stroke="var(--paper)" stroke-width="2" fill="none"/></svg>Save My SSD <small id="version"></small></div>
+    <label><span data-en="Language">언어</span> <select id="language"><option value="ko">한국어</option><option value="en">English</option></select></label>
+  </header>
+  <main>
+    <h1 data-en="Site settings & history">사이트 설정 및 통계</h1>
+    <p id="notice" role="status"></p>
+    <section aria-labelledby="sites-heading">
+      <h2 id="sites-heading"><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
+      <p data-en="Add sites from the toolbar popup. Changes stop automatic monitoring in open tabs and take effect on the next visit.">사이트 추가는 도구 모음 팝업에서 할 수 있습니다. 설정을 변경하면 현재 자동 관측이 종료되고 다음 방문부터 적용됩니다.</p>
+      <div class="search"><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
+      <div id="sites"></div>
+    </section>
+    <section aria-labelledby="history-heading">
+      <div class="line">
+        <h2 id="history-heading" data-en="Local history">기기 내 통계</h2>
+        <label class="switch"><input id="enabled" type="checkbox" role="switch"><span data-en="Keep daily totals">일별 통계 보관</span></label>
+      </div>
+      <p data-en="Off by default. New sessions are counted on the day they end. Only hostnames and totals for the last 30 days are kept on this device. Private windows are excluded. Turning this off deletes the history.">기본값은 꺼짐입니다. 켠 뒤 시작한 관측을 종료일 기준으로 합산합니다. 최근 30일의 호스트명과 합계만 이 기기에 보관합니다. 비공개 창은 제외하며, 끄면 기록이 삭제됩니다.</p>
+      <div id="history" hidden>
+        <div class="line period">
+          <label><span data-en="Period">조회 기간</span> <select id="period">
+            <option value="7" data-en="Last 7 days">최근 7일</option>
+            <option value="30" data-en="Last 30 days">최근 30일</option>
+          </select></label>
+          <button id="clear" class="danger" data-en="Delete history">통계 삭제</button>
+        </div>
+        <dl>
+          <div><dt data-en="Calls">저장 호출</dt><dd id="calls"></dd></div>
+          <div><dt data-en="Estimated payload">추정 요청량</dt><dd id="bytes"></dd></div>
+          <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
+        </dl>
+        <p data-en="Estimated payload by day">일별 추정 요청량</p>
+        <div id="chart" aria-hidden="true"></div>
+        <div class="line dates"><span id="from"></span><span id="to"></span></div>
+        <p data-en="Payload estimates exclude unknown sizes and do not measure disk writes. Abrupt closure can leave gaps.">미산출 값은 요청량에서 제외합니다. 디스크 쓰기량과 다르며, 갑작스러운 종료 시 기록이 누락될 수 있습니다.</p>
+        <div class="scroll">
+          <table>
+            <caption data-en="Daily totals per hostname">호스트별 일일 합계</caption>
+            <thead><tr><th data-en="Date">날짜</th><th data-en="Hostname">호스트</th><th data-en="Calls">호출</th><th data-en="Estimate">추정량</th><th data-en="Unknown">미산출</th><th data-en="Failed">실패</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="empty" data-en="No completed sessions in this period.">이 기간에 종료된 관측 기록이 없습니다.</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
