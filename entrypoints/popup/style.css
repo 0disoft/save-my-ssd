@@ -54,3 +54,7 @@ summary { cursor: pointer }
 #metrics #simulation { border-top: 1px solid var(--line); padding-top: 6px }
 body { max-height: 590px; overflow-y: auto }
 .controls { position: sticky; bottom: 0; padding: 6px 0; background: var(--paper) }
+#experiment { display: block; margin-top: 12px; cursor: pointer; font-weight: 600 }
+#experiment span { display: block; color: var(--warning); font-size: 12px; font-weight: 400 }
+#optimize { accent-color: var(--accent); margin: 0 4px 0 0 }
+#pilot-status { color: var(--accent); font-weight: 600; font-size: 12px }

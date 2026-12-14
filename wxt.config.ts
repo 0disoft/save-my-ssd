@@ -11,7 +11,7 @@ export default defineConfig({
       },
     }),
     name: 'Save My SSD',
-    description: 'AI 채팅 탭의 저장 요청량과 반복 패턴을 분석하고 가상 병합 효과를 추정합니다.',
+    description: 'AI 채팅 저장 활동을 분석하고 호환되는 ChatGPT 새 채팅에서 초안 저장 간격을 선택적으로 조정합니다.',
     permissions: ['activeTab', 'scripting'],
     action: { default_title: 'Save My SSD · 현재 탭 확인' },
   }),

@@ -1,3 +1,4 @@
+import { setupDraftFixture } from './draft-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
@@ -5,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
 
-test('Chromium toolbar checks storage APIs without touching the chat', { timeout: 15000 }, async t => {
+async function openPopup(t, prepare) {
   const dir = resolve('.output/chrome-mv3');
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true,
@@ -15,10 +16,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const session = await ctx.browser().newBrowserCDPSession();
   const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
   const page = ctx.pages()[0];
-  await page.route('**/*', route => route.fulfill({ contentType:'text/html',
-    body:'<textarea>untouched</textarea><script>window.events=0;document.oninput=()=>events++;localStorage.setItem("draft","original")</script>'
-  }));
-  await page.goto('https://chatgpt.com/c/fixture');
+  await prepare(page);
   const { targetInfos } = await session.send('Target.getTargets', {filter:[{type:'tab'}]});
   const { targetId } = targetInfos.find(t => t.url === page.url());
   await session.send('Extensions.triggerAction', { id, targetId });
@@ -56,6 +54,16 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     }) });
     return response;
   }
+  return { evaluatePopup, page, ctx };
+}
+
+test('Chromium toolbar checks storage APIs without touching the chat', { timeout: 15000 }, async t => {
+  const { evaluatePopup, page, ctx } = await openPopup(t, async page => {
+    await page.route('**/*', route => route.fulfill({ contentType:'text/html',
+      body:'<textarea>untouched</textarea><script>window.events=0;document.oninput=()=>events++;localStorage.setItem("draft","original")</script>'
+    }));
+    await page.goto('https://chatgpt.com/c/fixture');
+  });
   const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
   assert.match(text, /API 확인됨/);
@@ -66,7 +74,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
     localStorage.setItem('draft', 'original');
     sessionStorage.clear();
   });
-  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v3')](false));
+  const snapshot = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v4')](false));
   assert.equal(snapshot.localStorage.sets, 1);
   assert.equal(snapshot.sessionStorage.clears, 1);
   const updated = await evaluatePopup("document.querySelector('#retry').click()");
@@ -75,7 +83,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   assert.match(updated, /localStorage\s+1\s+1\s+0/);
   assert.match(updated, /sessionStorage\s+1\s+1\s+0/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 종료/);
-  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v3')]), 'undefined');
+  assert.equal(await page.evaluate(() => typeof window[Symbol.for('save-my-ssd.observer.v4')]), 'undefined');
   assert.equal(ctx.pages().length, 1);
   assert.deepEqual(await page.evaluate(() => [
     window.events, document.querySelector('textarea').value, localStorage.getItem('draft'),
@@ -112,7 +120,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '0.3.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '0.4.0' }) },
       tabs: { query: async () => [window.tab] },
       scripting: { executeScript: async ({ func, args }) => {
         if (++window.calls === 1) throw Error('denied');
@@ -158,4 +166,22 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   assert.equal(await page.locator('#apis').isVisible(), false);
   assert.equal(await page.evaluate(() => window.calls), before);
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+});
+
+test('built Chromium pilot is opt-in and stops the native scheduling experiment', { timeout: 15000 }, async t => {
+  const { evaluatePopup, page } = await openPopup(t, setupDraftFixture);
+  assert.match(await evaluatePopup(''), /초안 저장 간격 조정/);
+  assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
+  assert.ok(await page.evaluate(() => original[0] === setTimeout));
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  const enabled = await evaluatePopup("document.querySelector('#optimize').click(); document.querySelector('#toggle').click()");
+  assert.match(enabled, /호환성 확인 대기/);
+  await page.evaluate(() => write());
+  await page.locator('div').focus();
+  await page.keyboard.insertText('test');
+  const measured = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(measured, /대상 저장 1회 · 예약 조정 1회/);
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  assert.deepEqual(await page.evaluate(() => saves), ['test']);
+  assert.ok(await page.evaluate(() => original[0] === setTimeout && original[1] === clearTimeout));
 });

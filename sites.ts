@@ -7,7 +7,7 @@ type Site = {
 
 const supported = ['chrome', 'firefox'] as const;
 export const sites = {
-  'chatgpt.com': { name: 'ChatGPT', browsers: supported, policy: null },
+  'chatgpt.com': { name: 'ChatGPT', browsers: supported, policy: 'draft-pilot' },
   'gemini.google.com': { name: 'Gemini', browsers: supported, policy: null },
   'claude.ai': { name: 'Claude', browsers: supported, policy: null },
   'grok.com': { name: 'Grok', browsers: supported, policy: null },

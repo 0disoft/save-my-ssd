@@ -1,4 +1,6 @@
+import type { DraftRule } from '../adapters/chatgpt.ts';
 export type Command = 'read' | 'start' | 'compare' | 'stop';
+export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number };
 export type Counts = { sets: number; adds: number; deletes: number; clears: number;
   succeeded: number; failed: number; compared: number; duplicates: number };
 export type Traffic = {
@@ -6,6 +8,7 @@ export type Traffic = {
   repeats: number; gapMs: number; candidates: number; candidateBytes: number;
 };
 export type Snapshot = {
+  pilot: Pilot;
   elapsedMs: number;
   traffic: Record<'indexedDB' | 'localStorage' | 'sessionStorage', Traffic>;
   running: boolean;
@@ -20,20 +23,21 @@ export type Snapshot = {
 
 // This whole function runs in MAIN via scripting.executeScript. Keep it self-contained.
 // No runtime messaging, storage writes, request payload copies or periodic tasks.
-export function observe(host: string, command: Command): Snapshot | null {
+export function observe(host: string, command: Command, rule?: DraftRule | null): Snapshot | null {
   if (location.protocol !== 'https:' || location.host !== host || window !== window.top) return null;
-  const slot = Symbol.for('save-my-ssd.observer.v3');
+  const slot = Symbol.for('save-my-ssd.observer.v4');
   const scope = window as Window & { [slot]?: (stop: boolean) => Snapshot };
   const existing = scope[slot];
   if (existing) return existing(command === 'stop');
   if (command !== 'start' && command !== 'compare') return null;
-  if (Reflect.has(scope, Symbol.for('save-my-ssd.observer.v2'))) throw Error('Reload after update');
+  if (['v2','v3'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
 
   const counts = (): Counts => ({ sets: 0, adds: 0, deletes: 0, clears: 0,
     succeeded: 0, failed: 0, compared: 0, duplicates: 0 });
   const traffic = (): Traffic => ({ bytes: 0, exact: 0, sampled: 0, unknown: 0, idle: 0,
     repeats: 0, gapMs: 0, candidates: 0, candidateBytes: 0 });
   const stats: Snapshot = {
+    pilot: { state: rule && location.href === 'https://chatgpt.com/' ? 'waiting' : 'off', writes: 0, adjusted: 0 },
     elapsedMs: 0,
     traffic: { indexedDB: traffic(), localStorage: traffic(), sessionStorage: traffic() },
     running: true, compare: command === 'compare', intact: true,
@@ -171,6 +175,108 @@ export function observe(host: string, command: Command): Snapshot | null {
     hooks.push({ intact, undo() { if (intact()) Object.defineProperty(proto, key, desc); } });
   }
 
+  // The site folds subsequent edits into its own pending record. Never delay IDB calls.
+  const pilot = stats.pilot;
+  let release = () => {};
+  function pause() {
+    if (pilot.state === 'off' || pilot.state === 'paused') return;
+    pilot.state = 'paused';
+    release();
+  }
+  function installScheduler(schedule: DraftRule) {
+    const first = hooks.length;
+    const pending = new Map<number, () => void>();
+    const cancel = window.clearTimeout.bind(window);
+    let inputAt = -Infinity;
+    function input(event: Event) {
+      if (event.isTrusted && event.target instanceof HTMLElement &&
+          event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') inputAt = now();
+    }
+    function flush() {
+      for (const [id, run] of [...pending]) {
+        cancel(id);
+        try { run(); } catch { pause(); }
+      }
+    }
+    function leave() {
+      if (location.href !== 'https://chatgpt.com/') pause();
+      else flush();
+    }
+    function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
+    const boundaries = ['blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange'];
+    release = () => {
+      window.removeEventListener('beforeinput', input, true);
+      window.removeEventListener('input', input, true);
+      window.removeEventListener('keydown', enter, true);
+      for (const name of boundaries) window.removeEventListener(name, leave, true);
+      for (const hook of hooks.splice(first)) {
+        try { hook.undo(); } catch { stats.intact = false; }
+      }
+      flush();
+    };
+    window.addEventListener('beforeinput', input, true);
+    window.addEventListener('input', input, true);
+    window.addEventListener('keydown', enter, true);
+    for (const name of boundaries) window.addEventListener(name, leave, true);
+    hook(window, 'clearTimeout', (target, receiver, args) => {
+      if (typeof args[0] === 'number') pending.delete(args[0]);
+      return apply(target, receiver, args);
+    });
+    hook(window, 'setTimeout', (target, receiver, args) => {
+      const [fn, delay] = args;
+      const original = () => apply(target, receiver, args);
+      if (!stats.running || pilot.state === 'paused' || delay !== 250 ||
+          typeof fn !== 'function' || args.length !== 2) return original();
+      let match = false;
+      try {
+        if (location.href !== 'https://chatgpt.com/' || !stats.intact ||
+            !hooks.every(h => h.intact())) pause();
+        else if (now() - inputAt <= 100 && document.visibilityState === 'visible' &&
+            document.activeElement?.getAttribute('role') === 'textbox') {
+          const stack = new Error().stack ?? '';
+          const frames = stack.split('\n');
+          const i = frames.findIndex(f => f.includes(schedule.scheduler + ')'));
+          match = i > 0 && !!frames[i + 1]?.includes(schedule.update + ')') &&
+            !!frames[i + 2]?.includes(schedule.draft + ')') &&
+            schedule.callers.some(c => frames[i + 3]?.includes(c + ')')) &&
+            Function.prototype.toString.call(fn) === schedule.callback;
+          if (!match && stack.includes(schedule.draft)) pause();
+        }
+      } catch { pause(); }
+      if (!match || pilot.state !== 'active') return original();
+      if (pending.size >= 2) { pause(); return original(); }
+      const run = () => {
+        if (!pending.delete(id)) return;
+        try { apply(fn, window, []); } catch (error) { pause(); throw error; }
+      };
+      const id: number = apply(target, receiver, [run, 1000]);
+      pending.set(id, run);
+      pilot.adjusted++;
+      return id;
+    });
+  }
+
+  function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
+    if (host !== 'chatgpt.com' || args[1] !== 'codex.browser.persistedAtomState' ||
+        store.transaction.db.name !== 'codex-browser-host' || store.name !== 'records') return;
+    const value = args[0];
+    if (pilot.state !== 'off') {
+      const valid = ['composer-prompt-drafts-v2', 'chatgpt-conversation-prompt-drafts-v2'].every(key => {
+        const field = value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, key)?.value;
+        return field && typeof field === 'object' && !Array.isArray(field);
+      });
+      if (!valid || store.transaction.db.version !== 1 || store.transaction.mode !== 'readwrite') pause();
+    }
+    let failed = false;
+    request.addEventListener('error', () => { failed = true; pause(); }, { once: true });
+    store.transaction.addEventListener('complete', () => {
+      if (failed || !stats.running) return;
+      pilot.writes++;
+      if (pilot.state === 'waiting') pilot.state = 'active';
+    }, { once: true });
+    store.transaction.addEventListener('abort', pause, { once: true });
+  }
+
   // Only counts are held per live transaction. A request success alone is not a commit.
   type Batch = { total: number; errors: number; point?: Point };
   const transactions = new WeakMap<IDBTransaction, Batch>();
@@ -216,6 +322,7 @@ export function observe(host: string, command: Command): Snapshot | null {
         request = apply(target, receiver, args);
       } catch (error) {
         stats.indexedDB.failed++;
+        pause();
         record(stats.traffic.indexedDB);
         throw error;
       }
@@ -224,7 +331,8 @@ export function observe(host: string, command: Command): Snapshot | null {
         const bytes = method === 'sets' || method === 'adds'
           ? measure(stats.traffic.indexedDB, args[0], at) : undefined;
         track(request, method === 'sets' ? { at, bytes } : undefined);
-      } catch { stats.intact = false; }
+        if (method === 'sets') checkTarget(receiver as IDBObjectStore, args, request);
+      } catch { stats.intact = false; pause(); }
       return request;
     };
   }
@@ -271,6 +379,7 @@ export function observe(host: string, command: Command): Snapshot | null {
 
   function stop() {
     stats.running = false;
+    release();
     previous.clear();
     for (const name of events) window.removeEventListener(name, activity, true);
     for (const hook of hooks) {
@@ -281,9 +390,10 @@ export function observe(host: string, command: Command): Snapshot | null {
   }
   function snapshot(end: boolean): Snapshot {
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
+    if (!stats.intact || location.href !== 'https://chatgpt.com/') pause();
     if (end) stop();
     stats.elapsedMs = now() - started;
-    return { ...stats, traffic: { indexedDB: { ...stats.traffic.indexedDB },
+    return { ...stats, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
       localStorage: { ...stats.traffic.localStorage }, sessionStorage: { ...stats.traffic.sessionStorage } },
       indexedDB: { ...stats.indexedDB },
       localStorage: { ...stats.localStorage }, sessionStorage: { ...stats.sessionStorage } };
@@ -303,6 +413,9 @@ export function observe(host: string, command: Command): Snapshot | null {
       hook(proto, 'clear', web('clears'));
     }
     if (!hooks.length) return null;
+    if (rule && pilot.state === 'waiting') {
+      try { installScheduler(rule); } catch { pause(); }
+    }
     Object.defineProperty(scope, slot, { value: snapshot, configurable: true });
     for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
     window.addEventListener('pagehide', stop, { once: true });

@@ -135,6 +135,7 @@ test('rejects malformed, excessive or inconsistent page statistics', () => {
   const flow = { bytes: 1, exact: 1, sampled: 0, unknown: 0, idle: 0, repeats: 0, gapMs: 0,
     candidates: 0, candidateBytes: 0 };
   const valid = { running: true, compare: false, intact: true, committed: 1, aborted: 0,
+    pilot: { state: 'off', writes: 0, adjusted: 0 },
     elapsedMs: 10, traffic: { indexedDB: flow, localStorage: flow, sessionStorage: flow },
     indexedDB: row, localStorage: row, sessionStorage: row };
   assert.ok(isSnapshot(valid));

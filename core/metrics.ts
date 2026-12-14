@@ -12,8 +12,14 @@ function counter(n: unknown): n is number {
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
-  if (!data || typeof data !== 'object' || Object.keys(data).length !== 10) return false;
+  if (!data || typeof data !== 'object' || Object.keys(data).length !== 11) return false;
   const s = data as Snapshot;
+  const pilot = s.pilot;
+  if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 3 ||
+      !['off', 'waiting', 'active', 'paused'].includes(pilot.state) ||
+      !counter(pilot.adjusted) || !counter(pilot.writes) ||
+      (pilot.state === 'off' && pilot.adjusted !== 0)) return false;
+  if (pilot.writes > s.indexedDB?.sets || (pilot.state === 'active' && !pilot.writes)) return false;
   if (!counter(s.elapsedMs) || !s.traffic || typeof s.traffic !== 'object' ||
       Object.keys(s.traffic).length !== stores.length) return false;
   if (typeof s.running !== 'boolean' || typeof s.compare !== 'boolean' ||

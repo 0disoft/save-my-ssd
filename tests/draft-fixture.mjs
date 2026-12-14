@@ -1,0 +1,52 @@
+import { draftRule } from '../adapters/chatgpt.ts';
+
+// Synthetic scripts with call sites at the reviewed positions. No site code or account data.
+function script(frames) {
+  const lines = [];
+  for (const [frame, prefix, call] of frames) {
+    const [, line, column] = frame.match(/:(\d+):(\d+)$/);
+    const before = (lines[line - 1] || '') + prefix;
+    lines[line - 1] = before.padEnd(Number(column) - 1) + call + '}';
+  }
+  return lines.join('\n');
+}
+
+export async function setupDraftFixture(page) {
+  const scripts = new Map();
+  const url = frame => frame.replace(/:\d+:\d+$/, '');
+  scripts.set(url(draftRule.scheduler), script([
+    [draftRule.scheduler, 'function schedule(e,o){return ', 'setTimeout(' + draftRule.callback + ',250)'],
+    [draftRule.update, 'function update(){return ', 'schedule(1,2)'],
+  ]));
+  scripts.set(url(draftRule.draft), script([
+    [draftRule.callers[0], 'function caller(){return ', 'setDraft()'],
+    [draftRule.draft, 'function setDraft(){return ', 'update()'],
+  ]));
+  await page.route('**/*', route => {
+    const body = scripts.get(route.request().url());
+    return route.fulfill(body ? { contentType: 'application/javascript', body } :
+      { contentType: 'text/html', body: '<div role="textbox" contenteditable="true"></div>' });
+  });
+  await page.goto('https://chatgpt.com/');
+  for (const src of scripts.keys()) await page.addScriptTag({ url: src });
+  await page.evaluate(async () => {
+    window.original = [setTimeout, clearTimeout];
+    window.saves = [];
+    window.P = () => saves.push(document.querySelector('div').textContent);
+    document.querySelector('div').oninput = () => { window.timer = caller(); };
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('codex-browser-host', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('records');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = reject;
+    });
+    window.write = mode => new Promise(resolve => {
+      const tx = db.transaction('records', 'readwrite');
+      tx.oncomplete = tx.onabort = () => resolve();
+      const value = mode === 'unknown' ? {} :
+        { 'composer-prompt-drafts-v2': {}, 'chatgpt-conversation-prompt-drafts-v2': {} };
+      tx.objectStore('records').put(value, 'codex.browser.persistedAtomState');
+      if (mode === 'abort') tx.abort();
+    });
+  });
+}

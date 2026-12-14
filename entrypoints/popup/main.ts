@@ -3,6 +3,7 @@ import { sites } from '../../sites';
 import { observe, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { classify, size } from '../../core/classifier';
+import { draftRule, supportsPilot } from '../../adapters/chatgpt';
 
 const messages = {
   ready: ['API 확인됨', '관측을 시작하면 이 페이지에서 발생하는 저장 호출을 집계합니다.'],
@@ -21,6 +22,7 @@ const byId = (id: string) => document.getElementById(id)!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
 const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
 const compare = document.querySelector<HTMLInputElement>('#compare')!;
+const optimize = document.querySelector<HTMLInputElement>('#optimize')!;
 byId('version').textContent = 'v' + browser.runtime.getManifest().version;
 
 function status(state: keyof typeof messages) {
@@ -31,6 +33,13 @@ function status(state: keyof typeof messages) {
 }
 
 function renderMetrics(stats: Snapshot) {
+  const { pilot } = stats;
+  if (pilot.state !== 'off' || pilot.writes) {
+    const label = !stats.running ? '종료' : pilot.state === 'off' ? '관측만' :
+      pilot.state === 'paused' ? '조정 중단' : pilot.adjusted ? '간격 조정 중' : '호환성 확인 대기';
+    byId('pilot-status').textContent = label + ' · 대상 저장 ' + pilot.writes + '회 · 예약 조정 ' + pilot.adjusted + '회';
+    byId('pilot-status').hidden = false;
+  }
   const info = classify(stats);
   byId('pattern').textContent = info.pattern;
   byId('volume').textContent = info.exact + info.sampled ? size(info.bytes) : '산출 전';
@@ -84,6 +93,7 @@ let running = false;
 async function refresh(command: Command = 'read') {
   if (toggle.disabled) return;
   retry.disabled = toggle.disabled = true;
+  byId('pilot-status').hidden = byId('experiment').hidden = true;
   toggle.hidden = byId('options').hidden = byId('metrics').hidden = byId('apis').hidden = true;
   retry.textContent = '다시 확인';
   byId('site').textContent = '현재 탭';
@@ -108,8 +118,11 @@ async function refresh(command: Command = 'read') {
     );
     if ('host' in result) byId('site').textContent = sites[result.host].name;
     if (!('apis' in result) || tab?.id == null || !tab.url) return status(result.state);
+    const eligible = sites[result.host].policy === 'draft-pilot' && result.apis.indexedDB &&
+      supportsPilot(tab.url, import.meta.env.BROWSER);
+    const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
     const [frame] = await browser.scripting.executeScript({
-      target: { tabId: tab.id }, world: 'MAIN', func: observe, args: [result.host, command],
+      target: { tabId: tab.id }, world: 'MAIN', func: observe, args: [result.host, command, enable ? draftRule : null],
     });
     const current = await activeTab();
     if (current?.id !== tab.id || current.url !== tab.url) return status('changed');
@@ -129,6 +142,8 @@ async function refresh(command: Command = 'read') {
     }
     toggle.hidden = !running && result.state === 'blocked';
     byId('options').hidden = toggle.hidden || running;
+    byId('experiment').hidden = !eligible || running;
+    optimize.checked = false;
     toggle.textContent = running ? '관측 중지' : '관측 시작';
     retry.textContent = running ? '결과 갱신' : '다시 확인';
   } catch {

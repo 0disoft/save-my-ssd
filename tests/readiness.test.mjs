@@ -9,9 +9,9 @@ const active = async () => tab;
 const all = { indexedDB: true, localStorage: true, sessionStorage: true };
 
 for (const host of ['chatgpt.com','gemini.google.com','claude.ai','grok.com','chat.deepseek.com']) {
-  test(host + ' is recognized without a DOM selector or optimization policy', async () => {
+  test(host + ' is recognized with its declared policy', async () => {
     assert.equal(siteFor('https://' + host + ':443/some/path?q=test#hash'), host);
-    assert.equal(sites[host].policy, null);
+    assert.equal(sites[host].policy, host === 'chatgpt.com' ? 'draft-pilot' : null);
     for (const browser of ['chrome', 'firefox']) {
       const result = await checkTab(async () => ({ id: 0, url: 'https://' + host }), async (id, target) => {
         assert.equal(id, 0);

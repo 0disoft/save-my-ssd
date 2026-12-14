@@ -17,6 +17,7 @@
     <section aria-live="polite">
       <div class="row"><h1 id="site">현재 탭</h1><span id="status">확인 중</span></div>
       <p id="message">사이트를 확인하고 있습니다.</p>
+      <p id="pilot-status" hidden></p>
       <dl id="apis" hidden>
         <div><dt>IndexedDB</dt><dd id="indexedDB"></dd></div>
         <div><dt>localStorage</dt><dd id="localStorage"></dd></div>
@@ -49,11 +50,14 @@
     <label id="options" hidden><input type="checkbox" id="compare"> Web Storage 동일 값 비교
       <span>문자열을 저장할 때 기존 값을 한 번 더 읽습니다.</span>
     </label>
+    <label id="experiment" hidden><input type="checkbox" id="optimize"> ChatGPT 초안 저장 간격 조정 · 실험
+      <span>새 채팅에서 확인된 예약만 250ms에서 1초로 늘립니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 관측 중지로 해제하세요.</span>
+    </label>
     <div class="controls">
       <button id="retry" disabled>현재 탭 다시 확인</button>
       <button id="toggle" hidden>관측 시작</button>
     </div>
-    <p class="notice">요청량은 디스크 쓰기량과 다릅니다. 실제 저장 요청은 줄이지 않습니다.</p>
+    <p class="notice">요청량과 가상 병합 수치는 실제 디스크 쓰기량이나 절감량을 나타내지 않습니다.</p>
   </main>
   <script type="module" src="./main.ts"></script>
 </body>
