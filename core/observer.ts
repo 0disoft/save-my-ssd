@@ -1,13 +1,9 @@
+import type { Counts, Traffic } from './counters.ts';
 import type { PauseReason } from './safety.ts';
 export type Command = 'read' | 'start' | 'compare' | 'stop' | 'disable';
 export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number;
   reason: PauseReason | null; confirmed: boolean; pending: number };
-export type Counts = { sets: number; adds: number; deletes: number; clears: number;
-  succeeded: number; failed: number; compared: number; duplicates: number };
-export type Traffic = {
-  bytes: number; completedBytes: number; exact: number; sampled: number; unknown: number; idle: number;
-  repeats: number; gapMs: number; candidates: number; candidateBytes: number;
-};
+export type { Counts, Traffic };
 // Per-tab counters: (calls, bytes) at 250/500/1000 ms, large overwrites, idle repeats.
 export type Simulation = [number, number, number, number, number, number, number, number];
 export type Snapshot = {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHost, consent, day, recent, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
+import { changeHost, consent, day, recent, persistBatch, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
 import { mergeDaily, readDaily, validTotals, tracked, markCheckpoint } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
@@ -311,4 +311,29 @@ test('failed checkpoints leave no tab mapping and a session quota failure keeps 
   assert.equal(tracked(row), undefined);
   assert.deepEqual(row.open[first], current);
   assert.equal(row.insight, undefined);
+});
+
+test('a failed final batch retries as one write and retires only the accepted checkpoints', async t => {
+  const data = {}, session = fixture(t, data);
+  await setHistory('enable');
+  const url = 'https://notes.example', token = data[consent] + '//';
+  for (const id of [first, second]) assert.ok(await persist(url, token, current, id, day(), false, false, undefined, 'chrome', 1));
+  const key = Object.keys(data).find(k => k.startsWith('v1:daily:'));
+  const local = browser.storage.local, write = local.set;
+  let attempts = 0;
+  local.set = async changes => {
+    if (++attempts === 1) throw Error('quota');
+    return write(changes);
+  };
+  const reports = [first, first, second].map(id => ({ id, totals: current, acknowledged: true }));
+  reports[2].totals = { ...current, calls: -1 };
+  assert.equal(await persistBatch(url, token, day(), true, 'chrome', 1, null, reports), true);
+  assert.equal(attempts, 2);
+  assert.deepEqual(reports.map(r => r.accepted), [true, false, false]);
+  assert.equal(data[key].calls, 20);
+  assert.deepEqual(tracked(data[key]), [second]);
+  assert.deepEqual(session[key], { [second]: 1 });
+  assert.ok(await persist(url, token, current, second, day(), true, true, undefined, 'chrome', 1));
+  assert.equal(session[key], undefined);
+  assert.equal(data[key].calls, 20);
 });

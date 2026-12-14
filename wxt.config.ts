@@ -1,3 +1,4 @@
+import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
 import { defineConfig } from 'wxt';
 
@@ -12,7 +13,15 @@ export default defineConfig({
     },
   },
   zip: { zipSources: false },
-  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
+  vite: () => ({
+    build: { modulePreload: { polyfill: false } },
+    plugins: [{
+      name: 'share-property-strings',
+      apply: 'build',
+      enforce: 'post',
+      renderChunk: { order: 'post', handler(code) { return compact(code); } },
+    }],
+  }),
   manifest: ({ browser }) => ({
     ...(browser === 'firefox' && {
       browser_specific_settings: {

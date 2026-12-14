@@ -42,15 +42,40 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   if (location.origin !== origin || window !== top) return false;
   const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
   const runtime = (api.browser ?? api.chrome).runtime;
-  const live = new Map<number, { id: string; date: string; seq: number; ack: boolean }>();
+  const live = new Map<number, { id: string; date: string; seq: number; ack: boolean; final?: boolean }>();
   function probe(message: unknown, _sender: unknown, reply: (ok: boolean) => void) {
     if (typeof message === 'string' && Array.from(live.values()).some(r => r.id === message)) reply(true);
+  }
+  // Firefox can tear down the sender tab before a pagehide message is
+  // dispatched. Register in this isolated world as well and retain the
+  // original sender on a port established while the document is live.
+  function leave() { runtime.onMessage.removeListener(probe); }
+  window.addEventListener('pagehide', leave, true);
+  let port: ReturnType<typeof runtime.connect> | undefined;
+  const pending = new Map<string, (ok?: boolean) => void>();
+  let ended = false;
+  if (import.meta.env.BROWSER === 'firefox') {
+    try {
+      port = runtime.connect({ name: 'summary-v1' });
+      port.onMessage.addListener(([id, ok]) => pending.get(id)?.(ok));
+      port.onDisconnect.addListener(() => {
+        port = undefined;
+        for (const retry of pending.values()) retry();
+      });
+    } catch { port = undefined; }
   }
   let highest = -1;
   function receive(e: Event) {
     const payload = (e as CustomEvent).detail;
     if (typeof payload !== 'string' || payload.length > 1280) return;
-    if (payload === 'X') { runtime.onMessage.removeListener(probe); window.removeEventListener(event, receive, true); return; }
+    if (payload === 'X') {
+      ended = true;
+      if (!pending.size) port?.disconnect();
+      leave();
+      window.removeEventListener('pagehide', leave, true);
+      window.removeEventListener(event, receive, true);
+      return;
+    }
     try {
       const final = payload.startsWith('F');
       if (!final && !payload.startsWith('C')) return;
@@ -67,12 +92,29 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
         receipt = { id: crypto.randomUUID(), date, seq: 0, ack: false };
         live.set(segment, receipt);
       }
-      if (receipt.date !== date || sequence <= receipt.seq) return;
+      if (receipt.date !== date || sequence <= receipt.seq || receipt.final) return;
+      receipt.final = final;
       receipt.seq = sequence;
-      if (final) live.delete(segment);
       const current = receipt;
-      void runtime.sendMessage({ type: 'summary-v1', identity, token, totals, id: current.id, date, final,
-        acknowledged: current.ack, extra }).then(ok => { if (ok === true) current.ack = true; }).catch(() => {});
+      const message = { type: 'summary-v1', identity, token, totals, id: current.id, date, final,
+        acknowledged: current.ack, extra };
+      function ack(ok: unknown) {
+        if (ok === true) current.ack = true;
+        if (final) live.delete(segment);
+      }
+      const send = () => runtime.sendMessage(message).then(ack);
+      if (import.meta.env.BROWSER === 'firefox' && final && port) {
+        pending.set(current.id, ok => {
+          pending.delete(current.id);
+          if (ok === undefined) void send().catch(() => live.delete(segment));
+          else ack(ok);
+          if (ended && !pending.size) port?.disconnect();
+        });
+        try { port.postMessage(message); }
+        catch { pending.get(current.id)?.(); }
+      } else void send().catch(() => {
+        if (final) void send().catch(() => live.delete(segment));
+      });
     } catch { /* Invalid or closing document. */ }
   }
   runtime.onMessage.addListener(probe);
@@ -94,11 +136,14 @@ export async function prepareSummary(tabId: number, origin: string, policy?: Opt
 
 let lastPrunedDay = '';
 
-export async function saveSummary(url: string, token: unknown, totals: unknown,
-  id: unknown, date: unknown, final: unknown, acknowledged: unknown = false, extra?: unknown, engine = '', tabId?: number, identity?: string) {
+export type Receipt = { id: unknown; totals: unknown; acknowledged?: unknown; extra?: unknown; accepted?: boolean };
+type Batch = [url: string, token: unknown, date: unknown, final: unknown, engine: string, tabId: number | undefined,
+  identity: string | undefined, reports: Receipt[]];
+
+async function saveBatch(...[url, token, date, final, engine, tabId, identity, reports]: Batch) {
+  if (!reports.length || reports.length > (final === true ? 16 : 1)) return false;
   const site = webSite(url);
-  if (!site || !validTotals(totals) || typeof token !== 'string' || !token) return false;
-  if (!sessionId(id) || typeof final !== 'boolean' || typeof acknowledged !== 'boolean' || typeof date !== 'string' ||
+  if (!site || typeof token !== 'string' || !token || typeof final !== 'boolean' || typeof date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date) ||
       day(0, new Date(date + 'T12:00:00')) !== date) return false;
   const route = policyFor(url, engine);
@@ -111,38 +156,52 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   const originId = stored ?? crypto.randomUUID();
   const key = dailyPrefix + date + ':' + originId;
   const value = (await local.get(key))[key];
-  const next = mergeDaily(value, id, totals, final, acknowledged);
+  let next: Daily | undefined, id = '', crossed = false, checkpoint = !final;
+  const policy = identity && identity === auth.identity ? route : undefined;
+  for (const report of reports) {
+    const { totals, acknowledged = false, extra } = report;
+    report.accepted = false;
+    if (!sessionId(report.id) || typeof acknowledged !== 'boolean' || !validTotals(totals)) continue;
+    const row = mergeDaily(next ?? value, report.id, totals, final, acknowledged);
+    if (!row) continue;
+    id = report.id;
+    next = row;
+    report.accepted = true;
+    if ((value as Daily | undefined)?.open[id]) {
+      checkpoint = true;
+      if (final) markCheckpoint(next, id, false);
+    }
+    if (final && validExtra(extra, totals)) {
+      const previous = next.insight;
+      next.insight = include(previous, totals, extra, policy, auth.cycle);
+      if (policy && identity && regression(next.insight, identity) &&
+          (!previous || !regression(previous, identity))) crossed = true;
+    }
+  }
   if (!next) return false;
   const changes: Record<string, unknown> = { [key]: next };
   if (!stored) changes[mapping] = originId;
-  if (final && validExtra(extra, totals)) {
-    const policy = identity && identity === auth.identity ? route : undefined;
-    const previous = next.insight;
-    next.insight = include(previous, totals, extra, policy, auth.cycle);
-    // A completed baseline can supply the missing denominator after a failed pilot.
-    if (policy && identity && regression(next.insight, identity) &&
-        (!previous || !regression(previous, identity))) {
-      const approval = grant(policy), block = blockKey(approval), auto = keyFor(site);
-      const keys = Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + originId)
-        .filter(k => k !== key);
-      const data = await local.get([...keys, block, auto]);
-      if (!data[block] && keys.some(k => {
-        const row = readDaily(data[k]);
-        return row?.version === 3 && row.insight && regression(row.insight, identity);
-      })) {
-        changes[block] = 'target';
-        const grants = approvals(site, data[auto], engine);
-        if (grants.includes(approval)) changes[auto] = {
-          monitoring: savedMode(site, data[auto]), grants: grants.filter(g => g !== approval),
-        };
-      }
+  // Do not lose a safety threshold crossing inside a batch.
+  if (policy && identity && crossed) {
+    const approval = grant(policy), block = blockKey(approval), auto = keyFor(site);
+    const keys = Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + originId)
+      .filter(k => k !== key);
+    const data = await local.get([...keys, block, auto]);
+    if (!data[block] && keys.some(k => {
+      const row = readDaily(data[k]);
+      return row?.version === 3 && row.insight && regression(row.insight, identity);
+    })) {
+      changes[block] = 'target';
+      const grants = approvals(site, data[auto], engine);
+      if (grants.includes(approval)) changes[auto] = {
+        monitoring: savedMode(site, data[auto]), grants: grants.filter(g => g !== approval),
+      };
     }
   }
   // The tab number stays in memory. A failed session write leaves an ordinary
   // checkpoint rather than evidence of a lost final report.
   const session = browser.storage.session;
-  const checkpoint = tabId !== undefined && (!final || (value as Daily | undefined)?.open[id]);
-  if (!checkpoint) {
+  if (!checkpoint || tabId === undefined) {
     await local.set(changes);
     return true;
   }
@@ -153,7 +212,7 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
   if (!final) tabs[id] = tabId;
   const sync = (map: typeof tabs = {}) => Object.keys(map).length ? session.set({ [key]: map }) : session.remove(key);
   const live = !final && !!storedTabs && await sync(tabs).then(() => true, () => false);
-  markCheckpoint(next, id, live);
+  if (!final) markCheckpoint(next, id, live);
   try { await local.set(changes); }
   catch (error) {
     if (live) await sync(previous).catch(() => {});
@@ -165,21 +224,29 @@ export async function saveSummary(url: string, token: unknown, totals: unknown,
 
 // Remain in the same dispatch lane for both attempts. Only expired records
 // may be removed concurrently; mapping cleanup requires a global barrier.
-export async function persist(...args: Parameters<typeof saveSummary>) {
-  try { return await saveSummary(...args); }
+export async function persistBatch(...args: Batch) {
+  try { return await saveBatch(...args); }
   catch {
-    if (args[5] === true) {
+    if (args[3] === true) {
       try {
         const { all } = await inventory();
         const expired = all.filter(k => (k.startsWith(dailyPrefix) || k.startsWith(legacyPrefix)) && !recent(k));
         if (expired.length) await removeRecords(expired);
-        if (await saveSummary(...args)) return true;
+        if (await saveBatch(...args)) return true;
       } catch { /* Preserve the last checkpoint. */ }
     }
     await browser.storage.session.set({ [saveError]: true }).catch(() => {});
     return false;
   }
 }
+
+// Single-receipt callers use the same validation and commit path.
+function single(url: string, token: unknown, totals: unknown, id: unknown, date: unknown, final: unknown,
+  acknowledged: unknown = false, extra?: unknown, engine = '', tabId?: number, identity?: string): Batch {
+  return [url, token, date, final, engine, tabId, identity, [{ totals, id, acknowledged, extra }]];
+}
+export const saveSummary = (...args: Parameters<typeof single>) => saveBatch(...single(...args));
+export const persist = (...args: Parameters<typeof single>) => persistBatch(...single(...args));
 
 async function removeRecords(keys: string[]) {
   await browser.storage.local.remove(keys);

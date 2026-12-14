@@ -26,7 +26,7 @@ try {
   npm('run', 'soak');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });
-  for (const suffix of ['chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json']) {
+  for (const suffix of ['chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json']) {
     const name = base + '-' + suffix;
     cpSync(join(cwd, '.output', name), join(target, name));
   }

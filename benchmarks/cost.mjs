@@ -70,7 +70,7 @@ export async function measureCost(context, chromium, continuous = true) {
     const p95 = quantile(batchMs.map((ms, i) => (ms - base.batchMs[i]) / count), 0.95);
     const single = quantile(individual, 0.95);
     const extra = single - quantile(base.individual, 0.95);
-    const target = mode === 'light' ? 3 : 8;
+    const target = mode === 'light' ? 3 : 6;
     const deltas = cdp ? Array.from({ length: trials }, (_, i) => {
       const mid = a => median(a.slice(i * batches, (i + 1) * batches));
       return (mid(cpuMs) / mid(base.cpuMs) - 1) * 100;

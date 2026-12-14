@@ -1,4 +1,5 @@
-import type { Snapshot, Command, Counts, Traffic } from './observer.ts';
+import { counts, traffic } from './counters.ts';
+import type { Snapshot, Command } from './observer.ts';
 import type { Factory, PolicyHandle } from './registry.ts';
 import { createHooks } from '../observers/hooks.ts';
 import { createMeter } from '../observers/estimator.ts';
@@ -28,10 +29,6 @@ export default function observe(host: string, command: Command, approval?: strin
 
   const policy: { create: Factory; route?: string; enable: boolean } =
     (load && load(approval)) ?? { create: () => passive, enable: false };
-  const counts = (): Counts => ({ sets: 0, adds: 0, deletes: 0, clears: 0,
-    succeeded: 0, failed: 0, compared: 0, duplicates: 0 });
-  const traffic = (): Traffic => ({ bytes: 0, completedBytes: 0, exact: 0, sampled: 0, unknown: 0, idle: 0,
-    repeats: 0, gapMs: 0, candidates: 0, candidateBytes: 0 });
   const stats: Snapshot = {
     light: light && command !== 'compare',
     automatic, background: { writes: 0, bytes: 0, idle: 0 },

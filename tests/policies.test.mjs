@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fields } from '../core/daily.ts';
+import { day, consent, dailyPrefix } from '../core/history.ts';
 import { worker } from '../scripts/worker.mjs';
 import { runInNewContext } from 'node:vm';
 import { webSite } from '../adapters/generic.ts';
@@ -36,7 +38,7 @@ for (const engine of ['chrome', 'firefox']) {
       storage: { local: {
         get: async key => key === null ? { ...data } : Object.fromEntries([].concat(key).map(k => [k, data[k]])),
         set: async entry => Object.assign(data, entry),
-        remove: async key => { delete data[key]; },
+        remove: async key => { for (const k of [].concat(key)) delete data[k]; },
       } },
       permissions: { onRemoved: listener('removed'),
         contains: async ({ origins }) => grants.has(origins[0]),
@@ -52,11 +54,49 @@ for (const engine of ['chrome', 'firefox']) {
       },
     };
     const { source } = await worker(engine);
-    const restart = () => runInNewContext(source, { browser: mock, URL, crypto });
+    const restart = () => runInNewContext(source, { browser: mock, URL, crypto, setTimeout });
     restart();
     const send = (sender, msg) => new Promise(resolve => {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
     });
+    // Finals for different paths of the same origin share a commit, never an ACK.
+    mock.storage.session = { get: async () => ({}), remove: async () => {} };
+    data[consent] = crypto.randomUUID();
+    const token = data[consent] + '//';
+    const totals = Object.fromEntries(fields.map(k => [k, 0]));
+    Object.assign(totals, { calls: 1, completed: 1, localStorage: 1 });
+    const original = mock.storage.local.set;
+    let writes = 0;
+    const startWrite = Promise.withResolvers(), gate = Promise.withResolvers();
+    mock.storage.local.set = async changes => {
+      if (Object.keys(changes).some(k => k.startsWith(dailyPrefix))) {
+        writes++;
+        startWrite.resolve();
+        await gate.promise;
+      }
+      return original(changes);
+    };
+    const submit = (id, path, value = totals) => send({ ...tab, url: origin + path },
+      { type: 'summary-v1', token, totals: value, id, date: day(), final: true });
+    const ids = Array.from({ length: 10 }, () => crypto.randomUUID());
+    let replied = false;
+    const done = Promise.all([...ids.map((id,i) => submit(id, '/' + i)), submit(ids[0], '/dup'),
+      submit(crypto.randomUUID(), '/bad', { ...totals, calls: -1 })]).then(r => { replied = true; return r; });
+    await startWrite.promise;
+    assert.equal(replied, false);
+    gate.resolve();
+    assert.deepEqual(await done, [...Array(10).fill(true), false, false]);
+    assert.equal(writes, 1);
+    const daily = Object.keys(data).find(k => k.startsWith(dailyPrefix));
+    assert.equal(data[daily].calls, 10);
+    assert.equal(data[daily].sessions, 10);
+    const beforeClear = submit(crypto.randomUUID(), '/before');
+    const clear = send(options, { type: 'history', action: 'clear' });
+    const afterClear = submit(crypto.randomUUID(), '/after');
+    assert.deepEqual(await Promise.all([beforeClear, clear, afterClear]), [true,true,false]);
+    assert.equal(data[daily], undefined);
+    mock.storage.local.set = original;
+    delete data[consent];
     const save = (mode, address = origin) => send(popup, { type: 'set-mode', origin: address, mode });
     const start = sender => send(sender, { type: 'auto-start' });
     assert.equal(await save('diagnose'), false);

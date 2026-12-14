@@ -6,6 +6,8 @@ import type { Hooks } from '../observers/hooks.ts';
 
 export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft: PolicyHandle,
   now: () => number, started: number, slot: symbol, route: string | undefined, summaryEvent?: string | null) {
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
   const { pilot, automatic } = stats;
   const { pause } = draft;
   const log = journal(stats, summaryEvent, now, started, !!route);
@@ -25,20 +27,13 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     comparable = comparable && draft.comparable();
     stats.running = false;
     if (!hooks.every(hook => hook.intact())) stats.intact = false;
-    window.removeEventListener('input', input, true);
-    navigation?.removeEventListener('currententrychange', moved, true);
+    listeners.abort();
     draft.stop();
     meter.stop();
     for (const hook of hooks) {
       try { hook.undo(); } catch { stats.intact = false; }
     }
     if (Reflect.get(window, slot) === snapshot) Reflect.deleteProperty(window, slot);
-    window.removeEventListener('save-my-ssd:lock', lock, true);
-    window.removeEventListener('pagehide', stop, true);
-    window.removeEventListener('save-my-ssd:stop-auto-v7', stop, true);
-    window.removeEventListener('beforeunload', checkpoint, true);
-    document.removeEventListener('visibilitychange', hidden, true);
-    navigation?.removeEventListener('navigate', checkpoint, true);
     log.report(true, comparable && location.href === route ? inputs : 0);
   }
   function snapshot(end: boolean, disable = false): Snapshot {
@@ -48,26 +43,23 @@ export function lifecycle(stats: Snapshot, { hooks }: Hooks, meter: Meter, draft
     if (disable) pause('manual');
     if (end) stop();
     stats.elapsedMs = now() - started;
-    return { ...stats, ...stats.simulation && { simulation: [...stats.simulation] }, background: { ...stats.background }, pilot: { ...pilot }, traffic: { indexedDB: { ...stats.traffic.indexedDB },
-      localStorage: { ...stats.traffic.localStorage }, sessionStorage: { ...stats.traffic.sessionStorage } },
-      indexedDB: { ...stats.indexedDB },
-      localStorage: { ...stats.localStorage }, sessionStorage: { ...stats.sessionStorage } };
+    return structuredClone(stats);
   }
   function start() {
     Object.defineProperty(window, slot, { value: snapshot, configurable: true });
     meter.start();
     if (summaryEvent) {
       if (comparable) {
-        window.addEventListener('input', input, true);
-        navigation?.addEventListener('currententrychange', moved, true);
+        window.addEventListener('input', input, options);
+        navigation?.addEventListener('currententrychange', moved, options);
       }
-      window.addEventListener('beforeunload', checkpoint, true);
-      document.addEventListener('visibilitychange', hidden, true);
-      navigation?.addEventListener('navigate', checkpoint, true);
+      window.addEventListener('beforeunload', checkpoint, options);
+      document.addEventListener('visibilitychange', hidden, options);
+      navigation?.addEventListener('navigate', checkpoint, options);
     }
-    if (!automatic) window.addEventListener('save-my-ssd:lock', lock, true);
-    window.addEventListener('pagehide', stop, { once: true, capture: true });
-    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v7', stop, { once: true, capture: true });
+    if (!automatic) window.addEventListener('save-my-ssd:lock', lock, options);
+    window.addEventListener('pagehide', stop, options);
+    if (automatic) window.addEventListener('save-my-ssd:stop-auto-v7', stop, options);
   }
   return { start, snapshot, stop, log };
 }

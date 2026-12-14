@@ -1,3 +1,4 @@
+import { worker } from './worker.mjs';
 import { relative } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, globSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { unzipSync } from 'fflate';
 import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
-const sums = [];
+const sums = [], sizes = {};
 function archive(kind, expected) {
   const name = base + '-' + kind + '.zip';
   const bytes = readFileSync('.output/' + name);
@@ -29,6 +30,14 @@ for (const engine of ['chrome', 'firefox']) {
       return [relative(cwd, path).replaceAll('\\', '/'), readFileSync(path)];
     });
   const files = archive(engine, expected);
+  const graph = await worker(engine);
+  const scripts = Object.entries(files).filter(([name]) => name.endsWith('.js'))
+    .map(([name, contents]) => ({ name, bytes: contents.length,
+      worker: graph.modules.some(file => relative(cwd, file).replaceAll('\\', '/') === name) }))
+    .sort((a,b) => b.bytes - a.bytes);
+  const total = scripts.reduce((sum,s) => sum + s.bytes, 0);
+  const site = graph.bytes + files['content-scripts/auto.js'].length;
+  sizes[engine] = { total, site, uiOnly: total - site, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
   const manifest = JSON.parse(read('manifest.json'));
   auditManifest(manifest, engine, pkg.version);
@@ -64,5 +73,6 @@ const src = archive('sources', sources());
 for (const name of ['package-lock.json', 'scripts/verify.mjs', 'tests/firefox.test.mjs', 'PRIVACY.md', 'RELEASE.md', 'CHANGELOG.md']) {
   assert.ok(src[name]?.length, name);
 }
+writeFileSync('.output/' + base + '-sizes.json', JSON.stringify(sizes, null, 2) + '\n');
 writeFileSync('.output/' + base + '-sha256.txt', sums.join('\n') + '\n');
 console.log(sums.join('\n'));

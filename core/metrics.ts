@@ -1,8 +1,10 @@
 import type { Counts, Snapshot, Traffic } from './observer.ts';
+import { counts, traffic } from './counters.ts';
 import { reasons } from './safety.ts';
 
 export const stores = ['indexedDB', 'localStorage', 'sessionStorage'] as const;
-const fields = ['sets', 'adds', 'deletes', 'clears', 'succeeded', 'failed', 'compared', 'duplicates'] as const;
+const fields = Object.keys(counts()) as (keyof Counts)[];
+const trafficFields = Object.keys(traffic()) as (keyof Traffic)[];
 export const trafficSum = (s: Snapshot, key: keyof Traffic) => stores.reduce((n,k) => n + s.traffic[k][key], 0);
 export function calls(row: Counts) {
   return row.sets + row.adds + row.deletes + row.clears;
@@ -12,14 +14,17 @@ function counter(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1e12;
 }
 
+function counters<T extends object>(data: T, keys: readonly (keyof T)[]) {
+  return data && Object.keys(data).length === keys.length && keys.every(k => counter(data[k]));
+}
+
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
 export function isSnapshot(data: unknown): data is Snapshot {
   if (!data || typeof data !== 'object' || Object.keys(data).length !== (Object.hasOwn(data, 'simulation') ? 15 : 14)) return false;
   const s = data as Snapshot;
   if (typeof s.light !== 'boolean' || (s.light && s.compare)) return false;
   const bg = s.background;
-  if (typeof s.automatic !== 'boolean' || !bg || typeof bg !== 'object' || Object.keys(bg).length !== 3 ||
-      !counter(bg.writes) || !counter(bg.bytes) || !counter(bg.idle) || bg.idle > bg.writes) return false;
+  if (typeof s.automatic !== 'boolean' || !counters(bg, ['writes','bytes','idle']) || bg.idle > bg.writes) return false;
   const pilot = s.pilot;
   if (!pilot || typeof pilot !== 'object' || Object.keys(pilot).length !== 6 ||
       typeof pilot.confirmed !== 'boolean' || (pilot.confirmed && (!pilot.adjusted || pilot.writes < 2)) ||
@@ -37,8 +42,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       typeof s.intact !== 'boolean' || !counter(s.committed) || !counter(s.aborted)) return false;
   const valid = stores.every(store => {
     const row = s[store];
-    if (!row || typeof row !== 'object' || Object.keys(row).length !== fields.length ||
-        !fields.every(key => counter(row[key]))) return false;
+    if (!counters(row, fields)) return false;
     if (row.duplicates > row.compared || row.compared > row.sets ||
         (!s.compare && row.compared > 0)) return false;
     const finished = row.succeeded + row.failed;
@@ -65,10 +69,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
 }
 
 function validTraffic(t: Traffic, row: Counts, db: boolean, elapsed: number) {
-  const fields = ['bytes', 'completedBytes', 'exact', 'sampled', 'unknown', 'idle', 'repeats', 'gapMs',
-    'candidates', 'candidateBytes'] as const;
-  if (!t || typeof t !== 'object' || Object.keys(t).length !== fields.length ||
-      !fields.every(k => counter(t[k]))) return false;
+  if (!counters(t, trafficFields)) return false;
   const measured = t.exact + t.sampled;
   const writes = measured + t.unknown;
   return t.completedBytes <= t.bytes && (row.succeeded > 0 || !t.completedBytes) && writes <= row.sets + row.adds && writes >= row.sets + row.adds - row.failed &&

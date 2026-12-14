@@ -97,24 +97,33 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     return total;
   }
 
-  // The common foreground string path is exact and needs no object
-  // traversal, candidate tracking or background accounting.
-  function lightSet(row: Traffic, value: string) {
-    const at = lightTime();
+  // Both setItem paths use this after a successful string write outside
+  // comparison mode. No additional clock read or key hash for light mode.
+  function countString(row: Traffic, value: string, at: number) {
     const length = value.length;
-    if (!background && at - lastInput < 30000 && length <= 64 &&
-        row.bytes <= 1e12 - length * 3) {
-      // No RegExp match that could retain the input on the page.
-      let bytes = length;
+    let bytes: number | undefined;
+    if (at - lastInput < 30000 && length <= 64 && row.bytes <= 1e12 - length * 3 &&
+        !(light ? background : document.visibilityState === 'hidden')) {
+      bytes = length;
       for (let i = 0; i < length; i++) {
         if (value.charCodeAt(i) >= 128) { bytes = utf8(value, true); break; }
       }
       row.bytes += bytes;
       row.exact++;
-    } else measure(row, value, at, true);
-    // Light Web Storage never compares duplicates and only counts successful calls.
+    } else bytes = measure(row, value, at, true);
     row.completedBytes = row.bytes;
+    return bytes;
   }
+
+  // Select once per observation so light writes never enter fingerprinting.
+  const stringSet = light
+    ? (row: Traffic, _key: unknown, value: string) => countString(row, value, lightTime())
+    : (row: Traffic, key: unknown, value: string) => {
+        const at = now();
+        const bytes = countString(row, value, at);
+        record(row, fingerprint(key), at, bytes);
+        return bytes;
+      };
 
   function measure(row: Traffic, value: unknown, at: number, web = false) {
     if (at - lastInput >= 30000) row.idle++;
@@ -145,7 +154,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
   // One ephemeral fingerprint per storage area. No keys or payloads leave the call.
   function fingerprint(part: unknown, hash = 2166136261) {
     if (typeof part !== 'number' && typeof part !== 'string') return;
-    const text = String(part);
+    const text = typeof part === 'string' ? part : String(part);
     if (text.length > 512) return;
     hash = Math.imul(hash ^ (typeof part === 'number' ? 513 : text.length), 16777619);
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
@@ -187,6 +196,6 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     if (light) document.removeEventListener('visibilitychange', visibility, true);
     for (const name of events) window.removeEventListener(name, activity, true);
   }
-  return { lightSet, lightTime, measure, record, fingerprint, start, stop };
+  return { stringSet, lightTime, measure, record, fingerprint, start, stop };
 }
 export type Meter = ReturnType<typeof createMeter>;

@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, available, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stagePolicy } from '../.generated/observer.js';
-import { changeHost, needsPrune, prepareSummary, persist, pruneHistory, setHistory } from '../core/history';
+import { changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
@@ -150,11 +150,15 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
 
 function main() {
   const dispatch = createDispatch();
+  let group: { key: string; reports: Receipt[]; done: Promise<unknown> } | undefined;
   let ready = false;
-  const enqueue = (work: () => Promise<unknown>, key?: string) => dispatch(async () => {
-    if (!ready) { await migrate(); ready = true; }
-    return work();
-  }, key);
+  const enqueue = (work: () => Promise<unknown>, key?: string) => {
+    group = undefined;
+    return dispatch(async () => {
+      if (!ready) { await migrate(); ready = true; }
+      return work();
+    }, key);
+  };
   const pending = new Map<number, object>();
   // MV3 workers can be recreated without onStartup. Repair registrations before
   // handling the first request, including after an interrupted settings change.
@@ -169,7 +173,17 @@ function main() {
   runtime.onInstalled.addListener(startup);
   runtime.onStartup.addListener(startup);
   permissions.onRemoved.addListener(change => { void enqueue(() => reconcile(change.origins)); });
-  runtime.onMessage.addListener((message, sender, reply) => {
+  if (import.meta.env.BROWSER === 'firefox') runtime.onConnect?.addListener(port => {
+    const sender = port.sender;
+    if (port.name !== 'summary-v1' || !sender) return;
+    port.onMessage.addListener(message => {
+      if (message?.type === 'summary-v1') handle(message, sender, ok => {
+        try { port.postMessage([message.id, ok]); } catch { /* Document closed. */ }
+      });
+    });
+  });
+  runtime.onMessage.addListener(handle);
+  function handle(message: any, sender: Browser.runtime.MessageSender, reply: (value: unknown) => void) {
     if (sender.id !== runtime.id || sender.tab?.incognito) return;
     if (sender.url === runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
         Number.isInteger(message.tabId) && ['start', 'compare'].includes(message.command)) {
@@ -195,10 +209,25 @@ function main() {
     }
     if (message?.type === 'summary-v1' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
-      if (!webSite(url)) return;
-      if (needsPrune()) void enqueue(() => pruneHistory());
-      void enqueue(() => persist(url, message.token, message.totals, message.id,
-        message.date, message.final, message.acknowledged, message.extra, engine, tabId, message.identity), message.final && policyFor(url, engine) ? undefined : 'history:' + new URL(url).hostname).then(reply);
+      const site = webSite(url);
+      if (!site) return;
+      const { token, date, final, identity, id, totals, acknowledged, extra } = message;
+      const report: Receipt = { id, totals, acknowledged, extra };
+      const policy = policyFor(url, engine);
+      const key = JSON.stringify([site.origin, policy && grant(policy), token, date, identity, final]);
+      if (final !== true || !group || group.key !== key || group.reports.length >= 16) {
+        if (needsPrune()) void enqueue(() => pruneHistory());
+        const reports: Receipt[] = [];
+        const done = enqueue(async () => {
+          // Reserve the dispatch lane immediately. Never cross another queued job.
+          if (final && group?.reports === reports) await new Promise(resolve => setTimeout(resolve, 16));
+          if (group?.reports === reports) group = undefined;
+          return persistBatch(url, token, date, final, engine, tabId, identity, reports);
+        }, final && policy ? undefined : 'history:' + site.origin);
+        group = { key, reports, done };
+      }
+      group.reports.push(report);
+      void group.done.then(ok => reply(!!ok && !!report.accepted));
       return true;
     }
     if (options && message?.type === 'recover') {
@@ -235,7 +264,7 @@ function main() {
       void enqueue(() => update(message.origin, message.mode, message.grants)).then(reply);
       return true;
     }
-  });
+  }
 }
 
 export default defineBackground({ type: 'module', main });

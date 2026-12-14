@@ -4,7 +4,7 @@ import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter } from './estimator.ts';
 
-export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure, record, fingerprint, lightTime, lightSet }: Meter,
+export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure, record, fingerprint, lightTime, stringSet }: Meter,
   { pause, storageError }: PolicyHandle, now: () => number, log: Journal) {
   function storage(key: 'localStorage' | 'sessionStorage') {
     try { return window[key]; } catch { return undefined; }
@@ -36,11 +36,15 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
         if (equal) row.duplicates++;
         try {
           if (method === 'sets') {
-            const at = stats.light ? lightTime() : now();
             const { idle, repeats, candidateBytes } = area;
-            const bytes = measure(area, args[1], at, true);
-            if (!equal) area.completedBytes += bytes ?? 0;
-            if (!stats.light) record(area, equal ? undefined : fingerprint(args[0]), at, bytes);
+            let bytes;
+            if (!stats.compare && typeof args[1] === 'string') bytes = stringSet(area, args[0], args[1]);
+            else {
+              const at = stats.light ? lightTime() : now();
+              bytes = measure(area, args[1], at, true);
+              if (!equal) area.completedBytes += bytes ?? 0;
+              if (!stats.light) record(area, equal ? undefined : fingerprint(args[0]), at, bytes);
+            }
             if (t && segment) {
               if (bytes === undefined) { t.unknown++; t.completedUnknown++; }
               t.bytes += bytes ?? 0;
@@ -75,34 +79,29 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
   if (stats.compare || log.begin) hook(proto, 'setItem', set);
   else replace(proto, 'setItem', target => {
     // Bind once per storage area, retaining exact forwarding for other receivers.
-    const putLocal = target.bind(local), putSession = target.bind(session);
-    const { localStorage, sessionStorage, traffic, light } = stats;
+    const bind = (store: Storage | undefined, name: 'localStorage' | 'sessionStorage') => ({
+      put: target.bind(store), row: stats[name], area: stats.traffic[name],
+    });
+    const localWrite = bind(local, 'localStorage'), sessionWrite = bind(session, 'sessionStorage');
     return ({
       setItem(this: Storage, key: unknown, value: unknown) {
         if (!stats.running) return apply(target, this, arguments);
         if (arguments.length !== 2 || typeof value !== 'string')
           return set(target, this, Array.from(arguments));
-        const row = this === local ? localStorage : this === session ? sessionStorage : null;
-        if (!row) return apply(target, this, arguments);
+        const write = this === local ? localWrite : this === session ? sessionWrite : null;
+        if (!write) return apply(target, this, arguments);
+        const { row, put, area } = write;
         row.sets++;
         let result;
-        try { result = (row === localStorage ? putLocal : putSession)(key, value); }
+        try { result = put(key, value); }
         catch (error) {
           row.failed++;
           pause(storageError(error));
           throw error;
         }
         row.succeeded++;
-        const area = row === localStorage ? traffic.localStorage : traffic.sessionStorage;
-        try {
-          if (light) lightSet(area, value);
-          else {
-            const at = now();
-            const bytes = measure(area, value, at, true);
-            area.completedBytes += bytes ?? 0;
-            record(area, fingerprint(key), at, bytes);
-          }
-        } catch { stats.intact = false; pause('changed'); }
+        try { stringSet(area, key, value); }
+        catch { stats.intact = false; pause('changed'); }
         return result;
       },
     }).setItem;

@@ -1,0 +1,62 @@
+import { parseSync, Visitor } from 'rolldown/utils';
+
+// Share repeated property strings, preserving their actual spelling (DOM,
+// extension APIs and persisted records). executeScript functions are copied
+// without their enclosing module, so each needs its own constant pool.
+export function compact(code) {
+  const { program, errors } = parseSync('chunk.js', code);
+  if (errors.length) throw errors[0];
+  // Keep calls checked by the package audit directly visible.
+  const reserved = new Set(['fetch','XMLHttpRequest','WebSocket','EventSource','sendBeacon','eval','importScripts']);
+  const used = new Set(), injected = new Set(), members = [];
+  new Visitor({
+    Identifier(n) { used.add(n.name); },
+    Property(n) {
+      if (n.key.name !== 'func') return;
+      if (n.value.type !== 'Identifier') throw Error('Expected a named injection function');
+      injected.add(n.value.name);
+    },
+    MemberExpression(n) {
+      if (!n.computed && n.property.type === 'Identifier' && n.property.name.length >= 4 && !reserved.has(n.property.name)) members.push(n);
+    },
+  }).visit(program);
+  const scopes = program.body.filter(n => n.type === 'FunctionDeclaration' && injected.has(n.id.name));
+  if (scopes.length !== injected.size) throw Error('Injection must be a local declaration');
+  const edits = [];
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (const scope of [...scopes, program]) {
+    const groups = new Map();
+    for (const node of members) {
+      if ((scopes.find(f => f.start <= node.start && node.end <= f.end) ?? program) !== scope) continue;
+      const key = node.property.name;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(node);
+    }
+    const defs = [];
+    let i = 0;
+    for (const [key, nodes] of [...groups].sort((a,b) => b[1].length - a[1].length)) {
+      let name;
+      do {
+        name = (i < 52 ? '' : '$') + alphabet[i++ % 52];
+      } while (used.has(name) && i < 104);
+      if (used.has(name)) break;
+      const definition = name + '=' + JSON.stringify(key);
+      const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.optional ? 2 : 1), 0);
+      if (saving <= definition.length + 1) { i--; continue; }
+      defs.push(definition);
+      for (const m of nodes) {
+        const start = m.property.start - (m.optional ? 0 : 1);
+        if (!m.optional && code[start] !== '.') throw Error('Unexpected member syntax');
+        edits.push([start, m.end, '[' + name + ']']);
+      }
+    }
+    if (defs.length) {
+      const body = scope === program ? program : scope.body;
+      const at = body.body.find(n => !n.directive)?.start ?? (scope === program ? 0 : scope.body.start + 1);
+      edits.push([at, at, 'const ' + defs.join(',') + ';']);
+    }
+  }
+  for (const [start, end, value] of edits.sort((a,b) => b[0] - a[0]))
+    code = code.slice(0,start) + value + code.slice(end);
+  return code;
+}
