@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.17.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.18.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -594,4 +594,30 @@ test('settings defers daily reads and narrow activity views render details on de
   await page.locator('#daily summary').click();
   await page.waitForFunction(() => !document.querySelector('#rows tr'));
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
+});
+
+test('installed popup labels costly writes without granting an unreviewed site', async t => {
+  const dir = await mkdtemp(resolve(tmpdir(),'sms-discover-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:5}));
+  await cp('.output/chrome-mv3',dir,{recursive:true});
+  const path = resolve(dir,'manifest.json');
+  const manifest = JSON.parse(await readFile(path,'utf8'));
+  manifest.host_permissions = ['https://notes.example/*'];
+  await writeFile(path, JSON.stringify(manifest));
+  const {page,evaluatePopup} = await openPopup(t,async tab=>{
+    await tab.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<main></main>'}));
+    await tab.goto('https://notes.example/');
+  },dir);
+  await evaluatePopup('');
+  await evaluatePopup(`if(!await chrome.runtime.sendMessage({type:'set-mode',origin:'https://notes.example',
+    mode:'detailed',grants:[]})) throw Error('mode');`);
+  await page.reload();
+  await page.waitForFunction(()=>!!window[Symbol.for('save-my-ssd.observer.v7')],null,{timeout:4000});
+  await page.evaluate(()=>{
+    for(let i=0;i<6;i++) localStorage.setItem('private-key','x'.repeat(100000)+i);
+  });
+  const text = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(text,/localStorage 반복 저장/);
+  assert.doesNotMatch(text,/private-key|초안 간격 조정/);
+  assert.equal(await page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](true).pilot.state),'off');
 });

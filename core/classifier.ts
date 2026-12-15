@@ -28,6 +28,21 @@ export function classify(stats: Snapshot) {
   };
 }
 
+// Discovery is read-only. The registry remains the only authority for
+// scheduling. Exclude sessionStorage and incomplete samples.
+export function candidate(stats: Snapshot, complete: boolean) {
+  if (!complete || !stats.automatic || stats.light || stats.compare || stats.pilot.state !== 'off') return;
+  let best, peak = 0;
+  for (const key of ['indexedDB','localStorage'] as const) {
+    const { candidates, candidateBytes } = stats.traffic[key];
+    if (candidates >= 3 && candidateBytes >= 262144 && candidateBytes >= candidates * 65536 && candidateBytes > peak) {
+      best = key;
+      peak = candidateBytes;
+    }
+  }
+  return best;
+}
+
 // Only suggest controls the current tab can actually use. Never grant
 // a permission, stop an observation or start a comparison on a user's behalf.
 export function nextStep(stats: Snapshot, pattern: string, eligible: boolean,

@@ -6,7 +6,7 @@ import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { increments, plateau } from '../../core/simulation';
-import { classify, nextStep, size } from '../../core/classifier';
+import { candidate, classify, nextStep, size } from '../../core/classifier';
 import { blockKey, grant, policyFor } from '../../core/registry';
 import { initializeLanguage, labelText } from '../../ui/i18n';
 
@@ -110,6 +110,8 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
     setText('pattern', labelText('incomplete'));
     setText('also', '');
   }
+  const source = !eligible && candidate(stats, complete);
+  if (source) setText('pattern', labelText('costly', source, size(stats.traffic[source].candidateBytes)));
   const step = nextStep(stats, info.pattern, eligible, complete, total, !id('automation').hidden);
   const action = labelText(step ? 'action-' + step : 'details');
   if (id('action').textContent !== action) id('analysis').scrollTop = 0;

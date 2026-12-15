@@ -45,14 +45,14 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 1. core/catalog.ts의 bindings에 정책, 서명 목록, 로컬 실행기 모듈과 내보낸 팩토리 이름을 등록합니다. 검토 중에는 enabled를 false로 둡니다. 검토 전용 core/review.ts는 배포 팩토리로 사용할 수 없습니다.
 2. scripts/policies.mjs는 정규화된 HTTPS 주소와 브라우저가 같은 활성 정책이 둘이면 빌드를 거부합니다. 정확한 경로만 허용하며 대화 경로 템플릿은 검토용입니다. 같은 출처의 다른 탭에서는 첫 실행기가 충돌 감지에 참여합니다. 실행기가 여러 개라면 서로 같은 조정 잠금을 공유하는지 검토하세요.
-3. 동작이나 서명을 바꿀 때 revision을 올립니다. 검토 문서에는 검토일과 함께 승인 키, JSON.stringify(signatures)의 SHA-256, 실행기 경로, 팩토리 이름, LF 기준 실행기 파일의 SHA-256을 한 줄에 공백으로 구분하여 적습니다. Chrome 새 채팅 2판의 승인 별칭과 잠금은 유지합니다.
+3. 동작이나 서명을 바꿀 때 revision을 올립니다. 검토 문서에는 검토일과 함께 승인 키, JSON.stringify(signatures)의 SHA-256, 실행기 경로, 팩토리 이름, LF 기준 실행기 파일의 SHA-256, optimizers/scheduler.ts와 그 파일의 LF 기준 SHA-256을 한 줄에 공백으로 구분하여 적습니다. Chrome 새 채팅 2판의 승인 별칭과 잠금은 유지합니다.
 4. 신규 승인에는 별도 review 객체와 검토 문서의 두 번째 증거 행이 필요합니다. 승인 키와 JSON.stringify(review)의 SHA-256을 공백으로 구분합니다. scripts/policies.mjs의 qualified는 로그인 검증, 새로고침·종료·대화·계정별 양수 시험 수와 불일치 0건, 동일 입력 대비 대상 완료 20% 이상 감소, 실패율 악화 없음, 순효과와 미지원 빌드 검토 완료를 요구합니다. 해시와 선언은 검토 기록의 일관성만 확인합니다. 실사이트 검증과 독립적인 기록 검토를 거쳐야 합니다.
 5. scripts/engine.mjs가 브라우저별 목록과 출처별 함수를 생성합니다. wxt.config.ts는 해당 브라우저의 공개 메타데이터만 연결합니다. tests/registry.test.mjs, tests/policies.test.mjs, scripts/audit.mjs로 권한·경로·브라우저 격리와 검토 전용 코드 제외를 확인합니다. 원격 규칙과 원격 실행 코드는 사용하지 않습니다.
 
 ## Firefox 서명 준비와 업데이트
 
-1. npm run verify 성공 후 .output/verified/save-my-ssd-1.17.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
-2. 기존 검증 폴더에 v1.16.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
+1. npm run verify 성공 후 .output/verified/save-my-ssd-1.18.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
+2. 기존 검증 폴더에 v1.17.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
 3. 별도 출시 시 기존 확장 ID save-my-ssd@save-my-ssd.local을 유지하고 버전을 높입니다. Firefox ZIP을 제출 대상으로, 소스 ZIP과 BUILD.txt를 검토 자료로 사용합니다. 검증 명령은 외부 제출이나 서명을 수행하지 않습니다.
 4. 서명본은 전용 프로필에서 기존 서명본 위에 설치하고 재시작 후 버전, 사이트 권한, 설정과 자동 실행을 다시 확인합니다. 문제 발생 시 사이트 자동 실행을 끄고 이전 검증 코드로 더 높은 버전을 빌드해 재서명합니다.
 

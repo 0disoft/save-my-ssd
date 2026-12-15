@@ -48,7 +48,9 @@ export function plan(bindings) {
     const evidence = readFileSync(p.evidence, 'utf8');
     const approval = grant(p);
     const digest = hash(readFileSync(runtime, 'utf8').replaceAll('\r',''));
-    const proof = [approval, hash(JSON.stringify(signatures)), runtime, factory, digest].join(' ');
+    const scheduler = 'optimizers/scheduler.ts';
+    const proof = [approval, hash(JSON.stringify(signatures)), runtime, factory, digest,
+      scheduler, hash(readFileSync(scheduler, 'utf8').replaceAll('\r',''))].join(' ');
     const lines = evidence.split(/\r?\n/).map(s => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewed) || !evidence.includes(p.reviewed) || !lines.includes(proof))
       throw Error('Missing policy evidence ' + key);
