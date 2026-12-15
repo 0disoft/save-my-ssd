@@ -2,9 +2,11 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-**v1.16.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.17.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
+
+**v1.17 업데이트** · 자동 실행 중 탭이 숨겨지거나 입력이 30초간 없으면 상세 계측을 줄입니다. 이때 IndexedDB 객체 크기는 미산출로 남고 반복 키 분석이 생략됩니다. 저장 요청과 완료·실패는 계속 셉니다. 탭에 돌아오면 초안 조정 조건을 다시 확인합니다. [설치 시험 결과](benchmarks/idle-v1.17.md)
 
 **v1.16 업데이트** · Firefox 새 채팅과 기존 대화의 저장 조정을 별도로 시험합니다. 현재 Firefox 설치본은 진단만 지원합니다. [검증 범위](benchmarks/firefox-v1.16.md) · [업데이트와 서명 준비](RELEASE.md#firefox-서명-준비와-업데이트)
 

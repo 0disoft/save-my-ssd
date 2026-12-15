@@ -36,3 +36,13 @@ test('pooled member names preserve public keys, optional chaining, receivers and
   const keys = 'const x={"nameLong":1,"valueLong":2};[x.nameLong,x.nameLong,x.nameLong,x.nameLong,"nameLong"]';
   assert.deepEqual([...runInNewContext(compact(keys))],[1,1,1,1,'nameLong']);
 });
+
+test('pooled field names preserve destructuring, getters, shorthand and prototype semantics', () => {
+  const src = `const prototypeName = 2, base = {inherited:3};
+    const row = {__proto__:base, prototypeName, get testGetter(){return 4}};
+    const {prototypeName: n} = row;
+    [n,row.inherited,row.testGetter,${Array(9).fill('({prototypeName:5}).prototypeName').join(',')}]`;
+  const output = compact(src);
+  assert.ok(output.length < src.length);
+  assert.deepEqual([...runInNewContext(output)],[...runInNewContext(src)]);
+});

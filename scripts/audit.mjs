@@ -42,6 +42,7 @@ for (const engine of ['chrome', 'firefox']) {
   const site = graph.bytes + files['content-scripts/auto.js'].length;
   sizes[engine] = { total, site, uiOnly: total - site, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
+  for (const {name} of scripts) assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
   const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);
   const markers = items => new Set(items.flatMap(({ policy, signatures }) =>
     [policy.evidence, ...signatures.map(s => s.assetBase)].filter(Boolean)));

@@ -103,6 +103,33 @@ test('installed adaptive mode gates real timers without history and keeps monito
   }
   const large = () => page.evaluate(() => write('save','가'.repeat(30000)));
   await visit();
+  await large();
+  await large();
+  await page.keyboard.insertText('x');
+  await page.keyboard.insertText('y');
+  assert.equal((await state()).pilot.pending,1);
+  await page.evaluate(() => {
+    Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});
+    document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));
+  });
+  assert.deepEqual(await page.evaluate(() => saves),['xy']);
+  assert.equal((await state()).pilot.pending,0);
+  await large();
+  await large();
+  await page.evaluate(() => {
+    delete document.visibilityState;
+    document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));
+  });
+  await page.keyboard.insertText('z');
+  await page.keyboard.insertText('q');
+  assert.equal((await state()).pilot.adjusted,1);
+  await page.waitForFunction(() => saves.includes('xyzq'));
+  await large();
+  await large();
+  await page.keyboard.insertText('r');
+  await page.keyboard.insertText('s');
+  assert.ok((await state()).pilot.adjusted>1);
+  await visit();
   for (let i=0;i<6;i++) await page.evaluate(() => write('save','tiny'));
   await large();
   await page.keyboard.insertText('a');

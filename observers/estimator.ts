@@ -6,7 +6,13 @@ export type Point = { at: number; bytes?: number; id?: number };
 export function createMeter(stats: Snapshot, now: () => number, started: number) {
   const light = stats.light;
   let background = document.visibilityState === 'hidden';
-  function visibility() { background = document.visibilityState === 'hidden'; }
+  function visibility() {
+    background = document.visibilityState === 'hidden';
+    if (stats.automatic) listen(!background);
+  }
+  function quiet(at: number) {
+    return stats.automatic && (background || at - lastInput >= 30000);
+  }
   let lastInput = started;
   const events = ['keydown', 'pointerdown', 'input', 'wheel'];
   // Only light mode can coalesce clock reads: it needs a 30 s idle flag,
@@ -14,7 +20,9 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
   // activity, every 64 writes, and on every call near the threshold.
   let remaining = 0, sampledAt = started, scheduled = false;
   function invalidate() { remaining = 0; scheduled = false; }
-  function activity() { lastInput = now(); remaining = 0; }
+  function activity(event: Event) {
+    if (!stats.automatic || event.isTrusted) { lastInput = now(); remaining = 0; }
+  }
   function sampleTime() {
     sampledAt = now();
     if (sampledAt - lastInput < 29000) {
@@ -123,7 +131,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     : (row: Traffic, key: unknown, value: string) => {
         const at = now();
         const bytes = countString(row, value, at);
-        record(row, fingerprint(key), at, bytes);
+        record(row, quiet(at) ? undefined : fingerprint(key), at, bytes);
         return bytes;
       };
 
@@ -137,7 +145,7 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     let bytes: number | undefined;
     try {
       if (typeof value === 'string') bytes = utf8(value);
-      else if (!web && (!light || targeted || value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value))) {
+      else if (!web && !quiet(at) && (!light || targeted || value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value))) {
         bytes = estimate(value);
       }
     } catch { /* unsupported payload */ }
@@ -189,15 +197,21 @@ export function createMeter(stats: Snapshot, now: () => number, started: number)
     prior.at = at;
     prior.bytes = bytes;
   }
+  function listen(active: boolean) {
+    for (const name of events) {
+      if (active) window.addEventListener(name, activity, { capture: true, passive: true });
+      else window.removeEventListener(name, activity, true);
+    }
+  }
   function start() {
-    if (light) document.addEventListener('visibilitychange', visibility, true);
-    for (const name of events) window.addEventListener(name, activity, { capture: true, passive: true });
+    if (light || stats.automatic) document.addEventListener('visibilitychange', visibility, true);
+    listen(!stats.automatic || !background);
   }
   function stop() {
     previous?.clear();
-    if (light) document.removeEventListener('visibilitychange', visibility, true);
-    for (const name of events) window.removeEventListener(name, activity, true);
+    if (light || stats.automatic) document.removeEventListener('visibilitychange', visibility, true);
+    listen(false);
   }
-  return { stringSet, lightTime, measure, record, fingerprint, start, stop };
+  return { quiet, stringSet, lightTime, measure, record, fingerprint, start, stop };
 }
 export type Meter = ReturnType<typeof createMeter>;

@@ -23,7 +23,14 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   function lock() { pause('locked'); }
   function moved() { comparable = false; }
   function checkpoint() { log.report(false, 0); }
-  function hidden() { if (document.visibilityState === 'hidden') checkpoint(); }
+  function hidden() {
+    gate?.reset();
+    if (document.visibilityState === 'hidden') checkpoint();
+    else {
+      draft.checkPage();
+      if (!hooks.every(h => h.intact())) pause('changed');
+    }
+  }
   const navigation = (window as Window & { navigation?: EventTarget }).navigation;
   function preventRestart() {
     if (automatic) window.dispatchEvent(new Event('save-my-ssd:no-restart'));
@@ -60,12 +67,12 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
     if (gate) window.addEventListener('beforeinput', e => {
       if (e.isTrusted && (e.isComposing || e.inputType !== 'insertText')) gate.input(e);
     }, options);
+    if (summaryEvent || gate) document.addEventListener('visibilitychange', hidden, options);
     if (summaryEvent) {
       if (comparable) {
         navigation?.addEventListener('currententrychange', moved, options);
       }
       window.addEventListener('beforeunload', checkpoint, options);
-      document.addEventListener('visibilitychange', hidden, options);
       navigation?.addEventListener('navigate', checkpoint, options);
     }
     if (!automatic) window.addEventListener('save-my-ssd:lock', lock, options);

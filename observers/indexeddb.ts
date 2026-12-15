@@ -5,7 +5,7 @@ import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter, Point } from './estimator.ts';
 
-export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint, lightTime }: Meter,
+export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, record, fingerprint, lightTime, quiet }: Meter,
   { pause, storageError, isTarget, onRequest }: PolicyHandle, now: () => number, log: Journal, gate?: Pressure) {
 
   const detailed = !stats.light;
@@ -21,7 +21,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       const batch: Batch = { total: 0, parts: new Map(), point };
       group = batch;
       transactions.set(tx, batch);
-      const revision = gate?.revision;
+      const revision = gate && !quiet(now()) ? gate.revision : undefined;
       // Keep this block-local even when the serialized MAIN script runs
       // without module strict mode (Annex B function hoisting).
       const finish = (committed: boolean) => {
@@ -34,7 +34,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           stats.indexedDB.succeeded += success;
           stats.indexedDB.failed += part.total - success;
           area.completedBytes += size;
-          if (target && batch.total === 1 && success && stats.running) gate?.completed(unknown ? undefined : bytes, revision);
+          if (target && gate && revision !== undefined && batch.total === 1 && success && stats.running && !quiet(now())) gate.completed(unknown ? undefined : bytes, revision);
           const last = batch.total === 1 && success ? batch.point : undefined;
           const { repeats, candidateBytes } = area;
           if (detailed) record(area, last?.id, last?.at, last?.bytes);
@@ -123,7 +123,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           t.dbBytes += bytes ?? 0;
           segment.idle += stats.traffic.indexedDB.idle - idle;
         }
-        track(request, segment, bytes ?? 0, unknown, draft, detailed && method === 'sets' ? { at, bytes } : undefined);
+        track(request, segment, bytes ?? 0, unknown, draft, detailed && method === 'sets' && !quiet(at) ? { at, bytes } : undefined);
         onRequest(draft, method, receiver as IDBObjectStore, args, request);
       } catch { stats.intact = false; pause('changed'); }
       return request;

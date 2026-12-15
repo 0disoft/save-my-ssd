@@ -3,7 +3,14 @@
 export function pressure(now: () => number) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
   let last = -Infinity, deadline = Infinity, streak = 0;
+  let floor = 0;
   return {
+    reset() {
+      floor = ++this.revision;
+      start = last = large = -Infinity;
+      deadline = Infinity;
+      streak = until = unknown = 0;
+    },
     revision: 0,
     input(e: InputEvent) {
       this.revision++;
@@ -26,6 +33,7 @@ export function pressure(now: () => number) {
       return Math.max(250, Math.min(tier, deadline - at));
     },
     completed(bytes?: number, revision?: number) {
+      if (revision !== undefined && revision < floor) return;
       if (revision === this.revision) deadline = Infinity;
       const at = now();
       if (at - start > 3000) { start = at; unknown = 0; }

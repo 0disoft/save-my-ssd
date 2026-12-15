@@ -19,6 +19,11 @@ export function compact(code) {
   new Visitor({
     Identifier(n) { used.add(n.name); },
     Property(n) {
+      // Plain non-shorthand keys can share the same strings as member reads.
+      if (!n.computed && !n.shorthand && !n.method && n.kind === 'init' &&
+          n.key.type === 'Identifier' && n.key.name.length >= 4 &&
+          n.key.name !== '__proto__' && !reserved.has(n.key.name))
+        members.push({ start:n.key.start, end:n.key.end, property:n.key, field:true });
       if (n.key.name !== 'func') return;
       if (n.value.type !== 'Identifier') throw Error('Expected a named injection function');
       injected.add(n.value.name);
@@ -50,17 +55,17 @@ export function compact(code) {
     for (const [key, nodes] of [...groups].sort((a,b) => b[1].length - a[1].length)) {
       let name;
       do {
-        name = (i < 52 ? '' : '$') + alphabet[i++ % 52];
-      } while (used.has(name) && i < 104);
+        name = (i < 52 ? '' : i < 104 ? '$' : '_') + alphabet[i++ % 52];
+      } while (used.has(name) && i < 156);
       if (used.has(name)) break;
       const definition = name + '=' + JSON.stringify(key);
-      const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.literal ? -2 : m.optional ? 2 : 1), 0);
+      const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.literal ? -2 : m.optional || m.field ? 2 : 1), 0);
       if (saving <= definition.length + 1) { i--; continue; }
       defs.push(definition);
       for (const m of nodes) {
         if (m.literal) { edits.push([m.start, m.end, name]); continue; }
-        const start = m.property.start - (m.optional ? 0 : 1);
-        if (!m.optional && code[start] !== '.') throw Error('Unexpected member syntax');
+        const start = m.property.start - (m.optional || m.field ? 0 : 1);
+        if (!m.optional && !m.field && code[start] !== '.') throw Error('Unexpected member syntax');
         edits.push([start, m.end, '[' + name + ']']);
       }
     }

@@ -99,8 +99,9 @@ for (const engine of [chromium, firefox]) {
       sessionStorage.setItem('a', 'a');
       window.clock = 30000;
       sessionStorage.setItem('b', 'b');
-      document.dispatchEvent(new Event('input', { bubbles: true }));
-      sessionStorage.setItem('c', 'c');
+      // Automatic meters only resume on trusted activity. Write in the
+      // same dispatch to check that the cached idle clock is invalidated.
+      window.addEventListener('keydown', () => sessionStorage.setItem('c', 'c'), { once: true });
       localStorage.setItem('key', { toString() { conversions++; return 'object'; } });
       /marker/.test('marker');
       localStorage.setItem('key', '한😀', 'extra');
@@ -110,7 +111,9 @@ for (const engine of [chromium, firefox]) {
       return [set.length, conversions, thrown, localStorage.getItem('key')];
     });
     assert.deepEqual(native, [2, 1, 'TypeError', '한😀']);
+    await page.keyboard.press('ArrowLeft');
     const burst = await run('stop');
+    assert.equal(burst.sessionStorage.succeeded, 3);
     assert.ok(isSnapshot(burst));
     assert.equal(burst.traffic.sessionStorage.idle, 1);
     assert.equal(burst.traffic.localStorage.bytes, 137);
