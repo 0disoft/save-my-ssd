@@ -43,12 +43,7 @@ export function available(origin: string, browser: string, catalog: Catalog = po
   return catalog.filter(p => new URL(p.url).origin === origin && unique(p.url, browser, catalog) === p);
 }
 
-export function grant(p: OptimizationPolicy) {
-  // Pin the pre-1.6 alias to the original tuple, including locks and impact cohorts.
-  const key = JSON.stringify([p.browser, p.url, p.id, p.revision, p.scope, p.action]);
-  return key === '["chrome","https://chatgpt.com/","draft-pilot","2","new-chat","delay-draft"]'
-    ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
-}
+export { grant } from './catalog.ts';
 
 export const cycleKey = (approval: string) => 'v1:cycle:' + approval;
 export const blockKey = (approval: string) => 'v1:block:' + approval;

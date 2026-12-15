@@ -52,3 +52,17 @@ test('paired runs balance mode order, compare within rounds and keep missing lay
     assert.throws(() => pairedSummary(altered),assert.AssertionError);
   }
 });
+
+test('profile growth and paired file notifications exclude shrinking files and preserve missing data',async()=>{
+  const {positiveGrowth} = await import('../benchmarks/profile.mjs');
+  assert.equal(positiveGrowth(new Map([['a',10],['b',5]]),new Map([['a',2],['b',7],['c',3]])),5);
+  const run = {interval:350,version:'same',kib:250,tabs:1,inputs:8,profileGrowth:150,profileChanges:40};
+  const samples = Array.from({length:5},()=>({
+    off:{...run,mode:'off',requests:8,commits:8},
+    adaptive:{...run,mode:'adaptive',requests:3,commits:3,profileChanges:24,profileGrowth:166},
+  }));
+  const delta = pairedSummary(samples,true).adaptive.vsOff;
+  assert.equal(delta.profileChanges.median,-2);
+  assert.equal(delta.profileGrowth.median,2);
+  assert.equal(delta.siteChanges,null);
+});

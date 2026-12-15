@@ -29,6 +29,9 @@ async function start() {
     busy = true;
     try {
       do {
+        // Collapse synchronous history bursts before asking for a new injection.
+        await Promise.resolve();
+        if (cancelled) return;
         again = false;
         await ext.runtime.sendMessage({ type: 'auto-start' });
         if (again || cancelled) stop();

@@ -34,7 +34,10 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           stats.indexedDB.succeeded += success;
           stats.indexedDB.failed += part.total - success;
           area.completedBytes += size;
-          if (target && gate && revision !== undefined && batch.total === 1 && success && stats.running && !quiet(now())) gate.completed(unknown ? undefined : bytes, revision);
+          if (target && gate && revision !== undefined && batch.total === 1 && success && stats.running && !quiet(now())) {
+            gate.completed(unknown ? undefined : bytes, revision);
+            if (revision === gate.revision && !stats.pilot.pending && gate.settled(stats.pilot.adjusted)) pause('ineffective');
+          }
           const last = batch.total === 1 && success ? batch.point : undefined;
           const { repeats, candidateBytes } = area;
           if (detailed) record(area, last?.id, last?.at, last?.bytes);

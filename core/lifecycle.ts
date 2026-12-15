@@ -12,7 +12,7 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   const { pause } = draft;
   const log = journal(stats, summaryEvent, now, started, !!route);
   let inputs = 0;
-  let comparable = !!route && !stats.light && !stats.compare;
+  let comparable = !!route && (!stats.light || !!gate) && !stats.compare;
   function input(event: Event) {
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
         event.target.getAttribute('role') === 'textbox') {

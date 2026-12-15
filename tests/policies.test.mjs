@@ -185,7 +185,9 @@ for (const engine of ['chrome', 'firefox']) {
       assert.match(starts.at(-1)[7], /^[a-f0-9-]{36}$/);
       const approval = 'draft-pilot/2/new-chat/delay-draft';
       const lock = 'v1:block:' + approval;
-      data[lock] = true;
+      assert.equal(await save('mismatch', adaptive.origin), true);
+      assert.equal(data[lock], 'mismatch');
+      assert.equal(data['auto:' + adaptive.origin].grants.length, 0);
       assert.equal(await approve(), false);
       await start({ ...tab, url: 'https://chatgpt.com/' });
       assert.equal(starts.at(-1)[2], null);

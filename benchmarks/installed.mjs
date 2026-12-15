@@ -1,3 +1,4 @@
+import { changes, positiveGrowth } from './profile.mjs';
 import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
 // Disposable profiles only. Sample file length changes, never profile contents.
@@ -13,9 +14,10 @@ import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
 const compareTiming = process.argv.includes('--timing');
-const paired = compareTiming || process.argv.includes('--paired');
-const interval = Number(process.env.SMS_INTERVAL ?? (compareTiming ? 350 : 500));
-const fixed = paired ? Number(process.env.SMS_INPUTS ?? (compareTiming ? 12 : 4)) : 0;
+const net = process.argv.includes('--net');
+const paired = net || compareTiming || process.argv.includes('--paired');
+const interval = Number(process.env.SMS_INTERVAL ?? (net || compareTiming ? 350 : 500));
+const fixed = paired ? Number(process.env.SMS_INPUTS ?? (net ? 8 : compareTiming ? 12 : 4)) : 0;
 const rounds = Number(process.env.SMS_ROUNDS ?? 5);
 if (paired) {
   assert.ok(!process.argv.includes('--matrix') && !process.env.SMS_MODE && !process.env.SMS_SECONDS);
@@ -26,7 +28,7 @@ const seconds = Number(process.env.SMS_SECONDS || 4);
 let tabs = Number(process.env.SMS_TABS || 1);
 const matrix = process.argv.includes('--matrix');
 if (matrix) assert.ok(seconds <= 60, 'Use a single configuration for long runs');
-const kib = Number(process.env.SMS_KIB || (paired && !compareTiming ? 1 : 250));
+const kib = Number(process.env.SMS_KIB || (paired && !net && !compareTiming ? 1 : 250));
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
 const modes = ['off', 'light', 'detailed', 'history', 'optimize', 'adaptive'];
@@ -139,7 +141,7 @@ async function chrome(t, mode) {
     }, kib);
     await p.locator('div').focus();
   }
-  return { cpu, history, root: join(profile, 'Default', 'IndexedDB'),
+  return { cpu, history, profile, root: join(profile, 'Default', 'IndexedDB'),
     workers: pages.map(p => ({ read: expr => p.evaluate(expr), type: () => p.keyboard.insertText('한') })) };
 }
 
@@ -185,14 +187,14 @@ async function mozilla(t, mode) {
   const base = join(profile, 'storage', 'default');
   const dir = (await readdir(base)).find(name => name.startsWith('http+++127.0.0.1+'));
   assert.ok(dir);
-  return { workers, history, root: join(base, dir, 'idb') };
+  return { workers, history, profile, root: join(base, dir, 'idb') };
 }
 
 async function measure(engine, mode) {
   const cleanup = [];
   let version;
   try {
-    const { workers, root, cpu, history } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
+    const { workers, root, cpu, history, profile } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
     let processInfo = await processSample();
     const workingSets = [];
     let osBytes = 0, last = 0;
@@ -211,6 +213,9 @@ async function measure(engine, mode) {
       }
       prev = next;
     };
+    const initial = net ? await files(profile) : null;
+    const finish = net ? changes(profile,root) : null;
+    if (finish) cleanup.unshift(finish);
     const start = performance.now();
     let inputs = 0;
     const starts = [];
@@ -258,6 +263,8 @@ async function measure(engine, mode) {
     const daily = history ? await history(commits + tabs) : null;
     if (tabs > 1 || !timing(mode)) assert.equal(adjusted, 0);
     await sample();
+    const notifications = finish?.();
+    const profileGrowth = initial && positiveGrowth(initial,await files(profile));
     const after = await cpu?.();
     const cpuSeconds = before ? [...before].reduce((sum, [id, time]) => sum + ((after.get(id) ?? time) - time), 0) : null;
     const end = await processSample();
@@ -267,7 +274,8 @@ async function measure(engine, mode) {
     const elapsedMs = Math.round(performance.now() - start);
     memory(elapsedMs);
     const trend = memoryTrend(workingSets, elapsedMs);
-    const result = { version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
+    const result = { ...notifications, ...(initial && { profileGrowth }),
+      version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
     console.log(JSON.stringify(result));
     if (seconds === 28800 && process.platform === 'win32') {
@@ -278,7 +286,17 @@ async function measure(engine, mode) {
   } finally { for (const f of cleanup) await f(); }
 }
 
-if (compareTiming) {
+if (net) {
+  assert.ok(tabs === 1 && !compareTiming && process.env.SMS_ENGINE !== 'mozilla');
+  const samples = [];
+  for (let round=0;round<rounds;round++) {
+    const row = {};
+    for (const mode of (round % 2 ? ['adaptive','off'] : ['off','adaptive'])) row[mode] = await measure(chrome,mode);
+    samples.push(row);
+  }
+  const summary = pairedSummary(samples,true);
+  await writeFile('.output/'+base+'-net.json',JSON.stringify({samples,summary},null,2)+'\n');
+} else if (compareTiming) {
   assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
   const runs = {};
   for (const m of ['off','optimize','adaptive']) runs[m] = await measure(chrome, m);

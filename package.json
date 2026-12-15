@@ -1,7 +1,7 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "1.18.0",
+  "version": "1.19.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
@@ -11,6 +11,7 @@
     "bench": "node scripts/engine.mjs && node benchmarks/run.mjs",
     "review:update": "node --test benchmarks/update.mjs",
     "review:drafts": "node scripts/engine.mjs && node --experimental-strip-types --test tests/draft-review.test.mjs",
+    "installed:net": "node --experimental-strip-types benchmarks/installed.mjs --net",
     "installed:paired": "node --experimental-strip-types benchmarks/installed.mjs --paired",
     "installed:matrix": "node --experimental-strip-types benchmarks/installed.mjs --matrix",
     "installed": "node --experimental-strip-types benchmarks/installed.mjs",

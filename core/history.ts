@@ -1,4 +1,4 @@
-import { cohort, include, regression, validExtra } from './impact.ts';
+import { cohort, compare, include, regression, validExtra } from './impact.ts';
 import { approvals, keyFor, savedMode } from './policies.ts';
 import { cycleKey, type OptimizationPolicy, grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
@@ -122,6 +122,25 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   return true;
 }
 
+// Only consult this origin's finalized days after history consent. No decision
+// cache or additional writes. Deletion and unlock naturally clear the evidence.
+export async function adaptiveLimit(origin: string, policy: OptimizationPolicy) {
+  const local = browser.storage.local;
+  const mapping = originPrefix + origin, cycle = cycleKey(grant(policy));
+  const data = await local.get([mapping, cycle]);
+  const id = data[mapping], version = data[cycle];
+  if (!sessionId(id)) return 1000;
+  const days = await local.get(dayKeys(id));
+  const rows = [];
+  for (const value of Object.values(days)) {
+    const row = readDaily(value);
+    if (row?.version === 3 && row.insight && !row.partial && !Object.keys(row.open).length) rows.push(row.insight);
+  }
+  return compare(rows, policy, sessionId(version) ? version : '', false, true).limit;
+}
+
+const dayKeys = (id: string) => Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + id);
+
 export async function prepareSummary(tabId: number, origin: string, policy?: OptimizationPolicy) {
   try {
     const token = await access(origin, policy);
@@ -184,7 +203,7 @@ async function saveBatch(...[url, token, date, final, engine, tabId, identity, r
   // Do not lose a safety threshold crossing inside a batch.
   if (policy && identity && crossed) {
     const approval = grant(policy), block = blockKey(approval), auto = keyFor(site);
-    const keys = Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + originId)
+    const keys = dayKeys(originId)
       .filter(k => k !== key);
     const data = await local.get([...keys, block, auto]);
     if (!data[block] && keys.some(k => {

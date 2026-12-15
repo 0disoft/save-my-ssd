@@ -3,7 +3,7 @@ import type { Totals } from './daily.ts';
 import { grant, type OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
-type Pair = { monitor?: Sample; adjusted?: Sample };
+type Pair = { monitor?: Sample; adjusted?: Sample; adaptive?: Sample };
 type Outcome = { calls: number; failed: number; pending: number; segments: number; paused: number };
 type TargetOutcome = Outcome & { bytes: number; missing: number; other: number; incomplete: number };
 export type Insight = {
@@ -65,13 +65,13 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
     segments: 1, paused: t.paused };
   if (!validTarget(outcome)) return result;
   result.targets = { ...old?.targets, [slot]: sum(old?.targets?.[slot], outcome) };
-  if (t.completed !== t.calls || t.lightSessions || t.limited || t.paused || t.failures || !e.writes ||
+  if (t.completed !== t.calls || t.limited || t.paused || t.failures || !e.writes ||
       t.durationMs < 10000 || e.inputs < 10 || Boolean(t.pilotSessions) !== Boolean(t.adjusted)) return result;
   const duration = Math.floor(Math.log2(t.durationMs / 10000));
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
   if (duration > 11 || rate < 0 || rate > 10) return result;
   const key = prefix + duration + '/' + rate;
-  const mode = t.adjusted ? 'adjusted' : 'monitor';
+  const mode = t.lightSessions ? 'adaptive' : t.adjusted ? 'adjusted' : 'monitor';
   const pair = { ...result.groups[key] };
   pair[mode] = sum(pair[mode], { sessions: 1, inputs: e.inputs, writes: e.writes, ms: t.durationMs,
     bytes: outcome.bytes, unknown: outcome.missing });
@@ -87,7 +87,7 @@ export function regression(row: Insight, approval: string) {
     100 * (b.failed * a.calls - a.failed * b.calls) >= a.calls * b.calls);
 }
 
-export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '', incomplete = false) {
+export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '', incomplete = false, adaptive = false) {
   const prefix = cohort(policy, cycle) + '/';
   const outcomes: (TargetOutcome | undefined)[] = [];
   let lower = 0, days = 0, warnings = 0, peak = 0, consistent = 0;
@@ -105,7 +105,7 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
     const before = monitor, after = adjusted;
     for (const [key, pair] of Object.entries(row.groups)) {
       if (!key.startsWith(prefix) || !/^(?:[0-9]|1[01])\/(?:[0-9]|10)$/.test(key.slice(prefix.length))) continue;
-      const a = pair?.monitor, b = pair?.adjusted;
+      const a = pair?.monitor, b = adaptive ? pair?.adaptive : pair?.adjusted;
       if (!a || !b || ![a, b].every(item => item.inputs && item.sessions && item.ms && item.writes &&
         [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
           .every(n => Number.isSafeInteger(n) && n >= 0))) continue;
@@ -134,10 +134,15 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
   }
   const count = (outcomes[0]?.segments ?? 0) + (outcomes[1]?.segments ?? 0);
   const coverage = count ? 2 * matched / count : 0;
-  const verdict = warnings ? 'warning' : incomplete || coverage < .5 || peak * 2 > matched || matched < 10 || days < 3 ? 'insufficient' :
-    unknown || consistent * 2 <= matched || outcomes.some(o => o?.failed || o?.pending || o?.incomplete || o?.other || o?.missing) || lower * 2 <= days || adjusted > monitor * 0.8 + 1e-12
+  const sparse = incomplete || coverage < .5 || peak * 2 > matched || matched < 10 || days < 3;
+  const uncertain = unknown || outcomes.some(o => o?.failed || o?.pending || o?.incomplete || o?.other || o?.missing);
+  const verdict = warnings ? 'warning' : sparse ? 'insufficient' :
+    uncertain || consistent * 2 <= matched || lower * 2 <= days || adjusted > monitor * 0.8 + 1e-12
       ? 'unclear' : 'effective';
-  return { daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
+  // Only narrow the approved ceiling. Require agreement across days to stop.
+  const limit = warnings ? 0 : sparse || uncertain || adjusted <= monitor * .8 + 1e-12 ? 1000 :
+    adjusted > monitor * .95 + 1e-12 && daily.filter(n => n > -.05 + 1e-12).length * 2 > days ? 0 : 500;
+  return { limit, daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,
     perMinute: unknown ? null : [beforeBytes / matched, afterBytes / matched] as const,
     difference: (adjusted / monitor - 1) * 100 } };

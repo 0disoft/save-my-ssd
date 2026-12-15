@@ -119,6 +119,7 @@
       <p id="no-rules" data-en="No available rule for this site. Light monitoring only.">이 사이트에 적용할 조정 규칙이 없어 경량 진단만 합니다.</p>
       <p id="monitor-hint" data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
       <div id="grants"></div>
+      <button hidden id="mismatch" data-en="Draft mismatch · Lock timing">초안 불일치 · 조정 잠금</button>
       <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
       <p id="risk" hidden data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits.">새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
@@ -137,7 +138,7 @@
     <div id="state-limited"><b data-en="Limited">관측 제한</b><span data-en="Some calls may be missing. Reload the page and start again.">일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.</span></div>
     <div id="state-safe"><b data-en="Safe mode">안전 모드</b><span data-en="The site controls draft timing. Monitoring continues.">저장 간격은 사이트가 정합니다. 관측만 계속합니다.</span></div>
     <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="New sessions start at zero.">다시 시작하면 0부터 집계합니다.</span></div>
-    <span id="reason-locked" data-en="Repeated failures. Review timing in Settings.">실패가 반복돼 조정을 중지했습니다. 설정에서 확인하세요.</span>
+    <span id="reason-locked" data-en="Timing locked. Review in Settings.">조정이 잠겼습니다. 설정에서 확인하세요.</span>
     <span id="reason-manual" data-en="You disabled draft timing.">직접 간격 조정을 해제했습니다.</span>
     <span id="reason-conflict" data-en="Another monitored tab was detected. Use one tab at a time.">같은 사이트에서 다른 관측 탭을 감지했습니다. 한 탭에서만 관측하세요.</span>
     <span id="reason-coordination" data-en="Could not check for other tabs.">탭 간 충돌 여부를 확인할 수 없습니다.</span>
@@ -153,6 +154,7 @@
     <span id="reason-denied" data-en="Check site storage permissions.">사이트의 저장 권한을 확인하세요.</span>
     <span id="reason-aborted" data-en="Storage transaction aborted. Check your draft.">저장 트랜잭션이 중단됐습니다. 초안을 확인하세요.</span>
     <span id="reason-storage" data-en="Storage error. Check your draft.">저장 오류가 발생했습니다. 초안을 확인하세요.</span>
+    <span id="reason-ineffective" data-en="Little reduction in saves. Using the site's own timing.">저장 횟수가 충분히 줄지 않아 사이트 기본 간격을 사용합니다.</span>
     <span id="reason-timeout" data-en="Could not confirm a completed save. Check your draft.">예약 실행 후 대상 저장 완료를 확인하지 못했습니다. 초안을 확인하세요.</span>
     <span id="reason-callback" data-en="Could not run the site’s draft save. Check your draft.">사이트의 초안 저장을 실행하지 못했습니다. 초안을 확인하세요.</span>
   </div>

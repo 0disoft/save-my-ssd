@@ -39,17 +39,20 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     choices.replaceChildren();
     const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);
     risk.hidden = !choices.childElementCount;
-    const revoke = id('revoke') as HTMLButtonElement;
+
     if (!paused && active === 'adaptive' && !selected().length) title.textContent = labelText('unapproved');
-    revoke.hidden = !selected().length;
-    revoke.onclick = async () => {
-      revoke.disabled = true;
-      try {
-        if (!await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: 'revoke' })) throw Error();
-        await refresh();
-      } catch { feedback.textContent = labelText('saveError'); }
-      finally { revoke.disabled = false; }
-    };
+    for (const mode of ['revoke','mismatch']) {
+      const button = id(mode) as HTMLButtonElement;
+      button.hidden = !selected().length;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          if (!await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode })) throw Error();
+          await refresh();
+        } catch { feedback.textContent = labelText('saveError'); }
+        finally { button.disabled = false; }
+      };
+    }
     panel.hidden = false;
     apply.onclick = async () => {
       const desired = mode.value;

@@ -17,6 +17,22 @@ export default defineConfig({
   vite: ({ browser }) => ({
     build: { modulePreload: { polyfill: false } },
     plugins: [{
+      name: 'static-labels',
+      apply: 'build',
+      enforce: 'pre',
+      transform(code, id) {
+        const page = id.replaceAll('\\','/').match(/\/entrypoints\/(popup|options)\/[^/]+\.ts$/)?.[1];
+        if (!page) return;
+        const html = readFileSync('entrypoints/' + page + '/index.html', 'utf8');
+        const labels = html.split('<template id="labels">')[1]!.split('</template>')[0]!;
+        const keys = [...labels.matchAll(/<span id="text-([^"]+)"/g)].map(m => m[1]);
+        return code.replace(/\blabelText\('([^']+)'(?=[,)])/g, (_, key) => {
+          const index = keys.indexOf(key);
+          if (index < 0) throw Error('Unknown label ' + key);
+          return 'labelText(' + index;
+        });
+      },
+    }, {
       name: 'target-policy-catalog',
       enforce: 'pre',
       load(id) {

@@ -175,3 +175,25 @@ test('an updated day changes only its totals and ranking, including deletes and 
   assert.deepEqual(select().values, [19, 31]);
   assert.equal(index.select([dates[1]], '', 'bytes').bytes, 31);
 });
+
+test('adaptive decisions use only matched independent days and their own policy cycle', () => {
+  const pair = (n, writes) => {
+    let row;
+    for (let i=0;i<n;i++) {
+      row = include(row,monitor,{...normal,requests:20,writes:20},draftPolicy);
+      row = include(row,{...pilot,lightSessions:1},{...normal,requests:writes,writes},draftPolicy);
+    }
+    return row;
+  };
+  const assess = rows => comparePolicy(rows,draftPolicy,'',false,true);
+  for (const [writes,limit] of [[12,1000],[16,1000],[17,500],[19,500],[20,0],[21,0]]) {
+    const rows = [pair(3,writes),pair(3,writes),pair(4,writes)];
+    assert.equal(assess(rows).limit,limit);
+    assert.equal(compare(rows).matched,0);
+    assert.equal(assess(rows.slice(1)).limit,1000);
+    assert.equal(comparePolicy(rows,draftPolicy,'new',false,true).limit,1000);
+    assert.equal(comparePolicy(rows,draftPolicy,'',true,true).limit,1000);
+  }
+  assert.equal(assess([pair(3,19),pair(3,19),pair(4,21)]).limit,500);
+  assert.equal(assess([pair(8,20),pair(1,20),pair(1,20)]).limit,1000);
+});

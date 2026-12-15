@@ -9,7 +9,7 @@ import { unzipSync } from 'fflate';
 import { openFirefox } from '../tests/firefox.mjs';
 import { base, hash, pkg } from '../scripts/sources.mjs';
 
-const prior = 'save-my-ssd-1.17.0';
+const prior = 'save-my-ssd-1.18.0';
 async function previous(engine) {
   const folder = resolve('.output/verified',prior);
   const name = prior + '-' + engine + '.zip';
@@ -21,7 +21,7 @@ async function previous(engine) {
 
 test('Firefox temporary upgrade retains origin settings and registration', async t => {
   const {send,run,page,navigate,origin,options,setMode} = await openFirefox(t,true,await previous('firefox'));
-  assert.equal(await run('browser.runtime.getManifest().version'),'1.17.0');
+  assert.equal(await run('browser.runtime.getManifest().version'),'1.18.0');
   assert.equal(await setMode('diagnose'),true);
   const settings = 'browser.storage.local.get("auto:' + origin + '").then(JSON.stringify)';
   const before = await run(settings);
@@ -48,7 +48,7 @@ test('Chromium unpacked upgrade retains settings at the same extension ID', asyn
   t.after(() => rm(root,{recursive:true,force:true,maxRetries:5}));
   const dir = join(root,'extension');
   let original;
-  for (const [path,version] of [[await previous('chrome'),'1.17.0'],[resolve('.output',base+'-chrome.zip'),pkg.version]]) {
+  for (const [path,version] of [[await previous('chrome'),'1.18.0'],[resolve('.output',base+'-chrome.zip'),pkg.version]]) {
     await rm(dir,{recursive:true,force:true});
     for (const [name,bytes] of Object.entries(unzipSync(await readFile(path)))) {
       assert.match(name,/^[a-zA-Z0-9_./-]+$/);

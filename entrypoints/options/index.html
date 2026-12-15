@@ -22,7 +22,7 @@
     <section id="settings" hidden>
       <h1 data-en="Settings">설정</h1>
       <div class="panel" id="locks" hidden>
-        <h2 data-en="Timing stopped after repeated failures">저장 실패로 간격 조정 중지</h2>
+        <h2 data-en="Locked timing policies">잠긴 저장 조정</h2>
         <p data-en="Unlocking still requires a new approval.">잠금을 풀어도 다시 승인하기 전까지 조정은 꺼져 있습니다.</p>
         <div id="locked"></div>
       </div>
@@ -164,6 +164,10 @@
       <p id="sample"></p>
       <p id="actual"></p>
       <p id="distribution"></p>
+      <select id="cohort" aria-label="비교할 저장 방식" data-label="Timing to compare">
+        <option data-en="Fixed interval">고정 간격</option>
+        <option data-en="Adaptive timing">자동 최적화</option>
+      </select>
       <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
       <div class="scroll">
         <table>
@@ -197,7 +201,7 @@
     <span id="text-saveError" data-ko="저장하지 못했습니다. 권한과 저장 공간을 확인하세요." data-en="Could not save. Check permissions and available space."></span>
     <span id="text-distribution" data-ko="비교에 쓰인 구간 {0} · 가장 많은 날의 비중 {1} · 감소한 구간의 비중 {2} · 일별 변화 {3} ~ {4}" data-en="Matched coverage {0} · Busiest day share {1} · Share with fewer writes {2} · Daily change {3} to {4}"></span>
     <span id="text-targetUnlock" data-ko=" · 초안 저장 실패율 상승 · 잠금 해제" data-en=" · Higher draft failure rate · Unlock"></span>
-    <span id="text-unlock" data-ko=" · 잠금 해제" data-en=" · Unlock"></span>
+    <span id="text-unlock" data-ko=" · 조정 잠금 해제" data-en=" · Unlock timing"></span>
     <span id="text-unlockPrompt" data-ko="잠금을 풀고 평가를 새로 시작할까요? 조정은 다시 승인해야 합니다." data-en="Unlock and start a fresh evaluation? Timing still needs approval."></span>
     <span id="text-no-matches" data-ko="일치하는 사이트가 없습니다." data-en="No matches."></span>
     <span id="text-addSite" data-ko="원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요." data-en="Open the extension popup on a site to enable automatic monitoring."></span>
@@ -225,7 +229,7 @@
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
     <span id="text-diagnosis" data-ko="상세 진단" data-en="Detailed"></span>
-    <span id="text-timing-requested" data-ko="조정 요청" data-en="Timing requested"></span>
+    <span id="text-timing-requested" data-ko="전체 조정 요청" data-en="All timing requests"></span>
     <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
     <span id="text-required" data-ko=" · 최소 3회 필요" data-en=" · 3 required"></span>
     <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>

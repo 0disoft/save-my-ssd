@@ -15,7 +15,7 @@ const passive: PolicyHandle = {
 };
 
 export default function observe(host: string, command: Command, approval?: string | null,
-  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false, token?: string | null, adaptive = false): Snapshot | null {
+  protocol = 'https:', automatic = false, summaryEvent?: string | null, light = false, token?: string | null, adaptive = false, limit = 1000): Snapshot | null {
   if (!['https:', 'http:'].includes(protocol) || location.protocol !== protocol ||
       location.host !== host || window !== window.top) return null;
   Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
@@ -43,7 +43,7 @@ export default function observe(host: string, command: Command, approval?: strin
   };
   const now = () => Math.floor(performance.now());
   const started = now();
-  const gate = adaptive && automatic && light && policy.enable ? pressure(now) : undefined;
+  const gate = adaptive && automatic && light && policy.enable ? pressure(now, limit) : undefined;
   const registry = createHooks(stats, gate);
   const meter = createMeter(stats, now, started);
   const draft = policy.create(stats, registry, now);
@@ -52,6 +52,7 @@ export default function observe(host: string, command: Command, approval?: strin
     installDatabase(stats, registry, meter, draft, now, session.log, gate);
     installWeb(stats, registry, meter, draft, now, session.log);
     if (!registry.hooks.length) return null;
+    if (gate && !limit) draft.pause('ineffective');
     if (stats.pilot.state === 'waiting') {
       try { draft.activate(); } catch { draft.pause('scheduler'); }
     }

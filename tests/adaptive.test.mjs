@@ -243,12 +243,16 @@ test('installed Chrome rechecks approval across SPA navigation and respects manu
   await page.evaluate(url => {
     for(let i=0;i<20;i++) history.pushState(null,'',i%2 ? '/' : url);
   },thread);
-  await wait('waiting');
-  await page.evaluate(url => {
-    window[Symbol.for('save-my-ssd.observer.v7')](true);
+  // Read and stop the current observer atomically, even if an earlier
+  // injection completed between the final two route changes.
+  await page.waitForFunction(url => {
+    const session = window[Symbol.for('save-my-ssd.observer.v7')];
+    if (session?.(false).pilot.state !== 'waiting') return false;
+    session(true);
     history.pushState(null,'',url);
     history.pushState(null,'','/');
-  },thread);
+    return true;
+  },thread,{timeout:4000});
   await page.waitForTimeout(1100);
   assert.ok(await page.evaluate(() => !window[Symbol.for('save-my-ssd.observer.v7')]));
   assert.deepEqual(await page.evaluate(() => saves),['first']);
@@ -266,4 +270,63 @@ test('installed Chrome rechecks approval across SPA navigation and respects manu
     await page.waitForTimeout(350);
     assert.ok(await page.evaluate(() => !window[Symbol.for('save-my-ssd.observer.v7')]));
   }
+});
+
+test('small writes disarm pressure, no-merge runs soften then stop, stale or repeated samples do not count', () => {
+  let now = 0;
+  const gate = pressure(()=>now);
+  gate.completed(65536);
+  gate.completed(65536);
+  gate.completed(512);
+  assert.equal(gate.ready(),false);
+  gate.completed(65536);
+  assert.equal(gate.ready(),false);
+  gate.completed(65536);
+  const type = () => {now+=350;gate.input({inputType:'insertText'});return gate.delay();};
+  type(); type();
+  assert.equal(type(),1000);
+  for (let i=1;i<=20;i++) {
+    assert.equal(gate.settled(i),false);
+    assert.equal(gate.settled(i),false);
+  }
+  assert.equal(type(),500);
+  gate.settled(22);
+  for (let i=23;i<62;i++) assert.equal(gate.settled(i),false);
+  assert.equal(gate.settled(62),true);
+  gate.reset();
+  assert.equal(gate.settled(63),false);
+});
+
+test('automatic session respects a zero ceiling and reports only confirmed comparable inputs',async t=>{
+  const {chromium} = await import('playwright');
+  const {observe} = await import('../.generated/observer.js');
+  const browser = await chromium.launch();
+  t.after(()=>browser.close());
+  const page = await browser.newPage();
+  const run = limit => page.evaluate('('+observe+')(...'+JSON.stringify([
+    'chatgpt.com','start','draft-pilot/2/new-chat/delay-draft','https:',true,'summary',true,null,true,limit,
+  ])+')');
+  await setupDraftFixture(page);
+  const stopped = await run(0);
+  assert.equal(stopped.pilot.reason,'ineffective');
+  assert.ok(await page.evaluate(()=>original[0]===setTimeout && original[1]===clearTimeout));
+  await setupDraftFixture(page);
+  await page.evaluate(()=>{
+    addEventListener('summary',event=>{
+      if(event.detail.startsWith('F')) window.report=JSON.parse(event.detail.slice(1));
+    });
+    window.P=()=>write('save','x'.repeat(80000));
+    document.querySelector('div').oninput=()=>{clearTimeout(window.timer);window.timer=caller();};
+  });
+  await run(500);
+  await page.evaluate(async()=>{await P();await P();});
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active');
+  await page.locator('div').focus();
+  await page.keyboard.type('abcdefghij');
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed);
+  const report = await page.evaluate(()=>{window[Symbol.for('save-my-ssd.observer.v7')](true);return window.report;});
+  assert.equal(report.lightSessions,1);
+  assert.equal(report.inputs,10);
+  assert.equal(report.writes,3);
+  assert.equal(report.adjusted,9);
 });

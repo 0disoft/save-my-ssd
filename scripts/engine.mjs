@@ -1,4 +1,4 @@
-import { bindings } from '../core/catalog.ts';
+import { bindings, grant } from '../core/catalog.ts';
 import { entry, plan } from './policies.mjs';
 import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -20,7 +20,8 @@ const groups = plan(bindings);
 const stages = [], dispatch = [], fixtures = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
-  await writeFile('.generated/' + browser + '-catalog.js', 'export const policies = ' + JSON.stringify(catalog) +
+  await writeFile('.generated/' + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
+    JSON.stringify(catalog.map(p => ({ ...p, approval: grant(p) }))) +
     (catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }

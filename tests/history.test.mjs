@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHost, consent, day, recent, persistBatch, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
+import { draftPolicy } from '../adapters/chatgpt.ts';
+import { grant, cycleKey } from '../core/registry.ts';
+import { adaptiveLimit, changeHost, consent, day, recent, persistBatch, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
 import { mergeDaily, readDaily, validTotals, tracked, markCheckpoint } from '../core/daily.ts';
 
 const totals = { calls: 10, bytes: 120, dbBytes: 20, localBytes: 90, sessionBytes: 10, failures: 1, unknown: 2, durationMs: 200,
@@ -336,4 +338,27 @@ test('a failed final batch retries as one write and retires only the accepted ch
   assert.ok(await persist(url, token, current, second, day(), true, true, undefined, 'chrome', 1));
   assert.equal(session[key], undefined);
   assert.equal(data[key].calls, 20);
+});
+
+test('stored adaptive decisions use finalized rows only and disappear on reset or deletion', async t => {
+  const data = {};
+  fixture(t,data);
+  await setHistory('enable');
+  const origin = 'https://chatgpt.com';
+  const totals = {...current, indexedDB:20, calls:28, completed:28, durationMs:20000, failures:0,
+    repeats:0,candidateBytes:0,unknown:0,completedUnknown:0};
+  const extra = {inputs:20,idle:0,writes:20,requests:20,failed:0,targetBytes:10,missing:0};
+  for (const d of [-2,-1,0]) for (let i=0;i<4;i++) for (const flag of [0,1]) {
+    const receipt = {...totals,lightSessions:flag,pilotSessions:flag,adjusted:flag};
+    assert.equal(await saveSummary(origin+'/',data[consent]+'//',receipt,crypto.randomUUID(),day(d),
+      true,false,extra,'chrome',undefined,grant(draftPolicy)+'@'),true);
+  }
+  const before = structuredClone(data);
+  assert.equal(await adaptiveLimit(origin,draftPolicy),0);
+  assert.deepEqual(data,before);
+  data[cycleKey(grant(draftPolicy))]=crypto.randomUUID();
+  assert.equal(await adaptiveLimit(origin,draftPolicy),1000);
+  delete data[cycleKey(grant(draftPolicy))];
+  await changeHost(origin,'delete');
+  assert.equal(await adaptiveLimit(origin,draftPolicy),1000);
 });

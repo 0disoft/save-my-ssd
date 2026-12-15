@@ -16,11 +16,11 @@ function stats(values) {
     variance: values.reduce((sum,v) => sum + (v-mean)**2, 0) / n, worst: sorted.at(-1) };
 }
 
-export function pairedSummary(samples) {
+export function pairedSummary(samples, net = false) {
   assert.ok([5,10].includes(samples.length));
   const baseline = samples[0].off;
   const modes = Object.keys(samples[0]);
-  assert.ok(['off','light','detailed','history'].every(mode => modes.includes(mode)));
+  assert.ok((net ? ['off','adaptive'] : ['off','light','detailed','history']).every(mode => modes.includes(mode)));
   const summary = {};
   for (const mode of modes) {
     const rows = samples.map(s => s[mode]);
@@ -43,7 +43,15 @@ export function pairedSummary(samples) {
       osTransfer: perInput(r => r.osWriteTransferBytes), cpuSeconds: perInput(r => r.cpuSeconds),
       vsOff: distribution(deltas),
     };
-    if (mode === 'history' || mode === 'optimize' || mode === 'adaptive') {
+    if (net) {
+      for (const key of ['profileChanges','siteChanges','profileGrowth']) {
+        summary[mode][key] = perInput(r=>r[key]);
+        summary[mode].vsOff[key] = stats(rows.map((r,i)=>{
+          const off = samples[i].off;
+          return r[key] == null || off[key] == null ? null : (r[key]-off[key])/r.inputs;
+        }));
+      }
+    } else if (mode === 'history' || mode === 'optimize' || mode === 'adaptive') {
       const delta = rows.map((r,i) => compareRuns(samples[i].detailed,r));
       summary[mode].vsDetailed = distribution(delta);
     }

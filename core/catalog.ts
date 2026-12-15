@@ -14,3 +14,10 @@ export const bindings = [
       factory: policy.scope === 'conversation' ? 'createFirefoxConversation' : 'createFirefoxDraft' }),
 ];
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled);
+
+export function grant(p: OptimizationPolicy) {
+  // Pin the pre-1.6 alias to the original tuple, including locks and impact cohorts.
+  const key = JSON.stringify([p.browser, p.url, p.id, p.revision, p.scope, p.action]);
+  return key === '["chrome","https://chatgpt.com/","draft-pilot","2","new-chat","delay-draft"]'
+    ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
+}

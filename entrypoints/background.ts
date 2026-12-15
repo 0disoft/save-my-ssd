@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { type Settings, approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
-import { changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
+import { adaptiveLimit, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
@@ -42,10 +42,12 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   const site = webSite(origin);
   if (!site || site.origin !== origin || !Array.isArray(grants)) return false;
   const key = keyFor(site);
-  if (value === 'revoke') {
+  if (value === 'revoke' || value === 'mismatch') {
     const stored = (await local.get(key))[key] as Settings | undefined;
     if (!stored?.grants?.length) return false;
-    await local.set({ [key]: { ...stored, grants: [] } });
+    const changes: Record<string, unknown> = { [key]: { ...stored, grants: [] } };
+    if (value === 'mismatch') for (const g of approvals(site, stored, engine)) changes[blockKey(g)] = 'mismatch';
+    await local.set(changes);
     return true;
   }
   if (modeFor(value) !== value) return false;
@@ -106,11 +108,12 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
+  const limit = summary && pilot && mode === 'adaptive' ? await adaptiveLimit(site.origin, pilot) : 1000;
   const token = await stage(scripting, tabId, site.origin);
   if (!current()) return false;
   await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, mode === 'adaptive'],
+    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, mode === 'adaptive', limit],
   });
   return true;
 }

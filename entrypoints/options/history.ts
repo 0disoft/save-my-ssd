@@ -287,9 +287,11 @@ function showImpact(host: string) {
   reports.set(selected, cache);
   const value = settings[cycleKey(grant(policy))];
   const cycle = sessionId(value) ? value : '';
-  const key = cohort(policy, cycle);
+  const mode = id('cohort') as HTMLSelectElement;
+  mode.onchange = renderHistory;
+  const key = cohort(policy, cycle) + mode.selectedIndex;
   if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy, cycle,
-    selected.some(({ item }) => item.partial || Object.keys(item.open).length)));
+    selected.some(({ item }) => item.partial || Object.keys(item.open).length), !!mode.selectedIndex));
   const { matched, result, days: paired, lower, verdict, outcomes, coverage, peak, consistent, daily } = cache.get(key)!;
   setText('verdict', labelText(verdict));
   const percent = (ratio: number) => number(100 * ratio) + '%';
