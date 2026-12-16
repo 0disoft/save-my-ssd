@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {paired,gaps} from '../scripts/trials.mjs';
+const control={inputs:20,commits:10,failures:0,cpuMs:150,processBytes:500,mismatches:0};
+const active={...control,adjusted:6,commits:7,processBytes:450};
+const pairs=Array.from({length:5},(_,id)=>({id,control,active}));
+const row={pairs,before:50,after:35,failureDelta:0};
+test('paired evidence reconciles totals, repeated benefit, overhead and restoration',()=>{
+  assert.ok(paired(row));
+  for (const patch of [{inputs:8},{cpuMs:160},{adjusted:0},{processBytes:700},{mismatches:1},{failures:1},{commits:4}])
+    assert.ok(!paired({...row,pairs:[...pairs.slice(0,4),{id:4,control,active:{...active,...patch}}]}));
+  assert.ok(!paired({...row,pairs:Array(5).fill(pairs[0])}));
+  assert.ok(!paired({...row,pairs:pairs.map(p=>({...p,active:{...active,commits:p.id<2?10:5}}))}));
+  assert.equal(gaps({signatures:[]}).length,2);
+});

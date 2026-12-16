@@ -1,3 +1,4 @@
+import { gaps } from './trials.mjs';
 import {services} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
@@ -89,7 +90,7 @@ export function plan(bindings) {
           p.reviewed !== '2026-12-14' || p.evidence !== 'benchmarks/chatgpt-v0.4.md' ||
           hash(JSON.stringify(signatures)) !== 'f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915' ||
           !lines.includes('runtime-v1 ' + fingerprint(binding))) throw Error('Invalid legacy evidence ' + key);
-    } else if (!reviewedBuilds(binding) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))) {
+    } else if (!reviewedBuilds(binding) || gaps(binding).length || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))) {
       throw Error('Unqualified policy ' + key);
     }
     const group = p.browser + ':' + url.origin;
