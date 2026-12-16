@@ -103,3 +103,22 @@ test('two independent ChatGPT timers per edit, no duplicate lane or build mixing
  assert.equal(invoke(liveRules[1],1,{...event}),'assets');
  assert.equal(invoke(currentDraft,1,{...event,isTrusted:false}),false);
 });
+
+
+import {pressure} from '../core/adaptive.ts';
+import {timingTuple} from '../scripts/policies.mjs';
+import {geminiContract} from '../adapters/live-gemini.ts';
+test('Gemini needs stronger unknown traffic and returns to native timing sooner',()=>{
+ let now=0;
+ const gate=pressure(()=>now,900,timingTuple(geminiContract));
+ for(let i=0;i<7;i++)gate.completed();
+ assert.equal(gate.ready(),false);
+ gate.completed();
+ assert.equal(gate.ready(),true);
+ now=6001;
+ assert.equal(gate.ready(),false);
+ for(let i=1;i<24;i++)assert.equal(gate.settled(i),false);
+ assert.ok(gate.settled(24));
+ for(const settings of [[2400,1,12,6000],[200,5,12,9000],[2500,5,25,8000],[2500,8,10,20000]])
+   assert.throws(()=>timingTuple({...geminiContract,pressure:settings}));
+});

@@ -1,8 +1,9 @@
 // One sample per completed, single-request target transaction. Unknown
 // sizes need stronger frequency evidence. Never retain a key or payload.
-export type Timing = readonly [native:number, medium:number, maximum:number, deadline:number, minimumBytes:number];
+export type Timing = readonly [native:number, medium:number, maximum:number, deadline:number, minimumBytes:number,
+  sampleMs?:number, unknownCount?:number, softenAfter?:number, holdMs?:number];
 export function pressure(now: () => number, limit = 1000,
-  [native,medium,maximum,windowMs,minimum]: Timing = [250,500,1000,3000,65536]) {
+  [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000]: Timing = [250,500,1000,3000,65536]) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
   let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let cadence = 0, latency = 0;
@@ -40,7 +41,7 @@ export function pressure(now: () => number, limit = 1000,
       // After sustained predictable typing use the lowest tier that still covers the next key.
       const enough = streak >= 6 && cadence >= native && cadence < medium * .85 && gap < medium * .85;
       const tier = !enough && latency < native && streak >= 3 && gap <= maximum * .75 &&
-        at - large <= 10000 ? maximum : medium;
+        at - large <= hold ? maximum : medium;
       return Math.max(native, Math.min(tier, limit, deadline - at));
     },
     completed(bytes?: number, revision?: number, elapsed = 0) {
@@ -48,14 +49,14 @@ export function pressure(now: () => number, limit = 1000,
       latency = Math.max(0, elapsed, latency * .5);
       if (revision === this.revision) deadline = Infinity;
       const at = now();
-      if (at - start > 3000) { start = at; unknown = 0; }
+      if (at - start > sample) { start = at; unknown = 0; }
       if (bytes !== undefined && bytes < minimum) {
         large = -Infinity;
         until = unknown = 0;
       }
-      if (bytes === undefined && ++unknown >= 5) until = at + 10000;
+      if (bytes === undefined && ++unknown >= unknownCount) until = at + hold;
       if (bytes !== undefined && bytes >= minimum) {
-        if (at - large <= 3000) until = at + 10000;
+        if (at - large <= sample) until = at + hold;
         large = at;
       }
     },
@@ -66,8 +67,8 @@ export function pressure(now: () => number, limit = 1000,
       if (previous === adjusted) return false;
       single = adjusted === previous + 1 ? single + 1 : 0;
       previous = adjusted;
-      if (single >= 20) limit = Math.min(limit,medium);
-      return single >= 40;
+      if (single >= soften) limit = Math.min(limit,medium);
+      return single >= soften*2;
     },
     ready: (at = now()) => at < until,
   };

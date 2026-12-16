@@ -15,6 +15,7 @@ type StorageContract = {storage:'indexedDB'; completion:'transaction'} |
   {storage:'localStorage'; completion:'return'};
 type Service = {
   contract: StorageContract & {
+    pressure?: readonly [number,number,number,number];
     reset: readonly string[];
     nativeDelayMs: number; allowedDelaysMs: readonly [number, number];
     maximumExtraDelayMs: number; minimumWriteBytes: number; dependencies: readonly string[];

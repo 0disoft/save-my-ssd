@@ -4,6 +4,9 @@ import type {Factory} from '../core/registry.ts';
 export const geminiContract={
   storage:'localStorage',completion:'return',reset:['clear','delete'],
   nativeDelayMs:300,allowedDelaysMs:[600,900],minimumWriteBytes:4096,maximumExtraDelayMs:3000,
+  // Synchronous strings normally have known sizes. Require stronger evidence
+  // for unknown ones and leave the pressure window sooner.
+  pressure:[2400,8,12,6000],
   dependencies:['adapters/preview-route.ts','adapters/live-gemini.ts'],
 } as const;
 export const geminiRule={

@@ -112,6 +112,13 @@ export function timingTuple(c) {
   if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
     !(tuple[0]<medium && medium<maximum && maximum<=1000 && maximum<=tuple[3] && tuple[3]<=3000))
     throw Error('Invalid timing contract');
+  if(c.pressure){
+    const [sample,unknown,soften,hold]=c.pressure;
+    if(c.pressure.length!==4 || !c.pressure.every(Number.isSafeInteger) ||
+      sample<maximum || sample>3000 || unknown<5 || unknown>20 ||
+      soften<5 || soften>20 || hold<sample || hold>10000)throw Error('Invalid pressure contract');
+    tuple.push(...c.pressure);
+  }
   return tuple;
 }
 export function entry(items, preview = false) {
