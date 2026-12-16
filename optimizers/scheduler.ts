@@ -17,7 +17,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   const pilot = stats.pilot;
   let release = () => {};
   const lock = coordination(stats, pause);
-  let lastRun = 0;
+  let lastRun = 0, executing = 0;
   let committedRun = 0;
   let schemaKnown = true;
   let confirmed = (_generation: number) => {};
@@ -144,8 +144,9 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           // A delayed callback must never read a different conversation's editor.
           if (location.href !== route) return pause('navigation');
           if (!owner?.isConnected || editor !== owner) return pause('editor');
-          lastRun++;
-          try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
+          executing = ++lastRun;
+          pilot.confirmed = false;
+          try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
           if (stats.running && pilot.state === 'active') watchdog.arm();
         };
         const id: number = apply(target, receiver, [run, wait]);
@@ -157,12 +158,12 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     }
   }
 
-  function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
+  function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }) {
     if ((!stats.light || gate || pilot.state !== 'off') && !validRecord(store, args[0])) {
       schemaKnown = false;
       pause('schema');
     }
-    const generation = lastRun;
+    const generation = executing;
     let failed = false;
     request.addEventListener('error', () => {
       failed = true;
@@ -171,6 +172,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
+      if (batch?.total !== 1) return;
       if (pilot.state === 'active' && generation > 0 && generation === lastRun) pilot.confirmed = true;
       committedRun = Math.max(committedRun, generation);
       confirmed(generation);
@@ -179,8 +181,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     const tx = store.transaction;
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
   }
-  function onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if (target) checkTarget(store, args, request);
+  function onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }) {
+    if (target) checkTarget(store, args, request, batch);
     if (resets(method, store, args)) pause('reset');
   }
   function stop() {

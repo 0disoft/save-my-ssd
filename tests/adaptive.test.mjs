@@ -108,6 +108,16 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await visit();
   assert.ok(await native());
   assert.ok((await state()).pilot.targetOnly);
+  await page.evaluate(() => new Promise(resolve => {
+    const req = indexedDB.open('unrelated');
+    req.onupgradeneeded = () => req.result.createObjectStore('x');
+    req.onsuccess = () => {
+      const tx = req.result.transaction('x','readwrite');
+      tx.objectStore('x').put('unrelated',1);
+      tx.oncomplete = () => resolve();
+    };
+  }));
+  assert.equal((await state()).indexedDB.sets,0);
   assert.ok(await page.evaluate(()=>originalSet === Storage.prototype.setItem));
   await large();
   await large();

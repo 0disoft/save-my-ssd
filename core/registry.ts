@@ -24,7 +24,7 @@ export interface PolicyHandle {
   pause(reason: PauseReason): void;
   storageError(error: unknown, fallback?: PauseReason): PauseReason;
   isTarget?(method: Method, store: IDBObjectStore, args: unknown[]): boolean;
-  onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest): void;
+  onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }): void;
 }
 export type Factory = (stats: Snapshot, hooks: Hooks, now: () => number) => PolicyHandle;
 

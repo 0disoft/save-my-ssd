@@ -143,6 +143,8 @@ test('unconfirmed draft callback times out and a new session needs a fresh commi
   await page.locator('div').focus();
   await page.keyboard.insertText('x');
   await page.waitForFunction(() => saves.length === 1);
+  await page.evaluate(() => write());
+  assert.equal((await command(page, 'read')).pilot.confirmed, false);
   await page.waitForFunction(() => original[0] === setTimeout, null, { timeout: 8000 });
   await paused(page, 'timeout');
   await command(page, 'stop');

@@ -13,12 +13,13 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
   type Part = { total: number; errors: number; bytes: number; unknown: number; target?: Part };
   type Batch = { total: number; parts: Map<Segment | undefined, Part>; point?: Point };
   const transactions = new WeakMap<IDBTransaction, Batch>();
+  const other = new WeakSet<IDBTransaction>();
   function track(request: IDBRequest, segment: Segment | undefined, bytes: number, unknown: number, target: boolean, point?: Point) {
     const tx = request.transaction;
     if (!tx) return;
     let group = transactions.get(tx);
     if (!group) {
-      const batch: Batch = { total: 0, parts: new Map(), point };
+      const batch: Batch = { total: +other.has(tx), parts: new Map(), point };
       group = batch;
       transactions.set(tx, batch);
       const revision = gate && !quiet(now()) ? gate.revision : undefined;
@@ -90,17 +91,29 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
     // A site may preventDefault on a request error and still commit the transaction.
     function fail(p: Part) { p.errors++; p.bytes -= bytes; p.unknown -= unknown; }
     request.addEventListener('error', () => { fail(part); if (draft) fail(draft); }, { once: true });
+    return group;
   }
 
   function database(method: Method): Call {
     return (target, receiver, args) => {
+      let draft = false;
+      try { draft = !!isTarget?.(method, receiver as IDBObjectStore, args); }
+      catch { stats.intact = false; pause('changed'); }
+      if (stats.pilot.targetOnly && !draft) {
+        const request: IDBRequest = apply(target, receiver, args);
+        try {
+          const tx = request.transaction!;
+          const group = transactions.get(tx);
+          if (group) group.total++;
+          else other.add(tx);
+          onRequest(false, method, receiver as IDBObjectStore, args, request);
+        } catch { stats.intact = false; pause('changed'); }
+        return request;
+      }
       const segment = log.begin?.();
       const t = segment?.totals;
       if (t) { t.calls++; t.indexedDB++; }
       stats.indexedDB[method]++;
-      let draft = false;
-      try { draft = !!isTarget?.(method, receiver as IDBObjectStore, args); }
-      catch { stats.intact = false; pause('changed'); }
       if (draft && segment?.target) segment.target.requests++;
       let request: IDBRequest;
       try {
@@ -126,8 +139,8 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           t.dbBytes += bytes ?? 0;
           segment.idle += stats.traffic.indexedDB.idle - idle;
         }
-        track(request, segment, bytes ?? 0, unknown, draft, detailed && method === 'sets' && !quiet(at) ? { at, bytes } : undefined);
-        onRequest(draft, method, receiver as IDBObjectStore, args, request);
+        const batch = track(request, segment, bytes ?? 0, unknown, draft, detailed && method === 'sets' && !quiet(at) ? { at, bytes } : undefined);
+        onRequest(draft, method, receiver as IDBObjectStore, args, request, batch);
       } catch { stats.intact = false; pause('changed'); }
       return request;
     };
