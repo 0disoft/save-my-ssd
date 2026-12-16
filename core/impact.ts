@@ -3,7 +3,7 @@ import type { Totals } from './daily.ts';
 import { grant, type OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
-type Pair = { monitor?: Sample; adjusted?: Sample; adaptive?: Sample };
+type Pair = { control?: Sample; monitor?: Sample; adjusted?: Sample; adaptive?: Sample };
 type Outcome = { calls: number; failed: number; pending: number; segments: number; paused: number };
 type TargetOutcome = Outcome & { bytes: number; missing: number; other: number; incomplete: number };
 export type Insight = {
@@ -56,10 +56,11 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
     repeats: (old?.repeats ?? 0) + t.repeats, groups: { ...old?.groups },
   };
   // Keep failed and paused runs out of the efficacy groups but in the same final storage update.
-  if (!policy || e.requests === undefined || t.lightSessions && !t.pilotSessions) return result;
+  const control = t.lightSessions && !t.pilotSessions;
+  if (!policy || e.requests === undefined || control && !e.inputs) return result;
   const prefix = cohort(policy, cycle) + '/';
   // /0 and /1 predate the split. Keep these for shared safety checks only.
-  const slot = prefix + (t.pilotSessions ? t.lightSessions ? 3 : 2 : 4);
+  const slot = prefix + (control ? 5 : t.pilotSessions ? t.lightSessions ? 3 : 2 : 4);
   const outcome = { calls: e.requests, failed: e.failed!, pending: e.requests - e.writes - e.failed!,
     bytes: e.targetBytes!, missing: e.missing!, other: t.failures - e.failed!,
     incomplete: Number(!!t.limited || t.calls !== t.completed + t.failures || !!t.adjusted && !e.inputs && !t.paused),
@@ -72,7 +73,7 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
   if (duration > 11 || rate < 0 || rate > 10) return result;
   const key = prefix + 'v/' + duration + '/' + rate;
-  const mode = t.lightSessions ? 'adaptive' : t.adjusted ? 'adjusted' : 'monitor';
+  const mode = control ? 'control' : t.lightSessions ? 'adaptive' : t.adjusted ? 'adjusted' : 'monitor';
   const pair = { ...result.groups[key] };
   pair[mode] = sum(pair[mode], { sessions: 1, inputs: e.inputs, writes: e.writes, ms: t.durationMs,
     bytes: outcome.bytes, unknown: outcome.missing });
@@ -90,7 +91,7 @@ export function regression(row: Insight, approval: string) {
     }
     return total;
   }
-  const a = combine(0,4), b = combine(1,2,3);
+  const a = combine(0,4,5), b = combine(1,2,3);
   return !!(a && b && validTarget(a) && validTarget(b) && a.calls >= 20 && b.calls >= 20 &&
     !a.pending && !b.pending && b.failed >= 2 &&
     100 * (b.failed * a.calls - a.failed * b.calls) >= a.calls * b.calls);
@@ -98,9 +99,10 @@ export function regression(row: Insight, approval: string) {
 
 export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '', incomplete = false, adaptive = false) {
   const prefix = cohort(policy, cycle) + '/';
-  const slots = [prefix + 4, prefix + (adaptive ? 3 : 2)];
+  const control = adaptive && rows.some(r => r.targets?.[prefix + 5]);
+  const slots = [prefix + (control ? 5 : 4), prefix + (adaptive ? 3 : 2)];
   const outcomes: (TargetOutcome | undefined)[] = [];
-  let lower = 0, days = 0, warnings = 0, peak = 0, consistent = 0;
+  let covered = 0, lower = 0, days = 0, warnings = 0, peak = 0, consistent = 0;
   let monitor = 0, adjusted = 0, matched = 0;
   let beforeBytes = 0, afterBytes = 0, unknown = 0;
   let beforeWrites = 0, afterWrites = 0;
@@ -115,12 +117,14 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
     const before = monitor, after = adjusted;
     for (const [key, pair] of Object.entries(row.groups)) {
       if (!key.startsWith(prefix + 'v/') || !/^(?:[0-9]|1[01])\/(?:[0-9]|10)$/.test(key.slice(prefix.length + 2))) continue;
-      const a = pair?.monitor, b = adaptive ? pair?.adaptive : pair?.adjusted;
+      const a = control ? pair?.control : pair?.monitor, b = adaptive ? pair?.adaptive : pair?.adjusted;
       if (!a || !b || ![a, b].every(item => item.inputs && item.sessions && item.ms && item.writes &&
         [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
           .every(n => Number.isSafeInteger(n) && n >= 0))) continue;
       const weight = Math.min(a.sessions, b.sessions);
       matched += weight;
+      // Count represented sessions in matched strata. Holdouts are intentionally 1:4.
+      covered += control ? a.sessions + b.sessions : 2 * weight;
       if (b.writes / b.inputs < a.writes / a.inputs) consistent += weight;
       monitor += weight * a.writes / a.inputs;
       adjusted += weight * b.writes / b.inputs;
@@ -143,7 +147,7 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
     }
   }
   const count = (outcomes[0]?.segments ?? 0) + (outcomes[1]?.segments ?? 0);
-  const coverage = count ? 2 * matched / count : 0;
+  const coverage = count ? Math.min(1,covered / count) : 0;
   const sparse = incomplete || coverage < .5 || peak * 2 > matched || matched < 10 || days < 3;
   const uncertain = unknown || outcomes.some(o => o?.failed || o?.pending || o?.incomplete || o?.other || o?.missing);
   const verdict = warnings ? 'warning' : sparse ? 'insufficient' :

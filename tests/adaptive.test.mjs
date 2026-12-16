@@ -325,6 +325,9 @@ test('automatic session respects a zero ceiling and reports only confirmed compa
     'chatgpt.com','start','draft-pilot/2/new-chat/delay-draft','https:',true,'summary',true,null,true,limit,
   ])+')');
   await setupDraftFixture(page);
+  assert.equal((await run(-1)).pilot.state,'off');
+  assert.ok(await page.evaluate(()=>original[0]===setTimeout && original[1]===clearTimeout));
+  await setupDraftFixture(page);
   const stopped = await run(0);
   assert.equal(stopped.pilot.reason,'ineffective');
   assert.ok(await page.evaluate(()=>original[0]===setTimeout && original[1]===clearTimeout));

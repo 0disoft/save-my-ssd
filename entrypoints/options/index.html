@@ -159,7 +159,7 @@
         <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
         <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
       </summary>
-      <p data-en="Detailed monitoring → timing adjusted, matched within each day">같은 날의 상세 진단 → 간격 조정</p>
+      <p data-en="Default timing → adjusted, matched within each day">같은 날의 기본 간격 → 간격 조정</p>
       <strong id="verdict"></strong>
       <p id="sample"></p>
       <p id="actual"></p>
@@ -178,7 +178,7 @@
       </div>
       <details><summary data-en="Comparison criteria">비교 기준</summary>
       <p data-en="Other failures exclude drafts. Pauses include manual stops. A verdict needs 10 matches per mode across 3 days and matched samples covering at least half the segments, with no day contributing over half the matches.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다. 3일 이상, 모드별 10회 이상 필요합니다. 전체 구간의 절반 이상이 비교에 쓰이고 하루에 표본이 절반 넘게 몰리지 않아야 효과를 판정합니다.</p>
-      <p data-en="Use detailed monitoring and draft timing separately on the Chrome new chat page. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">Chrome 새 채팅에서 상세 진단과 간격 조정을 각각 사용하세요. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
+      <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
     </details>
     <details>
@@ -228,7 +228,7 @@
     <span id="text-insufficient" data-ko="자료 부족 · 표본 분포와 종료 기록을 확인하세요" data-en="Insufficient coverage or incomplete observations"></span>
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
-    <span id="text-diagnosis" data-ko="상세 진단" data-en="Detailed"></span>
+    <span id="text-diagnosis" data-ko="기본 간격" data-en="Default timing"></span>
     <span id="text-timing-requested" data-ko="선택한 조정" data-en="Selected timing"></span>
     <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
     <span id="text-required" data-ko=" · 최소 3회 필요" data-en=" · 3 required"></span>

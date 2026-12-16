@@ -108,7 +108,9 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
-  const limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : 1000;
+  let limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : 1000;
+  // Hold out one session in five. Draw in the worker, never the page.
+  if (summary && pilot && mode === 'adaptive' && limit > 0 && Math.random() < .2) limit = -1;
   const token = await stage(scripting, tabId, site.origin);
   if (!current()) return false;
   await scripting.executeScript({

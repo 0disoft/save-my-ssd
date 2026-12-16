@@ -153,7 +153,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
 
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {
-    if ((!stats.light || pilot.state !== 'off') && !validRecord(store, args[0])) {
+    if ((!stats.light || gate || pilot.state !== 'off') && !validRecord(store, args[0])) {
       schemaKnown = false;
       pause('schema');
     }

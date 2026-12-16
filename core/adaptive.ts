@@ -2,7 +2,7 @@
 // sizes need stronger frequency evidence. Never retain a key or payload.
 export function pressure(now: () => number, limit = 1000) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
-  let last = -Infinity, deadline = Infinity, streak = 0;
+  let gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
@@ -22,7 +22,8 @@ export function pressure(now: () => number, limit = 1000) {
         streak = 0;
         return;
       }
-      streak = at - last <= 800 ? streak + 1 : 1;
+      gap = at - last;
+      streak = gap <= 800 ? streak + 1 : 1;
       last = at;
     },
     // The site's native debounce may still cancel a timer. Only limit
@@ -30,7 +31,7 @@ export function pressure(now: () => number, limit = 1000) {
     delay() {
       const at = now();
       if (streak < 2 || at - last > 100 || !this.ready(at)) return 250;
-      const tier = streak >= 3 && at - large <= 10000 ? 1000 : 500;
+      const tier = streak >= 3 && gap <= 750 && at - large <= 10000 ? 1000 : 500;
       return Math.max(250, Math.min(tier, limit, deadline - at));
     },
     completed(bytes?: number, revision?: number) {

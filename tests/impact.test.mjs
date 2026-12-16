@@ -215,3 +215,19 @@ test('fixed samples never change adaptive coverage, including legacy mixed rows'
   const legacy={...row,groups:Object.fromEntries(Object.entries(row.groups).map(([k,v])=>[k.replace('/v/','/'),v]))};
   assert.equal(assess(legacy).matched,0);
 });
+
+test('automatic holdouts match 1:4 without pooling fixed or detailed sessions',()=>{
+  const ctrl={...monitor,lightSessions:1};
+  let row;
+  for(let i=0;i<4;i++){
+    row=include(row,ctrl,normal,draftPolicy);
+    row=include(row,monitor,{...normal,requests:3,writes:3},draftPolicy);
+    for(let j=0;j<4;j++)row=include(row,{...pilot,lightSessions:1},extra,draftPolicy);
+  }
+  const assessment=comparePolicy([row,row,row],draftPolicy,'',false,true);
+  assert.equal(assessment.matched,12);
+  assert.equal(assessment.coverage,1);
+  assert.equal(assessment.result.monitor,.75);
+  assert.equal(assessment.verdict,'effective');
+  assert.equal(compare([row,row,row]).matched,0);
+});

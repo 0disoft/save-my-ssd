@@ -44,6 +44,8 @@ export default function observe(host: string, command: Command, approval?: strin
   const now = () => Math.floor(performance.now());
   const started = now();
   const gate = adaptive && automatic && light && policy.enable ? pressure(now, limit) : undefined;
+  // The control uses identical size sampling, but never takes a timer lock.
+  if (gate && summaryEvent && limit === -1) stats.pilot.state = 'off';
   const registry = createHooks(stats, gate);
   const meter = createMeter(stats, now, started);
   const draft = policy.create(stats, registry, now);
