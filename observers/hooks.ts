@@ -15,21 +15,6 @@ export function createHooks(stats: Snapshot, gate?: Pressure) {
     hooks.push({ intact, undo() { if (intact()) Object.defineProperty(proto, key, desc); } });
   }
   function hook(proto: object, key: string, call: Call) {
-    // Adaptive mode only narrows eligibility. The reviewed adapter still
-    // enforces exact caller, recent trusted input, lock and route checks.
-    if (gate && key === 'setTimeout') {
-      const schedule = call;
-      call = (fn, self, args) => {
-        const delay = args[1] === 250 ? gate.delay() : 250;
-        if (delay <= 250) return apply(fn, self, args);
-        // Only shorten a replacement timer created by the approved
-        // adapter. Its original-call fallback retains all arguments.
-        return schedule((...timer: unknown[]) => {
-          if (timer[0] !== args[0] && timer[1] === 1000) timer[1] = delay;
-          return apply(fn, self, timer);
-        }, self, args);
-      };
-    }
     replace(proto, key, original => new Proxy(original, {
       apply(target, receiver, args) {
         return stats.running ? call(target, receiver, args) : apply(target, receiver, args);

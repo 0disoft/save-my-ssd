@@ -63,7 +63,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= 1000) ||
         (gate && (nativeMs !== 250 || delayMs !== 1000))) return pause('scheduler');
     const first = hooks.length;
-    const pending = new Map<number, () => void>();
+    const pending = new Map<number, (cancelled?: boolean) => void>();
     const cancel = window.clearTimeout.bind(window);
     const scheduleTimeout = window.setTimeout.bind(window);
     let watchdog: number | undefined;
@@ -117,7 +117,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     navigation.addEventListener('navigate', () => pause('navigation'), options);
     navigation.addEventListener('currententrychange', leave, options);
     hook(window, 'clearTimeout', (target, receiver, args) => {
-      if (typeof args[0] === 'number' && pending.delete(args[0])) pilot.pending = pending.size;
+      if (typeof args[0] === 'number') pending.get(args[0])?.(true);
       return apply(target, receiver, args);
     });
     hook(window, 'setTimeout', (target, receiver, args) => {
@@ -125,6 +125,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       const original = () => apply(target, receiver, args);
       if (!stats.running || pilot.state === 'paused' || delay !== nativeMs ||
           typeof fn !== 'function' || args.length !== 2) return original();
+      const wait = gate?.delay() ?? delayMs;
+      if (wait <= nativeMs) return original();
       let match = false;
       try {
         if (location.href !== route) pause('navigation');
@@ -139,9 +141,20 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       } catch { pause('scheduler'); }
       if (!match || pilot.state !== 'active') return original();
       if (pending.size >= 2) { pause('scheduler'); return original(); }
-      const run = () => {
+      const started = now();
+      const run = (cancelled = false) => {
         if (!pending.delete(id)) return;
         pilot.pending = pending.size;
+        // Only cancellations in the extra delay window could have avoided
+        // a native callback. Never count flushes or overdue timers.
+        if (cancelled) {
+          const elapsed = now() - started;
+          if (elapsed >= nativeMs && elapsed < wait && location.href === route) {
+            pilot.merges = (pilot.merges ?? 0) + 1;
+            gate?.merged();
+          }
+          return;
+        }
         // A delayed callback must never read a different conversation's editor.
         if (location.href !== route) return pause('navigation');
         lastRun++;
@@ -150,7 +163,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           watchdog = scheduleTimeout(() => pause('timeout'), 5000);
         }
       };
-      const id: number = apply(target, receiver, [run, delayMs]);
+      const id: number = apply(target, receiver, [run, wait]);
       pending.set(id, run);
       pilot.pending = pending.size;
       pilot.adjusted++;

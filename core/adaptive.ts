@@ -50,6 +50,7 @@ export function pressure(now: () => number, limit = 1000) {
     },
     // Count consecutive, individually completed adjustments. Multiple
     // adjustments per commit may be beneficial and break the streak.
+    merged() { single = 0; },
     settled(adjusted: number) {
       if (previous === adjusted) return false;
       single = adjusted === previous + 1 ? single + 1 : 0;

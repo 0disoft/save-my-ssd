@@ -58,7 +58,8 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   // Keep failed and paused runs out of the efficacy groups but in the same final storage update.
   if (!policy || e.requests === undefined || t.lightSessions && !t.pilotSessions) return result;
   const prefix = cohort(policy, cycle) + '/';
-  const slot = prefix + t.pilotSessions;
+  // /0 and /1 predate the split. Keep these for shared safety checks only.
+  const slot = prefix + (t.pilotSessions ? t.lightSessions ? 3 : 2 : 4);
   const outcome = { calls: e.requests, failed: e.failed!, pending: e.requests - e.writes - e.failed!,
     bytes: e.targetBytes!, missing: e.missing!, other: t.failures - e.failed!,
     incomplete: Number(!!t.limited || t.calls !== t.completed + t.failures || !!t.adjusted && !e.inputs && !t.paused),
@@ -70,7 +71,7 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
   const duration = Math.floor(Math.log2(t.durationMs / 10000));
   const rate = Math.floor(Math.log2(e.inputs * 60000 / t.durationMs));
   if (duration > 11 || rate < 0 || rate > 10) return result;
-  const key = prefix + duration + '/' + rate;
+  const key = prefix + 'v/' + duration + '/' + rate;
   const mode = t.lightSessions ? 'adaptive' : t.adjusted ? 'adjusted' : 'monitor';
   const pair = { ...result.groups[key] };
   pair[mode] = sum(pair[mode], { sessions: 1, inputs: e.inputs, writes: e.writes, ms: t.durationMs,
@@ -81,7 +82,15 @@ export function include(old: Insight | undefined, t: Totals, e: Extra, policy?: 
 
 // Assess finalized segments only. Pauses alone (including user stops) aren't errors.
 export function regression(row: Insight, approval: string) {
-  const a = row.targets?.[approval + '/0'], b = row.targets?.[approval + '/1'];
+  function combine(...slots: number[]) {
+    let total: TargetOutcome | undefined;
+    for (const i of slots) {
+      const part = row.targets?.[approval + '/' + i];
+      if (part && validTarget(part)) total = sum(total, part);
+    }
+    return total;
+  }
+  const a = combine(0,4), b = combine(1,2,3);
   return !!(a && b && validTarget(a) && validTarget(b) && a.calls >= 20 && b.calls >= 20 &&
     !a.pending && !b.pending && b.failed >= 2 &&
     100 * (b.failed * a.calls - a.failed * b.calls) >= a.calls * b.calls);
@@ -89,6 +98,7 @@ export function regression(row: Insight, approval: string) {
 
 export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '', incomplete = false, adaptive = false) {
   const prefix = cohort(policy, cycle) + '/';
+  const slots = [prefix + 4, prefix + (adaptive ? 3 : 2)];
   const outcomes: (TargetOutcome | undefined)[] = [];
   let lower = 0, days = 0, warnings = 0, peak = 0, consistent = 0;
   let monitor = 0, adjusted = 0, matched = 0;
@@ -97,14 +107,14 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
   const daily: number[] = [];
   for (const row of rows) {
     for (const i of [0, 1]) {
-      const o = row.targets?.[prefix + i];
+      const o = row.targets?.[slots[i]!];
       if (o && validTarget(o)) outcomes[i] = sum(outcomes[i], o);
     }
     if (regression(row, cohort(policy, cycle))) warnings++;
     const start = matched;
     const before = monitor, after = adjusted;
     for (const [key, pair] of Object.entries(row.groups)) {
-      if (!key.startsWith(prefix) || !/^(?:[0-9]|1[01])\/(?:[0-9]|10)$/.test(key.slice(prefix.length))) continue;
+      if (!key.startsWith(prefix + 'v/') || !/^(?:[0-9]|1[01])\/(?:[0-9]|10)$/.test(key.slice(prefix.length + 2))) continue;
       const a = pair?.monitor, b = adaptive ? pair?.adaptive : pair?.adjusted;
       if (!a || !b || ![a, b].every(item => item.inputs && item.sessions && item.ms && item.writes &&
         [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
@@ -124,7 +134,7 @@ export function compare(rows: Insight[], policy: OptimizationPolicy, cycle = '',
       days++;
       peak = Math.max(peak, matched - start);
       for (const i of [0, 1]) {
-        const o = row.targets?.[prefix + i];
+        const o = row.targets?.[slots[i]!];
         if (!o || !validTarget(o) || o.segments < matched - start) incomplete = true;
       }
       const change = (adjusted - after) / (monitor - before) - 1;

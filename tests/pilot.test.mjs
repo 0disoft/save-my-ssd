@@ -121,3 +121,23 @@ test('draft journal separates mixed transactions, aborts, sync failures and pend
   assert.equal(r.missing, 0);
   assert.ok(r.targetBytes > 0 && r.targetBytes < r.dbCompletedBytes);
 });
+
+test('only cancellation after the original deadline and before the new deadline is a merge candidate',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await setupDraftFixture(page);
+  await page.evaluate(()=>{window.clock=0;Object.defineProperty(performance,'now',{value:()=>clock})});
+  await page.evaluate('('+observe+')("chatgpt.com","start",'+JSON.stringify(approval)+')');
+  await page.evaluate(()=>write());
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active');
+  await page.locator('div').focus();
+  for(const [gap,n] of [[150,0],[250,1],[450,2],[1000,2]]){
+    await page.keyboard.insertText('a');
+    const result=await page.evaluate(ms=>{clock+=ms;clearTimeout(timer);return window[Symbol.for('save-my-ssd.observer.v7')](false)},gap);
+    assert.equal(result.pilot.merges??0,n);
+    assert.ok(isSnapshot(result));
+  }
+  await page.keyboard.insertText('b');
+  assert.equal(await page.evaluate(()=>{clock+=500;dispatchEvent(new Event('blur'));return window[Symbol.for('save-my-ssd.observer.v7')](true).pilot.merges}),2);
+});

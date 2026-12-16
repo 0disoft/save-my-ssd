@@ -197,3 +197,21 @@ test('adaptive decisions use only matched independent days and their own policy 
   assert.equal(assess([pair(3,19),pair(3,19),pair(4,21)]).limit,500);
   assert.equal(assess([pair(8,20),pair(1,20),pair(1,20)]).limit,1000);
 });
+
+test('fixed samples never change adaptive coverage, including legacy mixed rows',()=>{
+  let row;
+  for(let i=0;i<4;i++){
+    row=include(row,monitor,{...normal,requests:20,writes:20},draftPolicy);
+    row=include(row,{...pilot,lightSessions:1},{...normal,requests:19,writes:19},draftPolicy);
+  }
+  const assess=r=>comparePolicy([r,r,r],draftPolicy,'',false,true);
+  const expected=assess(row);
+  assert.equal(expected.limit,500);
+  assert.equal(expected.matched,12);
+  assert.equal(expected.coverage,1);
+  for(let i=0;i<9;i++)row=include(row,pilot,extra,draftPolicy);
+  assert.deepEqual(assess(row),expected);
+  assert.equal(compare([row,row,row]).outcomes[1].segments,27);
+  const legacy={...row,groups:Object.fromEntries(Object.entries(row.groups).map(([k,v])=>[k.replace('/v/','/'),v]))};
+  assert.equal(assess(legacy).matched,0);
+});

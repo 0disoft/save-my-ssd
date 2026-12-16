@@ -46,3 +46,11 @@ test('pooled field names preserve destructuring, getters, shorthand and prototyp
   assert.ok(output.length < src.length);
   assert.deepEqual([...runInNewContext(output)],[...runInNewContext(src)]);
 });
+
+test('build uses parsed template order and only converts static call arguments',async()=>{
+  const {labels,compileLabels}=await import('../scripts/labels.mjs');
+  const map=labels('<button id="run"></button><template id="labels"><span data-en="Y" id="text-yes" data-ko="예"></span></template>');
+  assert.deepEqual(map,{keys:['yes'],ids:['run','labels']});
+  assert.equal(compileLabels('id("run");labelText( "yes", n);labelText(name)',map),'id(0);labelText( 0, n);labelText(name)');
+  assert.throws(()=>compileLabels("id('missing')",map));
+});

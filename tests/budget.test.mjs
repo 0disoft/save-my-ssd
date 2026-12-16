@@ -10,7 +10,7 @@ test('no production dependencies and no unreviewed tooling', async () => {
   const pkg = JSON.parse(await readFile('package.json', 'utf8'));
   const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
   assert.deepEqual(pkg.dependencies ?? {}, {});
-  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@types/node', 'fflate', 'playwright', 'rolldown', 'typescript', 'wxt']);
+  assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ['@types/node', 'fflate', 'htmlparser2', 'playwright', 'rolldown', 'typescript', 'wxt']);
   assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies);
 });
 

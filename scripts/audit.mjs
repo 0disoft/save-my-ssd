@@ -5,6 +5,7 @@ import { relative } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, globSync } from 'node:fs';
 import { unzipSync } from 'fflate';
+import { labels } from './labels.mjs';
 import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
@@ -66,6 +67,7 @@ for (const engine of ['chrome', 'firefox']) {
   }
   for (const html of ['popup.html', 'options.html']) {
     const markup = read(html);
+    assert.deepEqual(labels(markup),labels(readFileSync('entrypoints/'+html.split('.')[0]+'/index.html','utf8')));
     // Only the two in-page options links may reference a section instead of a file.
     const resources = html === 'options.html' ? markup.replace(/<a href="#(activity|settings)"/g, (_, id) => {
       assert.ok(markup.includes('<section id="' + id + '"'));
