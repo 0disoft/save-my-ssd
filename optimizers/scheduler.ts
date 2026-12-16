@@ -68,7 +68,10 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     function leave() {
       inputAt = -Infinity;
       if (location.href !== route) pause('navigation');
-      else flush();
+      else {
+        flush();
+        if (gate && document.visibilityState === 'hidden') detach();
+      }
     }
     function enter(e: KeyboardEvent) { if (e.key === 'Enter' && !e.isComposing) flush(); }
     release = () => {

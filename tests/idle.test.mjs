@@ -129,3 +129,30 @@ test('review-only isolated jobs transfer ownership after flush, never on a share
   await pages[1].evaluate(()=>{dispatchEvent(new Event('offline'));});
   assert.deepEqual(await owners(),[false,false,false]);
 });
+
+test('failed final storage prevents background handoff until explicit teardown',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const context=await browser.newContext();
+  const pages=[];
+  for (let i=0;i<10;i++){
+    const page=await context.newPage();
+    pages.push(page);
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<input>'}));
+    await page.goto('https://example.test/'+i);
+    await page.evaluate(()=>Object.defineProperty(document,'hidden',{value:false,configurable:true}) && true);
+    await page.evaluate('window.owner=('+reviewOwner+')(true,async()=>{if(location.pathname==="/0")throw Error()},()=>0);void 0');
+    if(!i) await page.waitForFunction(()=>owner.owns());
+  }
+  const count=async()=> (await Promise.all(pages.map(p=>p.evaluate(()=>owner.owns())))).filter(Boolean).length;
+  assert.equal(await count(),1);
+  await pages[0].evaluate(()=>{
+    Object.defineProperty(document,'hidden',{value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await pages[0].waitForFunction(()=>owner.failed());
+  assert.equal(await count(),0);
+  await pages[0].evaluate(()=>owner.stop());
+  await pages[1].waitForFunction(()=>owner.owns());
+  assert.equal(await count(),1);
+});

@@ -120,6 +120,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
     document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));
   });
   assert.deepEqual(await page.evaluate(() => saves),['xy']);
+  assert.ok(await native());
   assert.equal((await state()).pilot.pending,0);
   await large();
   await large();

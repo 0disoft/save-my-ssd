@@ -2,11 +2,12 @@
 // records and a dispensable periodic job. Never pass draft saves to optional().
 export function reviewOwner(independent: boolean, flush: () => Promise<void>, now: () => number) {
   let last = now(), ran = -Infinity;
+  let failed = false;
   let release: (() => void) | undefined;
   let waiting: AbortController | undefined;
   const events = new AbortController();
   const options = { capture: true, signal: events.signal };
-  const active = () => !events.signal.aborted && !document.hidden && navigator.onLine;
+  const active = () => !failed && !events.signal.aborted && !document.hidden && navigator.onLine;
   function relinquish() {
     waiting?.abort();
     waiting = undefined;
@@ -28,7 +29,15 @@ export function reviewOwner(independent: boolean, flush: () => Promise<void>, no
       ran = -Infinity;
       await new Promise<void>(resolve => { release = resolve; });
       // Keep the lock through completion of the prior owner's final write.
-      await flush();
+      try { await flush(); }
+      catch {
+        // A failed final write is not permission to transfer. Quarantine
+        // the lock until explicit teardown, with no retry or polling.
+        failed = true;
+        relinquish();
+        if (!events.signal.aborted) await new Promise<void>(resolve =>
+          events.signal.addEventListener('abort',()=>resolve(),{once:true}));
+      }
     }).catch(() => { if (!request.signal.aborted) stop(); });
   }
   if (independent && navigator.locks) {
@@ -40,6 +49,7 @@ export function reviewOwner(independent: boolean, flush: () => Promise<void>, no
   }
   return {
     stop,
+    failed: () => failed,
     owns: () => !!release && active(),
     optional(job: () => void) {
       const at = now();
