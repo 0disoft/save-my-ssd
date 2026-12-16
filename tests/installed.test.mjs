@@ -37,6 +37,10 @@ test('paired runs balance mode order, compare within rounds and keep missing lay
   assert.deepEqual(sequence(modes,5),[...modes].reverse());
   const extra = samples.map(row => ({ ...row, adaptive: { ...row.light, mode: 'adaptive' } }));
   assert.equal(pairedSummary(extra).adaptive.vsDetailed.commitsPerInputDelta.median, 0);
+  const gecko = samples.map(row=>({...row,adaptiveControl:{...row.light,mode:'adaptiveControl',adjusted:0}}));
+  assert.ok(pairedSummary(gecko).adaptiveControl);
+  gecko[0].adaptiveControl.adjusted=1;
+  assert.throws(()=>pairedSummary(gecko));
   const result = pairedSummary(samples);
   assert.deepEqual(result.off.siteFileGrowth,{ median:3, variance:2, worst:5 });
   assert.equal(result.light.osTransfer,null);

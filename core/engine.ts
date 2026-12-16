@@ -22,7 +22,7 @@ export default function observe(host: string, command: Command, approval?: strin
   Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
   const slot = Symbol.for('save-my-ssd.observer.v7');
   const scope = window as Window & { [slot]?: (stop: boolean, disable?: boolean) => Snapshot };
-  const load = !__NO_POLICY__ && token && Reflect.get(window, token);
+  const load = !__NO_POLICY__ && token ? Reflect.get(window, token) : undefined;
   if (token) Reflect.deleteProperty(window, token);
   const existing = scope[slot];
   if (existing) return existing(command === 'stop', command === 'disable');

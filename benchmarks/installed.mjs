@@ -33,8 +33,9 @@ const kib = Number(process.env.SMS_KIB || (paired && !net && !compareTiming ? 1 
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
 const modes = ['off', 'light', 'detailed', 'history', 'optimize', 'adaptive'];
-const timing = mode => mode === 'optimize' || mode.startsWith('adaptive');
-assert.ok(!process.env.SMS_MODE || modes.includes(process.env.SMS_MODE));
+const timing = mode => ['optimize','adaptive','adaptiveHistory'].includes(mode);
+const geckoModes = [...modes.filter(m => !timing(m)), 'adaptiveControl'];
+assert.ok(!process.env.SMS_MODE || (process.env.SMS_ENGINE==='mozilla'?geckoModes:modes).includes(process.env.SMS_MODE));
 assert.ok(!process.env.SMS_ENGINE || ['chrome', 'mozilla'].includes(process.env.SMS_ENGINE));
 assert.ok(process.env.SMS_ENGINE !== 'mozilla' || !timing(process.env.SMS_MODE));
 if (seconds > 60) assert.ok(process.env.SMS_ENGINE && process.env.SMS_MODE,
@@ -175,7 +176,7 @@ async function chrome(t, mode) {
 async function mozilla(t, mode) {
   const { page, evaluate, send, profile, navigate, origin, setMode, run } = await openFirefox(t, mode !== 'off');
   const history = mode === 'history' ? await historyProbe(run) : undefined;
-  if (setMode) assert.equal(await setMode(history ? 'detailed' : mode === 'light' ? 'diagnose' : mode), true);
+  if (setMode) assert.equal(await setMode(mode === 'adaptiveControl' ? 'adaptive' : history ? 'detailed' : mode === 'light' ? 'diagnose' : mode), true);
   const pages = [];
   for (let i = pages.length; i < tabs; i++) {
     if (run) await run('browser.tabs.create({url:"' + origin + '/tab-' + i + '"}).then(tab=>tab.id)');
@@ -283,6 +284,11 @@ async function measure(engine, mode) {
         assert.equal(s.light, mode === 'light' || mode.startsWith('adaptive'));
         assert.equal(s.indexedDB.succeeded, count + 1);
         if(mode==='adaptiveHistory' && s.pilot.state==='off') control=true;
+        if(mode==='adaptiveControl') {
+          assert.equal(s.pilot.state,'off');
+          assert.equal(s.pilot.pending,0);
+          assert.equal(s.pilot.adjusted,0);
+        }
         adjusted += s.pilot.adjusted;
         if (tabs === 1 && (mode === 'optimize' || s.pilot.adjusted)) assert.ok(s.pilot.confirmed);
         if (mode === 'adaptive' && kib === 1) assert.equal(s.pilot.adjusted, 0);
@@ -347,7 +353,7 @@ if (net) {
   const report = {};
   for (const engine of [chrome, mozilla]) {
     if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
-    const supported = engine === chrome ? modes : modes.filter(m => !timing(m));
+    const supported = engine === chrome ? modes : geckoModes;
     const samples = [];
     for (let round = 0; round < rounds; round++) {
       const series = {};
@@ -361,9 +367,8 @@ if (net) {
   tabs = count;
   for (const engine of [chrome, mozilla]) {
     const runs = {};
-    for (const mode of modes) {
+    for (const mode of engine === chrome ? modes : geckoModes) {
       if (process.env.SMS_ENGINE && process.env.SMS_ENGINE !== engine.name) continue;
-      if (engine === mozilla && timing(mode)) continue;
       if (process.env.SMS_MODE && process.env.SMS_MODE !== mode) continue;
       runs[mode] = await measure(engine, mode);
       const reference = mode === 'history' ? 'detailed' : 'off';

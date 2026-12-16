@@ -24,6 +24,7 @@ export function pairedSummary(samples, net = false) {
   const summary = {};
   for (const mode of modes) {
     const rows = samples.map(s => s[mode]);
+    if (mode === 'adaptiveControl') assert.ok(rows.every(r=>r.adjusted===0 && r.inputs===r.commits));
     const deltas = rows.map((r,i) => {
       assert.equal(Object.keys(samples[i]).length, modes.length);
       assert.ok(r && r.mode === mode && r.requests === r.commits && r.commits > 0 && r.interval === baseline.interval && r.inputs === baseline.inputs &&

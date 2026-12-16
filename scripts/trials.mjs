@@ -27,6 +27,7 @@ export function gaps(binding) {
   const live=binding.signatures.filter(s=>!s.assetBase?.includes('/test-fixture/'));
   const out=[];
   if (!live.length) out.push('no-live-build');
+  if (live.length!==binding.signatures.length) out.push('fixture-signature');
   const rows=binding.review?.builds;
   if (!Array.isArray(rows) || !rows.length) out.push('no-account-trials');
   else if (!rows.every(paired)) out.push('paired-cost');

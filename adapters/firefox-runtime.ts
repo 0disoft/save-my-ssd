@@ -29,7 +29,7 @@ function gecko(route: string, scope?: (drafts: object) => boolean): Factory {
         // The shared runtime refuses to arm when the Navigation API is absent.
         runtime.activate();
         document.addEventListener('visibilitychange', () => {
-          if (document.hidden) suspend();
+          if (document.hidden || location.href !== route) suspend();
         }, options);
         window.addEventListener('pagehide', suspend, options);
         window.addEventListener('pageshow', event => { if (event.persisted) suspend(); }, options);
