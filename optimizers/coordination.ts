@@ -4,7 +4,10 @@ import type { PauseReason } from '../core/safety.ts';
 export function coordination(stats: Snapshot, pause: (reason: PauseReason) => void) {
   const pilot = stats.pilot;
   let unlock = () => {};
-  let ownsLock = false;
+  let ownsLock = false, ready = false;
+  function activate() {
+    if (ownsLock && ready && pilot.state === 'waiting') pilot.state = 'active';
+  }
   let channel: BroadcastChannel | undefined;
   // A Web Lock excludes racing pilots. Presence messages also protect an
   // observation-only tab. Messages can only cause a fallback, never activation.
@@ -23,10 +26,11 @@ export function coordination(stats: Snapshot, pause: (reason: PauseReason) => vo
         if (!stats.running || pilot.state !== 'waiting') return;
         if (!lock) return pause('conflict');
         ownsLock = true;
-        if (pilot.writes) pilot.state = 'active';
+        activate();
         return new Promise<void>(resolve => { unlock = resolve; });
       }).catch(() => pause('coordination'));
     } catch { pause('coordination'); }
   }
-  return { coordinate, held: () => ownsLock, release: () => unlock(), close: () => channel?.close() };
+  return { coordinate, held: () => ownsLock, ready() { ready = true; activate(); },
+    release() { ownsLock = false; unlock(); }, close: () => channel?.close() };
 }

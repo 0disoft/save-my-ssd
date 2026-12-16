@@ -54,6 +54,7 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
         { 'composer-prompt-drafts-v2': new Date(), 'chatgpt-conversation-prompt-drafts-v2': {} } :
         { 'composer-prompt-drafts-v2': { text }, 'chatgpt-conversation-prompt-drafts-v2': { text } };
       const store = tx.objectStore('records');
+      if (mode === 'mixed') store.put('other', 'unrelated');
       if (mode === 'range') store.delete(IDBKeyRange.bound('a','z'));
       else if (mode === 'reset') store.delete('codex.browser.persistedAtomState');
       else store.put(value, 'codex.browser.persistedAtomState');

@@ -29,6 +29,8 @@ test('ChatGPT scheduler preserves cancellation, immediate flush and fallback', a
   await page.keyboard.insertText('a');
   await page.waitForFunction(() => saves.length === 1);
   assert.equal((await command('read')).pilot.adjusted, 0);
+  await page.evaluate(() => write('mixed'));
+  assert.equal((await command('read')).pilot.state,'waiting');
   await page.evaluate(() => write());
   await page.keyboard.insertText('b');
   const active = await command('read');

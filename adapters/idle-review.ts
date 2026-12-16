@@ -43,6 +43,7 @@ export function reviewOwner(independent: boolean, flush: () => Promise<void>, no
   if (independent && navigator.locks) {
     document.addEventListener('visibilitychange', acquire, options);
     window.addEventListener('input', event => { if (event.isTrusted) last = now(); }, options);
+    document.addEventListener('freeze', stop, options);
     window.addEventListener('offline', stop, options);
     window.addEventListener('pagehide', stop, options);
     acquire();
@@ -52,8 +53,9 @@ export function reviewOwner(independent: boolean, flush: () => Promise<void>, no
     failed: () => failed,
     owns: () => !!release && active(),
     optional(job: () => void) {
+      if (!release || !active()) return job();
       const at = now();
-      if (release && active() && at - last >= 30000 && at - ran < 30000) return;
+      if (at - last >= 30000 && at - ran < 30000) return;
       ran = at;
       job();
     },

@@ -126,7 +126,9 @@ test('review-only isolated jobs transfer ownership after flush, never on a share
   await pages[1].waitForFunction(()=>owner.owns());
   assert.deepEqual(await owners(),[false,true,false]);
   assert.equal(await pages[1].evaluate(()=>localStorage.getItem('/0')),'saved');
-  await pages[1].evaluate(()=>{dispatchEvent(new Event('offline'));});
+  await pages[1].evaluate(()=>{document.dispatchEvent(new Event('freeze'));});
+  await pages[1].waitForFunction(()=>!!window.finish);
+  await pages[1].evaluate(()=>{finish();dispatchEvent(new Event('offline'));});
   assert.deepEqual(await owners(),[false,false,false]);
 });
 

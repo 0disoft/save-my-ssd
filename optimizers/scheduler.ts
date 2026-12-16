@@ -176,7 +176,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       if (pilot.state === 'active' && generation > 0 && generation === lastRun) pilot.confirmed = true;
       committedRun = Math.max(committedRun, generation);
       confirmed(generation);
-      if (lock.held() && pilot.state === 'waiting') pilot.state = 'active';
+      lock.ready();
     }, { once: true });
     const tx = store.transaction;
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
