@@ -1,3 +1,5 @@
+import {firefoxSignatures} from '../adapters/firefox-runtime.ts';
+const gecko = firefoxSignatures[0];
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, firefox } from 'playwright';
@@ -27,16 +29,17 @@ test('trial approvals and routes stay separate from production and private IDs',
       assert.equal(reviewRoute(root + suffix, browser), undefined);
     assert.equal(reviewRoute('https://chatgpt.com.example' + path, browser), undefined);
   }
-  const frames = [draftRule.scheduler, draftRule.update, draftRule.draft, draftRule.callers[0]];
+  const frames = [gecko.scheduler, gecko.update, gecko.draft, gecko.callers[0]];
   const stack = 'proxy@fixture\n' + frames.map(s => 'fn@' + s).join('\n');
   assert.equal(matchFirefox(stack, draftRule.callback), true);
-  assert.equal(matchDraft(stack, draftRule.callback), 'scheduler');
-  assert.equal(matchFirefox(stack.replace(draftRule.update, 'other'), draftRule.callback), 'scheduler');
+  assert.equal(matchDraft(stack, draftRule.callback), false);
+  assert.equal(matchFirefox(stack.replace(gecko.update, 'other'), draftRule.callback), 'scheduler');
   assert.equal(matchFirefox(stack, 'changed'), 'scheduler');
 });
 
 async function editor(page, route, patch = {}) {
-  await setupDraftFixture(page, patch, route);
+  const ff = page.context().browser().browserType().name() === 'firefox';
+  await setupDraftFixture(page, ff ? {...gecko,...patch}:patch, route);
   await page.evaluate(async () => {
     const db = await new Promise(resolve => {
       const req = indexedDB.open('codex-browser-host');
@@ -241,7 +244,7 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.reason === 'conflict');
     await second.close();
     assert.equal((await snapshot(page, true)).pilot.state, 'paused');
-    await editor(page, path, { scheduler: draftRule.scheduler.replace('32800', '32900') });
+    await editor(page, path, { scheduler: (engine==='firefox' ? gecko : draftRule).scheduler+'0' });
     await start(page, engine);
     await page.keyboard.insertText('native');
     await page.waitForFunction(() => calls === 1);
@@ -262,15 +265,15 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
   });
 }
 
-test('Chrome trial isolates 100 round trips including cleared drafts', {timeout:90000}, async t => {
-  const browser = await chromium.launch();
+for (const type of [chromium,firefox]) test(type.name()+' trial isolates 100 round trips including cleared drafts', {timeout:150000}, async t => {
+  const browser = await type.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   await editor(page,path);
   const expected = {};
   for (let i=0;i<200;i++) {
     const [from,to] = i%2 ? [b,a] : [a,b];
-    await start(page,'chrome');
+    await start(page,type===chromium?'chrome':'firefox');
     await page.keyboard.press('ControlOrMeta+a');
     const text = i%11 === 10 ? '' : 'draft-' + i;
     if (text) await page.keyboard.insertText(text);

@@ -81,6 +81,7 @@ export function plan(bindings) {
     const lines = evidence.split(/\r?\n/).map(s => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewed) || !evidence.includes(p.reviewed) || !lines.includes(proof))
       throw Error('Missing policy evidence ' + key);
+    if (signatures.some(rule=>rule.assetBase?.includes('/test-fixture/'))) throw Error('Fixture evidence cannot ship');
     if (approval === 'draft-pilot/2/new-chat/delay-draft') {
       if (runtime !== 'adapters/chatgpt-runtime.ts' || factory !== 'createDraftRuntime' ||
           p.reviewed !== '2026-12-14' || p.evidence !== 'benchmarks/chatgpt-v0.4.md' ||

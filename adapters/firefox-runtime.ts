@@ -1,10 +1,15 @@
-import { draftUrl, matchDraft, signatures } from './chatgpt.ts';
+import { draftUrl, matchDraft } from './chatgpt.ts';
 import { createDraftRuntime } from './chatgpt-runtime.ts';
 import { conversationScope } from './conversation-runtime.ts';
 import type { Factory } from '../core/registry.ts';
 
 // Fixture locations only until independently reviewed on a logged-in Gecko build.
-export const firefoxSignatures = signatures.map(rule => ({ ...rule, callers: [...rule.callers] }));
+const assetBase = 'https://chatgpt.com/test-fixture/gecko/';
+export const firefoxSignatures = [{
+  assetBase, scheduler:assetBase+'timer.js:2:180', update:assetBase+'timer.js:4:380',
+  draft:assetBase+'composer.js:8:510', callers:[assetBase+'composer.js:3:200'],
+  callback:'()=>{P(e,o)}',
+}];
 export function matchFirefox(stack: string, callback: string) {
   return matchDraft(stack, callback, firefoxSignatures, (frame, pos) => frame?.endsWith('@' + pos));
 }

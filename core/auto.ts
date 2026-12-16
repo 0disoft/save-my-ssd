@@ -39,7 +39,7 @@ async function start() {
     } catch { stop(); }
     finally { busy = false; }
   }
-  if (site.origin === 'https://chatgpt.com' && !('getBrowserInfo' in ext.runtime)) {
+  if (site.origin === 'https://chatgpt.com') {
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
     let href = site.href;
     window.addEventListener('save-my-ssd:no-restart', () => { cancelled = end; });

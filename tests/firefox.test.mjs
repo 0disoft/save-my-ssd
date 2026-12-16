@@ -8,6 +8,15 @@ const rounds = Number(process.env.SMS_NAVIGATIONS || 4);
 // WebDriver BiDi installs the packaged extension in a disposable Firefox profile.
 test('Firefox MV3 installs and runs automatic monitoring on loopback', { timeout: 45000 + rounds * 4000 }, async t => {
   const { send, page, evaluate, navigate, origin, options, setMode, run } = await openFirefox(t);
+  const forged={type:'set-mode',origin,mode:'adaptive',grants:['draft-pilot/2/new-chat/delay-draft']};
+  assert.equal(await run('browser.runtime.sendMessage('+JSON.stringify(forged)+')'),false);
+  assert.equal(await setMode('adaptive'),true);
+  await navigate(page,origin+'/unapproved');
+  const snapshot='window[Symbol.for("save-my-ssd.observer.v7")]?.(false)';
+  for(let n=0;n<80 && !await run('!!'+snapshot);n++)await delay(25);
+  assert.equal(await run(snapshot+'.pilot.state'),'off');
+  assert.equal(await run(snapshot+'.pilot.adjusted'),0);
+  await navigate(page,options);
   assert.equal(await setMode('diagnose'), true);
   assert.equal(await run('browser.runtime.sendMessage({type:"history",action:"enable"})'), true);
 
