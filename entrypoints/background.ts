@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { type Settings, approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
-import { adaptiveLimit, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
+import { day, adaptiveLimit, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
@@ -108,7 +108,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
-  const limit = summary && pilot && mode === 'adaptive' ? await adaptiveLimit(site.origin, pilot) : 1000;
+  const limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : 1000;
   const token = await stage(scripting, tabId, site.origin);
   if (!current()) return false;
   await scripting.executeScript({
@@ -148,7 +148,20 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   return frame?.result ?? null;
 }
 
+let cached: { key: string; value: ReturnType<typeof adaptiveLimit> } | undefined;
+async function limitFor(origin: string, policy: Parameters<typeof adaptiveLimit>[1]) {
+  const key = origin + grant(policy) + day();
+  if (cached?.key === key) return cached.value;
+  const value = adaptiveLimit(origin, policy).catch(error => {
+    if (cached?.value === value) cached = undefined;
+    throw error;
+  });
+  cached = { key, value };
+  return value;
+}
+
 function main() {
+  browser.storage.onChanged?.addListener((_, area) => { if (area === 'local') cached = undefined; });
   const dispatch = createDispatch();
   let group: { key: string; reports: Receipt[]; done: Promise<unknown> } | undefined;
   let ready = false;

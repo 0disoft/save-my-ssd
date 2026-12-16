@@ -102,10 +102,13 @@ test('installed adaptive mode gates real timers without history and keeps monito
     await page.locator('div').focus();
   }
   const large = () => page.evaluate(() => write('save','가'.repeat(30000)));
+  const native = () => page.evaluate(() => nativeTimers[0] === setTimeout && nativeTimers[1] === clearTimeout);
   await visit();
+  assert.ok(await native());
   await large();
   await large();
   await page.keyboard.insertText('x');
+  assert.equal(await native(),false);
   await page.keyboard.insertText('y');
   assert.equal((await state()).pilot.pending,1);
   await page.evaluate(() => {
@@ -144,6 +147,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await page.evaluate(() => write('save','done'));
   await page.evaluate(() => { window.extraMs=11000; });
   await page.keyboard.insertText('c');
+  assert.ok(await native());
   await page.waitForFunction(() => saves.length===3);
   assert.equal((await state()).pilot.adjusted,1);
   await large();

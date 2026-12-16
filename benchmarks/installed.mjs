@@ -1,4 +1,4 @@
-import { changes, positiveGrowth } from './profile.mjs';
+import { changes, positiveGrowth, growthByArea } from './profile.mjs';
 import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
 // Disposable profiles only. Sample file length changes, never profile contents.
@@ -14,11 +14,12 @@ import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
 const compareTiming = process.argv.includes('--timing');
-const net = process.argv.includes('--net');
+const cost = process.argv.includes('--cost');
+const net = cost || process.argv.includes('--net');
 const paired = net || compareTiming || process.argv.includes('--paired');
 const interval = Number(process.env.SMS_INTERVAL ?? (net || compareTiming ? 350 : 500));
 const fixed = paired ? Number(process.env.SMS_INPUTS ?? (net ? 8 : compareTiming ? 12 : 4)) : 0;
-const rounds = Number(process.env.SMS_ROUNDS ?? 5);
+const rounds = Number(process.env.SMS_ROUNDS ?? (cost ? 10 : 5));
 if (paired) {
   assert.ok(!process.argv.includes('--matrix') && !process.env.SMS_MODE && !process.env.SMS_SECONDS);
   assert.ok([100,250,350,500,1000].includes(interval) && [5,10].includes(rounds));
@@ -32,7 +33,7 @@ const kib = Number(process.env.SMS_KIB || (paired && !net && !compareTiming ? 1 
 assert.ok([1, 3, 10].includes(tabs) && [1, 250, 1024, 4096].includes(kib));
 assert.ok(Number.isInteger(seconds) && seconds >= 3 && seconds <= 28800);
 const modes = ['off', 'light', 'detailed', 'history', 'optimize', 'adaptive'];
-const timing = mode => mode === 'optimize' || mode === 'adaptive';
+const timing = mode => mode === 'optimize' || mode.startsWith('adaptive');
 assert.ok(!process.env.SMS_MODE || modes.includes(process.env.SMS_MODE));
 assert.ok(!process.env.SMS_ENGINE || ['chrome', 'mozilla'].includes(process.env.SMS_ENGINE));
 assert.ok(process.env.SMS_ENGINE !== 'mozilla' || !timing(process.env.SMS_MODE));
@@ -55,7 +56,7 @@ async function files(root) {
 // Count the logical size of changed daily rows, not the on-disk extension DB.
 async function historyProbe(run) {
   assert.equal(await run(`(async () => {
-    window.cost = { changes: 0, bytes: 0, calls: 0 };
+    globalThis.cost = { changes: 0, bytes: 0, calls: 0 };
     const rows = new Map();
     const api = globalThis.browser ?? chrome;
     api.storage.onChanged.addListener((changes, area) => {
@@ -68,15 +69,16 @@ async function historyProbe(run) {
         cost.calls = [...rows.values()].reduce((a,b) => a+b, 0);
       }
     });
-    return api.runtime.sendMessage({type:'history',action:'enable'});
+    return true;
   })()`), true);
+  assert.equal(await run("(globalThis.browser ?? chrome).runtime.sendMessage({type:'history',action:'enable'})"),true);
   return async expected => {
     for (let i = 0; i < 100; i++) {
-      const data = JSON.parse(await run('JSON.stringify(window.cost)'));
+      const data = JSON.parse(await run('JSON.stringify(globalThis.cost)'));
       if (data.calls === expected) return data;
       await delay(50);
     }
-    throw Error('Missing daily history reports');
+    throw Error('Missing daily history reports, expected '+expected+' saw '+await run('JSON.stringify(globalThis.cost)'));
   };
 }
 
@@ -91,7 +93,8 @@ async function chrome(t, mode) {
     await setupDraftFixture(page);
   } else {
     // Pregrant only the intercepted origin in a disposable copy to avoid permission dialogs.
-    const dir = join(profile, 'fixture-extension');
+    const dir = await mkdtemp(join(tmpdir(),'sms-extension-'));
+    t.after(() => rm(dir,{recursive:true,force:true,maxRetries:5}));
     await cp(resolve('.output/chrome-mv3'), dir, { recursive: true });
     const file = join(dir, 'manifest.json');
     const manifest = JSON.parse(await readFile(file, 'utf8'));
@@ -104,14 +107,18 @@ async function chrome(t, mode) {
     const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
     page = ctx.pages()[0];
     await page.goto('chrome-extension://' + id + '/options.html');
-    assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
+    if (mode !== 'inactive') assert.equal(await page.evaluate(({ mode, grants }) => chrome.runtime.sendMessage({
       type: 'set-mode', origin: 'https://chatgpt.com', mode, grants,
-    }), {mode: mode === 'light' ? 'diagnose' : mode === 'adaptive' ? 'adaptive' : 'detailed',
+    }), {mode: mode === 'light' ? 'diagnose' : mode.startsWith('adaptive') ? 'adaptive' : 'detailed',
       grants: timing(mode) ? [grant(policies.find(p => p.browser === 'chrome' && p.url === 'https://chatgpt.com/'))] : []}), true);
     const options = page;
-    if (mode === 'history') history = await historyProbe(expr => options.evaluate(expr));
+    if (mode === 'history' || mode === 'adaptiveHistory') history = await historyProbe(expr => options.evaluate(expr));
     page = await ctx.newPage();
     await setupDraftFixture(page);
+  }
+  if (cost) {
+    // Match the uninstalled control's blank background tab.
+    for (const tab of ctx.pages()) if (tab !== page && !history) await tab.goto('about:blank');
   }
   const pages = [page];
   // Same-origin tabs must fall back before input.
@@ -125,7 +132,7 @@ async function chrome(t, mode) {
   }
   await page.bringToFront();
   for (const p of pages) {
-    if (mode !== 'off') await p.waitForFunction('!!' + active, null, { timeout: 5000 });
+    if (!['inactive','off'].includes(mode)) await p.waitForFunction('!!' + active, null, { timeout: 5000 });
     await p.evaluate(async n => {
       const bytes = new Uint8Array(n * 1024);
       for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
@@ -247,10 +254,10 @@ async function measure(engine, mode) {
       commits += count;
       requests += engine === chrome ? await read('window.requests') : inputs;
       const s = JSON.parse(await read('JSON.stringify(' + snapshot + ' ?? null)'));
-      if (mode === 'off') assert.equal(s, null);
+      if (mode === 'off' || mode === 'inactive') assert.equal(s, null);
       else {
         assert.ok(s.running && s.intact);
-        assert.equal(s.light, mode === 'light' || mode === 'adaptive');
+        assert.equal(s.light, mode === 'light' || mode.startsWith('adaptive'));
         assert.equal(s.indexedDB.succeeded, count + 1);
         adjusted += s.pilot.adjusted;
         if (tabs === 1 && (mode === 'optimize' || s.pilot.adjusted)) assert.ok(s.pilot.confirmed);
@@ -264,7 +271,9 @@ async function measure(engine, mode) {
     if (tabs > 1 || !timing(mode)) assert.equal(adjusted, 0);
     await sample();
     const notifications = finish?.();
-    const profileGrowth = initial && positiveGrowth(initial,await files(profile));
+    const final = initial && await files(profile);
+    const profileGrowth = initial && positiveGrowth(initial,final);
+    const areas = initial && growthByArea(profile,initial,final);
     const after = await cpu?.();
     const cpuSeconds = before ? [...before].reduce((sum, [id, time]) => sum + ((after.get(id) ?? time) - time), 0) : null;
     const end = await processSample();
@@ -274,7 +283,7 @@ async function measure(engine, mode) {
     const elapsedMs = Math.round(performance.now() - start);
     memory(elapsedMs);
     const trend = memoryTrend(workingSets, elapsedMs);
-    const result = { ...notifications, ...(initial && { profileGrowth }),
+    const result = { ...notifications, ...(initial && { profileGrowth, areas }),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
     console.log(JSON.stringify(result));
@@ -291,11 +300,11 @@ if (net) {
   const samples = [];
   for (let round=0;round<rounds;round++) {
     const row = {};
-    for (const mode of (round % 2 ? ['adaptive','off'] : ['off','adaptive'])) row[mode] = await measure(chrome,mode);
+    for (const mode of (cost ? sequence(['adaptiveHistory','off','inactive','light','adaptive'],round) : round % 2 ? ['adaptive','off'] : ['off','adaptive'])) row[mode] = await measure(chrome,mode);
     samples.push(row);
   }
   const summary = pairedSummary(samples,true);
-  await writeFile('.output/'+base+'-net.json',JSON.stringify({samples,summary},null,2)+'\n');
+  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary},null,2)+'\n');
 } else if (compareTiming) {
   assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
   const runs = {};

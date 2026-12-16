@@ -64,7 +64,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         (gate && (nativeMs !== 250 || delayMs !== 1000))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();
-    const cancel = window.clearTimeout.bind(window);
+    const clear = window.clearTimeout, set = window.setTimeout;
+    const cancel = clear.bind(window);
     const scheduleTimeout = window.setTimeout.bind(window);
     let watchdog: number | undefined;
     confirmed = generation => {
@@ -78,7 +79,10 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     let inputAt = -Infinity;
     function input(event: Event) {
       if (event.isTrusted && event.target instanceof HTMLElement &&
-          event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') inputAt = now();
+          event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') {
+        inputAt = now();
+        if (gate) sync();
+      }
     }
     function flush() {
       for (const [id, run] of [...pending]) {
@@ -97,11 +101,14 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       listeners.abort();
       confirmed(lastRun);
       confirmed = () => {};
+      detach();
+      flush();
+    };
+    function detach() {
       for (const hook of hooks.splice(first)) {
         try { hook.undo(); } catch { stats.intact = false; }
       }
-      flush();
-    };
+    }
     window.addEventListener('beforeinput', input, options);
     window.addEventListener('input', input, options);
     window.addEventListener('keydown', enter, options);
@@ -116,59 +123,73 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (!navigation) return pause('navigation');
     navigation.addEventListener('navigate', () => pause('navigation'), options);
     navigation.addEventListener('currententrychange', leave, options);
-    hook(window, 'clearTimeout', (target, receiver, args) => {
-      if (typeof args[0] === 'number') pending.get(args[0])?.(true);
-      return apply(target, receiver, args);
-    });
-    hook(window, 'setTimeout', (target, receiver, args) => {
-      const [fn, delay] = args;
-      const original = () => apply(target, receiver, args);
-      if (!stats.running || pilot.state === 'paused' || delay !== nativeMs ||
-          typeof fn !== 'function' || args.length !== 2) return original();
-      const wait = gate?.delay() ?? delayMs;
-      if (wait <= nativeMs) return original();
-      let match = false;
-      try {
-        if (location.href !== route) pause('navigation');
-        else if (!navigator.onLine) pause('offline');
-        else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
-        else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
-            document.activeElement?.getAttribute('role') === 'textbox') {
-          const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
-          if (result === true) match = true;
-          else if (result) pause(result);
-        }
-      } catch { pause('scheduler'); }
-      if (!match || pilot.state !== 'active') return original();
-      if (pending.size >= 2) { pause('scheduler'); return original(); }
-      const started = now();
-      const run = (cancelled = false) => {
-        if (!pending.delete(id)) return;
-        pilot.pending = pending.size;
-        // Only cancellations in the extra delay window could have avoided
-        // a native callback. Never count flushes or overdue timers.
-        if (cancelled) {
-          const elapsed = now() - started;
-          if (elapsed >= nativeMs && elapsed < wait && location.href === route) {
-            pilot.merges = (pilot.merges ?? 0) + 1;
-            gate?.merged();
+    // Adaptive mode only needs timer hooks during a pressure window.
+    // Recheck on input, never poll or replace a newly installed site hook.
+    function sync() {
+      if (gate && !gate.ready()) {
+        if (!pending.size) detach();
+        return;
+      }
+      if (hooks.length !== first) return;
+      if (clear !== window.clearTimeout || set !== window.setTimeout) return pause('changed');
+      try { install(); } catch { pause('scheduler'); }
+    }
+    sync();
+    function install() {
+      hook(window, 'clearTimeout', (target, receiver, args) => {
+        if (typeof args[0] === 'number') pending.get(args[0])?.(true);
+        return apply(target, receiver, args);
+      });
+      hook(window, 'setTimeout', (target, receiver, args) => {
+        const [fn, delay] = args;
+        const original = () => apply(target, receiver, args);
+        if (!stats.running || pilot.state === 'paused' || delay !== nativeMs ||
+            typeof fn !== 'function' || args.length !== 2) return original();
+        const wait = gate?.delay() ?? delayMs;
+        if (wait <= nativeMs) return original();
+        let match = false;
+        try {
+          if (location.href !== route) pause('navigation');
+          else if (!navigator.onLine) pause('offline');
+          else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
+          else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
+              document.activeElement?.getAttribute('role') === 'textbox') {
+            const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
+            if (result === true) match = true;
+            else if (result) pause(result);
           }
-          return;
-        }
-        // A delayed callback must never read a different conversation's editor.
-        if (location.href !== route) return pause('navigation');
-        lastRun++;
-        try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
-        if (stats.running && pilot.state === 'active' && watchdog === undefined) {
-          watchdog = scheduleTimeout(() => pause('timeout'), 5000);
-        }
-      };
-      const id: number = apply(target, receiver, [run, wait]);
-      pending.set(id, run);
-      pilot.pending = pending.size;
-      pilot.adjusted++;
-      return id;
-    });
+        } catch { pause('scheduler'); }
+        if (!match || pilot.state !== 'active') return original();
+        if (pending.size >= 2) { pause('scheduler'); return original(); }
+        const started = now();
+        const run = (cancelled = false) => {
+          if (!pending.delete(id)) return;
+          pilot.pending = pending.size;
+          // Only cancellations in the extra delay window could have avoided
+          // a native callback. Never count flushes or overdue timers.
+          if (cancelled) {
+            const elapsed = now() - started;
+            if (elapsed >= nativeMs && elapsed < wait && location.href === route) {
+              pilot.merges = (pilot.merges ?? 0) + 1;
+              gate?.merged();
+            }
+            return;
+          }
+          // A delayed callback must never read a different conversation's editor.
+          if (location.href !== route) return pause('navigation');
+          lastRun++;
+          try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
+          if (stats.running && pilot.state === 'active' && watchdog === undefined) {
+            watchdog = scheduleTimeout(() => pause('timeout'), 5000);
+          }
+        };
+        const id: number = apply(target, receiver, [run, wait]);
+        pending.set(id, run);
+        pilot.pending = pending.size;
+        pilot.adjusted++;
+        return id;
+      });
+    }
   }
 
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest) {

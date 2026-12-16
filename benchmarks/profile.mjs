@@ -26,3 +26,15 @@ export function positiveGrowth(before, after) {
   for (const [file,size] of after) bytes += Math.max(0,size - (before.get(file) ?? 0));
   return bytes;
 }
+
+export function growthByArea(profile,before,after) {
+  const totals = {site:0,extension:0,sessions:0,cache:0,other:0};
+  for (const [path,size] of after) {
+    const parts = relative(profile,path).split(sep);
+    const area = parts.includes('IndexedDB') ? 'site' :
+      parts.some(p => /^(Local Extension Settings|Sync Extension Settings|Extension State)$/.test(p)) ? 'extension' :
+      parts.includes('Sessions') ? 'sessions' : parts.some(p=>p.endsWith('Cache')) ? 'cache' : 'other';
+    totals[area] += Math.max(0,size-(before.get(path)??0));
+  }
+  return totals;
+}

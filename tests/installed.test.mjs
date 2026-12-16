@@ -54,8 +54,10 @@ test('paired runs balance mode order, compare within rounds and keep missing lay
 });
 
 test('profile growth and paired file notifications exclude shrinking files and preserve missing data',async()=>{
-  const {positiveGrowth} = await import('../benchmarks/profile.mjs');
+  const {positiveGrowth,growthByArea} = await import('../benchmarks/profile.mjs');
   assert.equal(positiveGrowth(new Map([['a',10],['b',5]]),new Map([['a',2],['b',7],['c',3]])),5);
+  const after = new Map(['IndexedDB','Local Extension Settings','Sessions','Code Cache','Other'].map((p,i)=>['profile/'+p+'/db',i+1]));
+  assert.deepEqual(growthByArea('profile',new Map(),after),{site:1,extension:2,sessions:3,cache:4,other:5});
   const run = {interval:350,version:'same',kib:250,tabs:1,inputs:8,profileGrowth:150,profileChanges:40};
   const samples = Array.from({length:5},()=>({
     off:{...run,mode:'off',requests:8,commits:8},

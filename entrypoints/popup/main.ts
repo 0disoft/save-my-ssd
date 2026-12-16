@@ -40,6 +40,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
         labelText(stats.automatic && (id('mode') as HTMLSelectElement).value === 'adaptive' ? 'adaptive' : 'verified') :
         labelText('checking');
     setText('pilot-status', label + labelText('pilotTotals', pilot.writes, pilot.adjusted));
+    if (pilot.merges) id('pilot-status').append(labelText('merges', pilot.merges));
     if (pilot.pending) id('pilot-status').append(labelText('waitingCount', pilot.pending));
     id('pilot-status').hidden = false;
   }
