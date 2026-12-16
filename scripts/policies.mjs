@@ -25,7 +25,7 @@ export function geckoReady(review) {
 // Include shared matchers even when only a thin route factory is registered.
 export function fingerprint({policy:p,runtime,factory,signatures,contract}) {
   const files = new Set([runtime,...contract.dependencies,
-    'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts',
+    'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts','optimizers/receipts.ts',
     'optimizers/lifecycle.ts','core/engine.ts','core/lifecycle.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
   if (p.scope === 'conversation' || p.browser === 'firefox') {
     files.add('adapters/conversation-runtime.ts');

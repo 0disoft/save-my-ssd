@@ -123,3 +123,20 @@ test('independent timing contract drives pressure and rejects illegal ranges',as
   for(const bad of [[100,600],[300,1200],[300,300],[300,600,700]])
     assert.throws(()=>timingTuple({...contract,allowedDelaysMs:bad}));
 });
+
+test('explicit request receipts survive reverse completion and reject stale or reused requests',async()=>{
+  const {receipts}=await import('../optimizers/receipts.ts');
+  const r=receipts(), a={},b={},old={};
+  let failed=0;
+  const fail=()=>failed++;
+  r.observe(old);
+  r.invoke(async()=>{await Promise.resolve();r.observe(a);return a},1,fail);
+  r.invoke(async()=>{r.observe(b);return b},2,fail);
+  r.invoke(async()=>old,3,fail);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(r.take(b),2);
+  assert.equal(r.take(b),0);
+  assert.equal(r.take(a),1);
+  assert.equal(r.take(old),0);
+  assert.equal(failed,1);
+});

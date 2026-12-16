@@ -13,12 +13,19 @@ export function storageError(error: unknown, fallback: PauseReason = 'storage'):
 export function confirmation(timeout: () => void) {
   const clear = window.clearTimeout.bind(window);
   const schedule = window.setTimeout.bind(window);
-  let timer: number | undefined;
+  const pending = new Map<number,number>();
   return {
-    arm() { timer ??= schedule(timeout,5000); },
+    arm(run:number) { pending.set(run,schedule(timeout,5000)); },
+    settle(run:number) {
+      const timer=pending.get(run);
+      if (timer === undefined) return false;
+      clear(timer);
+      return pending.delete(run);
+    },
+    idle:()=>!pending.size,
     cancel() {
-      if (timer !== undefined) clear(timer);
-      timer = undefined;
+      for (const timer of pending.values()) clear(timer);
+      pending.clear();
     }
   };
 }

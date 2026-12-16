@@ -12,15 +12,15 @@ type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'asset
 // persistence and cancellation. The adapter supplies its exact storage contract.
 export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, now: () => number,
   route: string, matchTimer: Timer, isTarget: Match, validRecord: (store: IDBObjectStore, value: unknown) => boolean,
-  resets: Match, nativeMs = 250, delayMs = 1000) {
+  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>) {
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
   const lock = coordination(stats, pause);
   let lastRun = 0, executing = 0;
-  let committedRun = 0;
+  const watchdog = confirmation(() => pause('timeout'));
   let schemaKnown = true;
-  let confirmed = (_generation: number) => {};
+
 
   function pause(reason: PauseReason) {
     if (pilot.state === 'off' || pilot.state === 'paused') return;
@@ -36,8 +36,6 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     const pending = new Map<number, (cancelled?: boolean) => void>();
     const clear = window.clearTimeout, set = window.setTimeout;
     const cancel = clear.bind(window);
-    const watchdog = confirmation(() => pause('timeout'));
-    confirmed = generation => { if (generation === lastRun) watchdog.cancel(); };
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
     let editor: HTMLElement | undefined;
@@ -77,8 +75,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     release = () => {
       release = () => {};
       listeners.abort();
-      confirmed(lastRun);
-      confirmed = () => {};
+      watchdog.cancel();
       detach();
       flush();
     };
@@ -146,8 +143,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           if (!owner?.isConnected || editor !== owner) return pause('editor');
           executing = ++lastRun;
           pilot.confirmed = false;
-          try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
-          if (stats.running && pilot.state === 'active') watchdog.arm();
+          try {
+            if (links) links.invoke(()=>apply(fn,window,[]),executing,()=>pause('callback'));
+            else apply(fn, window, []);
+          } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
+          if (stats.running && pilot.state === 'active') watchdog.arm(lastRun);
         };
         const id: number = apply(target, receiver, [run, wait]);
         pending.set(id, run);
@@ -163,7 +163,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       schemaKnown = false;
       pause('schema');
     }
-    const generation = executing;
+    links?.observe(request);
+    const current = executing;
     let failed = false;
     request.addEventListener('error', () => {
       failed = true;
@@ -172,10 +173,10 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
+      const generation = links ? links.take(request) : current;
       if (batch?.total !== 1) return;
-      if (pilot.state === 'active' && generation > 0 && generation === lastRun) pilot.confirmed = true;
-      committedRun = Math.max(committedRun, generation);
-      confirmed(generation);
+      if (watchdog.settle(generation) && pilot.state === 'active')
+        pilot.confirmed = watchdog.idle();
       lock.ready();
     }, { once: true });
     const tx = store.transaction;
@@ -195,7 +196,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
   function comparable() {
     return schemaKnown && (pilot.state === 'off' ||
-      (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && committedRun === lastRun));
+      (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && watchdog.idle()));
   }
   return { stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
 }
