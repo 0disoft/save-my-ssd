@@ -30,7 +30,10 @@ export function gaps(binding) {
   if (live.length!==binding.signatures.length) out.push('fixture-signature');
   const rows=binding.review?.builds;
   if (!Array.isArray(rows) || !rows.length) out.push('no-account-trials');
-  else if (!rows.every(verifiedCost)) out.push('paired-cost');
+  else {
+    if(!rows.every(verifiedCost))out.push('paired-cost');
+    if(!rows.every(r=>installedTrial(r,binding.review)))out.push('installed-provenance');
+  }
   return out;
 }
 
@@ -72,4 +75,17 @@ export function verifiedCost(row) {
     paired(row) && row.pairs.every(({control:a,active:b})=>a.adjusted===0 && a.cpuMs>0 && b.cpuMs>0 &&
       count(a.driftMs) && a.driftMs<=100 && count(b.driftMs) && b.driftMs<=100 &&
       count(a.inputP95Ms) && count(b.inputP95Ms) && b.inputP95Ms<=a.inputP95Ms+10);
+}
+
+
+// Bind all safety and cost rows to one unchanged installed archive.
+// Alternating order reduces warm-up bias. A retry needs a fresh complete run.
+export function installedTrial(row,review){
+  return row?.source==='live' && row.install==='unmodified' &&
+    typeof review?.archive==='string' && /^[a-f0-9]{64}$/.test(review.archive) &&
+    row.archive===review.archive && row.version===review.version && !!row.version &&
+    row.fingerprint===review.fingerprint && !!row.fingerprint &&
+    row.idle?.trials>0 && count(row.idle.trials) && row.idle.adjusted===0 &&
+    Array.isArray(row.pairs) && row.pairs.length>=5 &&
+    row.pairs.every((pair,i)=>pair?.id===i && pair.first===(i%2?'active':'control'));
 }

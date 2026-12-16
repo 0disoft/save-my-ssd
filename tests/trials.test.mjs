@@ -27,3 +27,14 @@ test('cost normalization retains unknown recovery and separates synthetic eviden
  assert.ok(!verifiedCost(run({inputP95Ms:22})));
  assert.throws(()=>run({version:'wrong'}));
 });
+
+
+import {installedTrial} from '../scripts/trials.mjs';
+test('isolated cost rows require unchanged installed archive, alternating runs and idle evidence',()=>{
+ const review={archive:'a'.repeat(64),version:'1.56.0',fingerprint:'b'.repeat(64)};
+ const sample={...review,source:'live',install:'unmodified',idle:{trials:1,adjusted:0},
+   pairs:pairs.map(p=>({...p,first:p.id%2?'active':'control'}))};
+ assert.ok(installedTrial(sample,review));
+ for(const patch of [{archive:'different'},{source:'fixture'},{install:'injected'},{pairs},{idle:null},{version:'1'}])
+   assert.ok(!installedTrial({...sample,...patch},review));
+});

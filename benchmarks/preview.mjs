@@ -1,7 +1,9 @@
 // Packaged extension smoke checks on intercepted pages, no live account.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,cp,readFile,writeFile,rm} from 'node:fs/promises';
+import {base,hash} from '../scripts/sources.mjs';
+import {unzipSync} from 'fflate';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openPopup} from '../tests/chromium.mjs';
@@ -13,7 +15,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   const dir=await mkdtemp(join(tmpdir(),'sms-preview-'));
   let close;
   t.after(async()=>{try{await close?.();}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
-  await cp('.output/preview/chrome-mv3',dir,{recursive:true});
+  await unpack(dir);
   const path=join(dir,'manifest.json');
   const manifest=JSON.parse(await readFile(path,'utf8'));
   assert.match(manifest.name,/Preview/);
@@ -61,4 +63,31 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_2','changed'));
     assert.equal((await snap()).pilot.reason,'reset');
   }
+});
+
+
+async function unpack(dir){
+  const meta=JSON.parse(await readFile('.output/'+base+'-preview.json','utf8'));
+  const archive=await readFile('.output/'+base+'-draft-preview.zip');
+  assert.equal(hash(archive),meta.sha256);
+  for(const [path,data] of Object.entries(unzipSync(archive))){
+    assert.match(path,/^[\w.-]+(?:\/[\w.-]+)*$/);
+    assert.ok(!path.split('/').includes('..'));
+    await mkdir(join(dir,path,'..'),{recursive:true});
+    await writeFile(join(dir,path),data);
+  }
+}
+
+test('unaltered archive has no automatic access before consent',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sms-unmodified-'));
+  let close;
+  t.after(async()=>{try{await close?.()}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
+  await unpack(dir);
+  const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},async p=>{
+    await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div></div>'}));
+    await p.goto('https://gemini.google.com/app');
+  },dir);
+  await evaluatePopup('');
+  await evaluatePopup(`if((await chrome.permissions.getAll()).origins.length)throw Error('Unexpected grant')`);
+  assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
 });

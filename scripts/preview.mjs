@@ -1,4 +1,7 @@
-// Separate development target. Never consumed by release planning or verification.
+// The opt-in artifact is verified separately and cannot enter release planning.
+import {auditManifest} from './manifest.mjs';
+import {hash,pkg} from './sources.mjs';
+import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {zipSync} from 'fflate';
 import {globSync,readFileSync,writeFileSync} from 'node:fs';
@@ -19,4 +22,13 @@ const files=Object.fromEntries(globSync('**/*',{cwd,withFileTypes:true}).filter(
   return [path.replaceAll('\\','/').split('chrome-mv3/').at(-1),readFileSync(path)];
 }));
 if(!files['policies/0.js']||files['policies/1.js']||!JSON.parse(files['manifest.json']).name.includes('Preview'))throw Error('Missing preview adapters');
-writeFileSync('.output/'+base+'-draft-preview.zip',zipSync(files));
+const manifest=JSON.parse(files['manifest.json']);
+assert.equal(manifest.name,'Save My SSD · Draft Preview');
+auditManifest({...manifest,name:'Save My SSD'},'chrome',pkg.version);
+const total=Object.entries(files).reduce((sum,[path,data])=>sum+(path.endsWith('.js')?data.length:0),0);
+const policy=files['policies/0.js'].length;
+assert.ok(policy<=10500 && total<=79500,'Preview exceeds its independent script budget');
+const name=base+'-draft-preview.zip';
+const archive=zipSync(files);
+writeFileSync('.output/'+name,archive);
+writeFileSync('.output/'+base+'-preview.json',JSON.stringify({name,sha256:hash(archive),total,policy},null,2));
