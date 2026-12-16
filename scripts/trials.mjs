@@ -42,7 +42,9 @@ export function report(samples, run) {
     failures:r.failures ?? null, mismatches:r.mismatches ?? null,
     cpuMs:Number.isFinite(r.cpuSeconds)? Math.round(r.cpuSeconds*1000):null,
     processBytes:r.osWriteTransferBytes ?? null,
-    inputP95Ms:r.inputP95Ms ?? null
+    inputP95Ms:r.inputP95Ms ?? null,
+    driftMs:Array.isArray(r.starts)&&r.starts.length===r.inputs&&r.interval>0?
+      Math.ceil(r.starts.slice(1).reduce((v,x,i)=>Math.max(v,Math.abs(x-r.starts[i]-r.interval)),0)):null
   });
   const pairs=samples.map(({off,adaptive},id)=>{
     if (!off || !adaptive || off.version!==adaptive.version || off.interval!==adaptive.interval ||
@@ -59,7 +61,7 @@ export function report(samples, run) {
   const cpu=sum('control','cpuMs');
   return {...result,cpuMedianDeltaMs:deltas[Math.floor(deltas.length/2)]??null,
     decision:run.execution!=='isolated'||!cpu||pairs.some(p=>[p.control,p.active].some(m=>
-      !count(m.cpuMs)||!count(m.mismatches)||!count(m.failures)||!count(m.processBytes)))?'incomplete':
+      !count(m.driftMs)||m.driftMs>100||!count(m.cpuMs)||!count(m.mismatches)||!count(m.failures)||!count(m.processBytes)))?'incomplete':
       sum('active','cpuMs')>cpu && sum('active','cpuMs')<=cpu*1.02?'repeat':
       paired(result)?'pass':'reject'};
 }
@@ -68,5 +70,6 @@ export function verifiedCost(row) {
   return row?.schema===1 && row.execution==='isolated' && row.source==='live' &&
     row.decision==='pass' && typeof row.version==='string' && !!row.version &&
     paired(row) && row.pairs.every(({control:a,active:b})=>a.adjusted===0 && a.cpuMs>0 && b.cpuMs>0 &&
+      count(a.driftMs) && a.driftMs<=100 && count(b.driftMs) && b.driftMs<=100 &&
       count(a.inputP95Ms) && count(b.inputP95Ms) && b.inputP95Ms<=a.inputP95Ms+10);
 }

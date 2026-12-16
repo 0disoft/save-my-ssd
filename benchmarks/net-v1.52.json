@@ -1,0 +1,3314 @@
+{
+  "initial": {
+    "samples": [
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1235,
+          "control": false,
+          "profileChanges": 128,
+          "siteChanges": 39,
+          "profileGrowth": 2071923,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 2809,
+            "cache": 1651832,
+            "other": 150316
+          },
+          "callbackP95Ms": 265.89999997615814,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              499916800
+            ],
+            [
+              4969,
+              521068544
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3743334,
+          "elapsedMs": 4969,
+          "interval": 350,
+          "starts": [
+            0,
+            355,
+            717,
+            1076,
+            1432,
+            1788,
+            2144,
+            2493
+          ],
+          "failures": 0,
+          "inputP95Ms": 6,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.7027219999999998
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1410,
+          "control": false,
+          "profileChanges": 101,
+          "siteChanges": 15,
+          "profileGrowth": 2140623,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 7613,
+            "cache": 1717752,
+            "other": 155252
+          },
+          "callbackP95Ms": 506.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              554831872
+            ],
+            [
+              5164,
+              575492096
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2505613,
+          "elapsedMs": 5164,
+          "interval": 350,
+          "starts": [
+            0,
+            362,
+            728,
+            1087,
+            1449,
+            1809,
+            2164,
+            2525
+          ],
+          "failures": 0,
+          "inputP95Ms": 31,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.7235269999999998
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1993,
+          "control": false,
+          "profileChanges": 98,
+          "siteChanges": 14,
+          "profileGrowth": 2247842,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 0,
+            "cache": 1841352,
+            "other": 146484
+          },
+          "callbackP95Ms": 1003.8000000715256,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              555708416
+            ],
+            [
+              5268,
+              576999424
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2626191,
+          "elapsedMs": 5268,
+          "interval": 350,
+          "starts": [
+            0,
+            357,
+            712,
+            1062,
+            1423,
+            1778,
+            2134,
+            2537
+          ],
+          "failures": 0,
+          "inputP95Ms": 38,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.4651899999999998
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1201,
+          "control": false,
+          "profileChanges": 134,
+          "siteChanges": 41,
+          "profileGrowth": 2071923,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 2809,
+            "cache": 1651832,
+            "other": 150316
+          },
+          "callbackP95Ms": 260.2999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              513638400
+            ],
+            [
+              4943,
+              535523328
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3743153,
+          "elapsedMs": 4943,
+          "interval": 350,
+          "starts": [
+            0,
+            353,
+            718,
+            1072,
+            1425,
+            1777,
+            2132,
+            2486
+          ],
+          "failures": 0,
+          "inputP95Ms": 11,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.5949419999999996
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1190,
+          "control": false,
+          "profileChanges": 67,
+          "siteChanges": 43,
+          "profileGrowth": 1715229,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 0,
+            "cache": 1441712,
+            "other": 6551
+          },
+          "callbackP95Ms": 261.60000002384186,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              523587584
+            ],
+            [
+              4847,
+              538464256
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3830008,
+          "elapsedMs": 4847,
+          "interval": 350,
+          "starts": [
+            0,
+            353,
+            713,
+            1068,
+            1421,
+            1772,
+            2126,
+            2482
+          ],
+          "failures": 0,
+          "inputP95Ms": 9,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.0954530000000005
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1387,
+          "control": false,
+          "profileChanges": 107,
+          "siteChanges": 15,
+          "profileGrowth": 2194183,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 7613,
+            "cache": 1771312,
+            "other": 155252
+          },
+          "callbackP95Ms": 505.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              551133184
+            ],
+            [
+              4869,
+              572641280
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2559380,
+          "elapsedMs": 4869,
+          "interval": 350,
+          "starts": [
+            0,
+            360,
+            715,
+            1070,
+            1427,
+            1781,
+            2135,
+            2490
+          ],
+          "failures": 0,
+          "inputP95Ms": 7,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.4490319999999999
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1232,
+          "control": false,
+          "profileChanges": 102,
+          "siteChanges": 16,
+          "profileGrowth": 2143991,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 7237,
+            "cache": 1721872,
+            "other": 154876
+          },
+          "callbackP95Ms": 507.7999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              565579776
+            ],
+            [
+              4787,
+              586727424
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2508386,
+          "elapsedMs": 4787,
+          "interval": 350,
+          "starts": [
+            0,
+            360,
+            719,
+            1071,
+            1426,
+            1782,
+            2139,
+            2492
+          ],
+          "failures": 0,
+          "inputP95Ms": 5,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.407221
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 779,
+          "control": false,
+          "profileChanges": 132,
+          "siteChanges": 40,
+          "profileGrowth": 2001476,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 2809,
+            "cache": 1581792,
+            "other": 149909
+          },
+          "callbackP95Ms": 264.7000000476837,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              515260416
+            ],
+            [
+              4721,
+              537313280
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3673111,
+          "elapsedMs": 4721,
+          "interval": 350,
+          "starts": [
+            0,
+            360,
+            720,
+            1079,
+            1438,
+            1798,
+            2153,
+            2511
+          ],
+          "failures": 0,
+          "inputP95Ms": 26,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.3295529999999998
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 827,
+          "control": false,
+          "profileChanges": 130,
+          "siteChanges": 41,
+          "profileGrowth": 2071923,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 2809,
+            "cache": 1651832,
+            "other": 150316
+          },
+          "callbackP95Ms": 263.10000002384186,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              515252224
+            ],
+            [
+              5912,
+              537419776
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3748847,
+          "elapsedMs": 5912,
+          "interval": 350,
+          "starts": [
+            0,
+            364,
+            723,
+            1073,
+            1431,
+            1788,
+            2146,
+            2506
+          ],
+          "failures": 0,
+          "inputP95Ms": 6,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.528883
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2377,
+          "control": false,
+          "profileChanges": 102,
+          "siteChanges": 15,
+          "profileGrowth": 2177802,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 0,
+            "cache": 1771312,
+            "other": 146484
+          },
+          "callbackP95Ms": 505.60000002384186,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              563761152
+            ],
+            [
+              5034,
+              585072640
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2623828,
+          "elapsedMs": 5034,
+          "interval": 350,
+          "starts": [
+            0,
+            353,
+            716,
+            1070,
+            1422,
+            1775,
+            2132,
+            2487
+          ],
+          "failures": 0,
+          "inputP95Ms": 32,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.7407390000000005
+        }
+      }
+    ],
+    "summary": {
+      "off": {
+        "controls": 0,
+        "setup": {
+          "median": 1190,
+          "variance": 39946.240000000005,
+          "worst": 1235
+        },
+        "teardown": null,
+        "requests": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "commits": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "siteFileGrowth": {
+          "median": 257473.125,
+          "variance": 0,
+          "worst": 257473.125
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 467916.75,
+          "variance": 38684931.61625,
+          "worst": 478751
+        },
+        "cpuSeconds": {
+          "median": 0.191110375,
+          "variance": 0.0007228427906037485,
+          "worst": 0.21284024999999998
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "fileGrowthPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "osTransferPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "areas": {
+            "site": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "cache": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "other": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            }
+          },
+          "profileChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "siteChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "profileGrowth": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 33370.75,
+            "variance": 0,
+            "worst": 33370.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 351.125,
+            "variance": 19726.2025,
+            "worst": 351.125
+          },
+          "cache": {
+            "median": 206479,
+            "variance": 104244034,
+            "worst": 206479
+          },
+          "other": {
+            "median": 18789.5,
+            "variance": 51598211.74125,
+            "worst": 18789.5
+          }
+        },
+        "profileChanges": {
+          "median": 16.25,
+          "variance": 10.3025,
+          "worst": 16.75
+        },
+        "siteChanges": {
+          "median": 5.125,
+          "variance": 0.027499999999999997,
+          "worst": 5.375
+        },
+        "profileGrowth": {
+          "median": 258990.375,
+          "variance": 299073445.84000003,
+          "worst": 258990.375
+        }
+      },
+      "adaptive": {
+        "controls": 0,
+        "setup": {
+          "median": 1410,
+          "variance": 188646.16,
+          "worst": 2377
+        },
+        "teardown": null,
+        "requests": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "commits": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "siteFileGrowth": {
+          "median": 96530,
+          "variance": 0,
+          "worst": 96530
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 319922.5,
+          "variance": 43650324.84125,
+          "worst": 328273.875
+        },
+        "cpuSeconds": {
+          "median": 0.18314874999999997,
+          "variance": 0.00032503461024625054,
+          "worst": 0.21759237500000006
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": -0.625,
+            "variance": 0,
+            "worst": -0.625
+          },
+          "fileGrowthPerInputDelta": {
+            "median": -160943.125,
+            "variance": 0,
+            "worst": -160943.125
+          },
+          "osTransferPerInputDelta": {
+            "median": -145590.625,
+            "variance": 58530759.53125,
+            "worst": -139620.25
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": 0.009708500000000037,
+            "variance": 0.0004254290476962492,
+            "worst": 0.04419737499999993
+          },
+          "areas": {
+            "site": {
+              "median": -870,
+              "variance": 0,
+              "worst": -870
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 553.5,
+              "variance": 285047.57875,
+              "worst": 951.625
+            },
+            "cache": {
+              "median": 17510,
+              "variance": 125398380,
+              "worst": 41200
+            },
+            "other": {
+              "median": 617,
+              "variance": 55105669.73125,
+              "worst": 18587.625
+            }
+          },
+          "profileChanges": {
+            "median": -3.5,
+            "variance": 12.490000000000004,
+            "worst": 5
+          },
+          "siteChanges": {
+            "median": -3.25,
+            "variance": 0.039999999999999994,
+            "worst": -3
+          },
+          "profileGrowth": {
+            "median": 17814.375,
+            "variance": 336378239.76624995,
+            "worst": 59869.25
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 32500.75,
+            "variance": 0,
+            "worst": 32500.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 904.625,
+            "variance": 210538.85375,
+            "worst": 951.625
+          },
+          "cache": {
+            "median": 221414,
+            "variance": 31254114,
+            "worst": 230169
+          },
+          "other": {
+            "median": 19359.5,
+            "variance": 280403.36,
+            "worst": 19406.5
+          }
+        },
+        "profileChanges": {
+          "median": 12.75,
+          "variance": 0.13125,
+          "worst": 13.375
+        },
+        "siteChanges": {
+          "median": 1.875,
+          "variance": 0.00625,
+          "worst": 2
+        },
+        "profileGrowth": {
+          "median": 272225.25,
+          "variance": 23911804.28375,
+          "worst": 280980.25
+        }
+      }
+    },
+    "trial": {
+      "schema": 1,
+      "engine": "chrome",
+      "source": "fixture",
+      "execution": "isolated",
+      "version": "Chromium 160.0.8195.19",
+      "pairs": [
+        {
+          "id": 0,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1703,
+            "processBytes": 3743334,
+            "inputP95Ms": 6,
+            "driftMs": 12
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1724,
+            "processBytes": 2505613,
+            "inputP95Ms": 31,
+            "driftMs": 16
+          }
+        },
+        {
+          "id": 1,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1595,
+            "processBytes": 3743153,
+            "inputP95Ms": 11,
+            "driftMs": 15
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1465,
+            "processBytes": 2626191,
+            "inputP95Ms": 38,
+            "driftMs": 53
+          }
+        },
+        {
+          "id": 2,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1095,
+            "processBytes": 3830008,
+            "inputP95Ms": 9,
+            "driftMs": 10
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1449,
+            "processBytes": 2559380,
+            "inputP95Ms": 7,
+            "driftMs": 10
+          }
+        },
+        {
+          "id": 3,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1330,
+            "processBytes": 3673111,
+            "inputP95Ms": 26,
+            "driftMs": 10
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1407,
+            "processBytes": 2508386,
+            "inputP95Ms": 5,
+            "driftMs": 10
+          }
+        },
+        {
+          "id": 4,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1529,
+            "processBytes": 3748847,
+            "inputP95Ms": 6,
+            "driftMs": 14
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1741,
+            "processBytes": 2623828,
+            "inputP95Ms": 32,
+            "driftMs": 13
+          }
+        }
+      ],
+      "before": 40,
+      "after": 15,
+      "failureDelta": 0,
+      "cpuMedianDeltaMs": 77,
+      "decision": "reject"
+    },
+    "builds": [
+      {
+        "engine": "chrome",
+        "approval": "draft-pilot/2/new-chat/delay-draft",
+        "fingerprint": "6d1060b924b6584e26c31f9a975d57210d81b31b78e34a3559179545aa81c835",
+        "editor": "other",
+        "phases": [
+          {
+            "kind": "idle",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 0,
+            "adjusted": 0
+          },
+          {
+            "kind": "short",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 6,
+            "adjusted": 0
+          },
+          {
+            "kind": "paste",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 1,
+            "adjusted": 0
+          },
+          {
+            "kind": "typing",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 6,
+            "adjusted": 0
+          }
+        ],
+        "assets": [
+          {
+            "expected": 3,
+            "found": 0,
+            "status": "unknown",
+            "signature": "bbbe3a483e43f13e14399be4f48cd951044b1eab25446ddfaeb2d20ecefc7538"
+          }
+        ],
+        "authenticated": false,
+        "reasons": [
+          "guest",
+          "unverified-build",
+          "editor",
+          "no-repeat"
+        ],
+        "readyForTrial": false,
+        "eligible": false
+      },
+      {
+        "engine": "firefox",
+        "approval": "v2:[\"firefox\",\"https://chatgpt.com/\",\"draft-pilot\",\"2\",\"new-chat\",\"delay-draft\"]",
+        "fingerprint": "620d152572a456b6b8078b8445519437ea2b3449d83acbf52b6f45e2ddb28e18",
+        "editor": "other",
+        "phases": [
+          {
+            "kind": "idle",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 0,
+            "adjusted": 0
+          },
+          {
+            "kind": "short",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 6,
+            "adjusted": 0
+          },
+          {
+            "kind": "paste",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 1,
+            "adjusted": 0
+          },
+          {
+            "kind": "typing",
+            "writes": 0,
+            "puts": 0,
+            "failed": 0,
+            "pending": 0,
+            "local": 6,
+            "adjusted": 0
+          }
+        ],
+        "assets": [],
+        "authenticated": false,
+        "reasons": [
+          "guest",
+          "unverified-build",
+          "editor",
+          "no-repeat"
+        ],
+        "readyForTrial": false,
+        "eligible": false
+      }
+    ],
+    "services": [
+      {
+        "host": "gemini.google.com",
+        "engine": "chrome",
+        "version": "158.0.8127.108",
+        "status": "measured",
+        "idle": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          }
+        ],
+        "typing": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          }
+        ]
+      },
+      {
+        "host": "chat.deepseek.com",
+        "engine": "chrome",
+        "version": "158.0.8127.108",
+        "status": "timeout"
+      },
+      {
+        "host": "grok.com",
+        "engine": "chrome",
+        "version": "158.0.8127.108",
+        "status": "measured",
+        "idle": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 15,
+            "completed": 18,
+            "failed": 0,
+            "estimated": 3677,
+            "unknown": 0,
+            "repeats": 5,
+            "candidates": 4
+          }
+        ],
+        "typing": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 11,
+            "completed": 11,
+            "failed": 0,
+            "estimated": 2354,
+            "unknown": 0,
+            "repeats": 10,
+            "candidates": 0
+          }
+        ]
+      },
+      {
+        "host": "claude.ai",
+        "engine": "chrome",
+        "version": "158.0.8127.108",
+        "status": "timeout"
+      },
+      {
+        "host": "gemini.google.com",
+        "engine": "firefox",
+        "version": "162.0",
+        "status": "measured",
+        "idle": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          }
+        ],
+        "typing": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          }
+        ]
+      },
+      {
+        "host": "chat.deepseek.com",
+        "engine": "firefox",
+        "version": "162.0",
+        "status": "timeout"
+      },
+      {
+        "host": "grok.com",
+        "engine": "firefox",
+        "version": "162.0",
+        "status": "measured",
+        "idle": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 4,
+            "completed": 4,
+            "failed": 0,
+            "estimated": 1276,
+            "unknown": 0,
+            "repeats": 2,
+            "candidates": 2
+          }
+        ],
+        "typing": [
+          {
+            "puts": 0,
+            "completed": 0,
+            "failed": 0,
+            "estimated": 0,
+            "unknown": 0,
+            "repeats": 0,
+            "candidates": 0
+          },
+          {
+            "puts": 11,
+            "completed": 11,
+            "failed": 0,
+            "estimated": 2354,
+            "unknown": 0,
+            "repeats": 10,
+            "candidates": 1
+          }
+        ]
+      },
+      {
+        "host": "claude.ai",
+        "engine": "firefox",
+        "version": "162.0",
+        "status": "timeout"
+      }
+    ]
+  },
+  "singleTab": {
+    "samples": [
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1193,
+          "control": false,
+          "profileChanges": 65,
+          "siteChanges": 39,
+          "profileGrowth": 1391338,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 745,
+            "cache": 1116232,
+            "other": 7395
+          },
+          "callbackP95Ms": 264.2999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              465461248
+            ],
+            [
+              5310,
+              476966912
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3663345,
+          "elapsedMs": 5310,
+          "interval": 350,
+          "starts": [
+            0,
+            363,
+            718,
+            1075,
+            1429,
+            1808,
+            2157,
+            2582
+          ],
+          "failures": 0,
+          "inputP95Ms": 155,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 0.8617239999999996
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2737,
+          "control": false,
+          "profileChanges": 104,
+          "siteChanges": 15,
+          "profileGrowth": 2473950,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 1748,
+            "cache": 2063832,
+            "other": 148364
+          },
+          "callbackP95Ms": 511.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              563417088
+            ],
+            [
+              5287,
+              583471104
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2837623,
+          "elapsedMs": 5287,
+          "interval": 350,
+          "starts": [
+            0,
+            366,
+            720,
+            1075,
+            1424,
+            1790,
+            2178,
+            2537
+          ],
+          "failures": 0,
+          "inputP95Ms": 103,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.707811
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2038,
+          "control": false,
+          "profileChanges": 103,
+          "siteChanges": 15,
+          "profileGrowth": 2276190,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 1748,
+            "cache": 1866072,
+            "other": 148364
+          },
+          "callbackP95Ms": 506.7999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              568426496
+            ],
+            [
+              5609,
+              589402112
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2651719,
+          "elapsedMs": 5609,
+          "interval": 350,
+          "starts": [
+            0,
+            355,
+            708,
+            1062,
+            1416,
+            1767,
+            2121,
+            2474
+          ],
+          "failures": 0,
+          "inputP95Ms": 6,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.6556579999999996
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1383,
+          "control": false,
+          "profileChanges": 96,
+          "siteChanges": 40,
+          "profileGrowth": 1972615,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 745,
+            "cache": 1643592,
+            "other": 61312
+          },
+          "callbackP95Ms": 265.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              457555968
+            ],
+            [
+              5423,
+              479584256
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3730381,
+          "elapsedMs": 5423,
+          "interval": 350,
+          "starts": [
+            0,
+            378,
+            742,
+            1099,
+            1465,
+            1817,
+            2169,
+            2534
+          ],
+          "failures": 0,
+          "inputP95Ms": 13,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.25317
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1654,
+          "control": false,
+          "profileChanges": 93,
+          "siteChanges": 39,
+          "profileGrowth": 1914719,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 745,
+            "cache": 1548832,
+            "other": 98176
+          },
+          "callbackP95Ms": 264,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              464551936
+            ],
+            [
+              5739,
+              486350848
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3636831,
+          "elapsedMs": 5739,
+          "interval": 350,
+          "starts": [
+            0,
+            362,
+            714,
+            1069,
+            1434,
+            1792,
+            2152,
+            2509
+          ],
+          "failures": 0,
+          "inputP95Ms": 30,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.404472
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2362,
+          "control": false,
+          "profileChanges": 64,
+          "siteChanges": 15,
+          "profileGrowth": 1671214,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 3900,
+            "cache": 1338712,
+            "other": 68596
+          },
+          "callbackP95Ms": 508.2999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              557367296
+            ],
+            [
+              5685,
+              573046784
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2325446,
+          "elapsedMs": 5685,
+          "interval": 350,
+          "starts": [
+            0,
+            350,
+            709,
+            1074,
+            1433,
+            1788,
+            2145,
+            2498
+          ],
+          "failures": 0,
+          "inputP95Ms": 12,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.1762430000000004
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2780,
+          "control": false,
+          "profileChanges": 56,
+          "siteChanges": 15,
+          "profileGrowth": 2165502,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 3900,
+            "cache": 1841352,
+            "other": 60244
+          },
+          "callbackP95Ms": 505.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              564240384
+            ],
+            [
+              5281,
+              574914560
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2849261,
+          "elapsedMs": 5281,
+          "interval": 350,
+          "starts": [
+            0,
+            360,
+            713,
+            1067,
+            1430,
+            1802,
+            2160,
+            2516
+          ],
+          "failures": 0,
+          "inputP95Ms": 19,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.0994949999999997
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1077,
+          "control": false,
+          "profileChanges": 133,
+          "siteChanges": 37,
+          "profileGrowth": 2077971,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1655952,
+            "other": 151412
+          },
+          "callbackP95Ms": 270.1999999284744,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              467791872
+            ],
+            [
+              5599,
+              489803776
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3734955,
+          "elapsedMs": 5599,
+          "interval": 350,
+          "starts": [
+            0,
+            372,
+            1192,
+            1550,
+            1906,
+            2263,
+            2618,
+            2970
+          ],
+          "failures": 0,
+          "inputP95Ms": 307,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 15,
+          "sampledFileGrowthBytes": 1803668,
+          "cpuSeconds": 1.7687449999999998
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1325,
+          "control": false,
+          "profileChanges": 139,
+          "siteChanges": 43,
+          "profileGrowth": 2073851,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1651832,
+            "other": 151412
+          },
+          "callbackP95Ms": 263.7999999523163,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              469331968
+            ],
+            [
+              5592,
+              491278336
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3731360,
+          "elapsedMs": 5592,
+          "interval": 350,
+          "starts": [
+            0,
+            382,
+            745,
+            1107,
+            1467,
+            1832,
+            2188,
+            2541
+          ],
+          "failures": 0,
+          "inputP95Ms": 12,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.7559509999999998
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 2745,
+          "control": false,
+          "profileChanges": 45,
+          "siteChanges": 18,
+          "profileGrowth": 1522377,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 1748,
+            "cache": 1252192,
+            "other": 8431
+          },
+          "callbackP95Ms": 505.39999997615814,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              570232832
+            ],
+            [
+              5534,
+              578256896
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2280004,
+          "elapsedMs": 5534,
+          "interval": 350,
+          "starts": [
+            0,
+            402,
+            756,
+            1119,
+            1471,
+            1825,
+            2180,
+            2534
+          ],
+          "failures": 0,
+          "inputP95Ms": 149,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 5,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.300464
+        }
+      }
+    ],
+    "summary": {
+      "off": {
+        "controls": 0,
+        "setup": {
+          "median": 1325,
+          "variance": 38104.64,
+          "worst": 1654
+        },
+        "teardown": null,
+        "requests": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "commits": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "siteFileGrowth": {
+          "median": 257473.125,
+          "variance": 163989794.2225,
+          "worst": 257473.125
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 466297.625,
+          "variance": 26438317.172500003,
+          "worst": 466869.375
+        },
+        "cpuSeconds": {
+          "median": 0.175559,
+          "variance": 0.0017925181166162506,
+          "worst": 0.22109312499999997
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "fileGrowthPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "osTransferPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "areas": {
+            "site": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "cache": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "other": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            }
+          },
+          "profileChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "siteChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "profileGrowth": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 33370.75,
+            "variance": 0,
+            "worst": 33370.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 93.125,
+            "variance": 31450.559999999998,
+            "worst": 455.125
+          },
+          "cache": {
+            "median": 205449,
+            "variance": 671698226,
+            "worst": 206994
+          },
+          "other": {
+            "median": 12272,
+            "variance": 47433214.572500005,
+            "worst": 18926.5
+          }
+        },
+        "profileChanges": {
+          "median": 12,
+          "variance": 11.765,
+          "worst": 17.375
+        },
+        "siteChanges": {
+          "median": 4.875,
+          "variance": 0.06,
+          "worst": 5.375
+        },
+        "profileGrowth": {
+          "median": 246576.875,
+          "variance": 1016119523.9525,
+          "worst": 259746.375
+        }
+      },
+      "adaptive": {
+        "controls": 0,
+        "setup": {
+          "median": 2737,
+          "variance": 84366.64,
+          "worst": 2780
+        },
+        "teardown": null,
+        "requests": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "commits": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "siteFileGrowth": {
+          "median": 96530,
+          "variance": 0,
+          "worst": 96530
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 331464.875,
+          "variance": 932568489.9412501,
+          "worst": 356157.625
+        },
+        "cpuSeconds": {
+          "median": 0.162558,
+          "variance": 0.0009676830387712494,
+          "worst": 0.213476375
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": -0.625,
+            "variance": 0,
+            "worst": -0.625
+          },
+          "fileGrowthPerInputDelta": {
+            "median": -160943.125,
+            "variance": 163989794.2225,
+            "worst": -128928.5
+          },
+          "osTransferPerInputDelta": {
+            "median": -134832.75,
+            "variance": 903710877.415,
+            "worst": -103215.25
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": -0.028528624999999946,
+            "variance": 0.004947289848896251,
+            "worst": 0.10576087500000005
+          },
+          "areas": {
+            "site": {
+              "median": -870,
+              "variance": 0,
+              "worst": -870
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 125.375,
+              "variance": 41026.96,
+              "worst": 394.375
+            },
+            "cache": {
+              "median": 23175,
+              "variance": 3357684846,
+              "worst": 118450
+            },
+            "other": {
+              "median": -3697.5,
+              "variance": 177579513.74124998,
+              "worst": 17621.125
+            }
+          },
+          "profileChanges": {
+            "median": -3.625,
+            "variance": 38.8525,
+            "worst": 4.875
+          },
+          "siteChanges": {
+            "median": -3,
+            "variance": 0.01875,
+            "worst": -2.75
+          },
+          "profileGrowth": {
+            "median": 10941.375,
+            "variance": 4822341033.77125,
+            "worst": 135326.5
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 32500.75,
+            "variance": 0,
+            "worst": 32500.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 218.5,
+            "variance": 17366.640000000003,
+            "worst": 487.5
+          },
+          "cache": {
+            "median": 230169,
+            "variance": 1584984600,
+            "worst": 257979
+          },
+          "other": {
+            "median": 8574.5,
+            "variance": 46120497.2025,
+            "worst": 18545.5
+          }
+        },
+        "profileChanges": {
+          "median": 8,
+          "variance": 9.39125,
+          "worst": 13
+        },
+        "siteChanges": {
+          "median": 1.875,
+          "variance": 0.0225,
+          "worst": 2.25
+        },
+        "profileGrowth": {
+          "median": 270687.75,
+          "variance": 2069181327.7224998,
+          "worst": 309243.75
+        }
+      }
+    },
+    "trial": {
+      "schema": 1,
+      "engine": "chrome",
+      "source": "fixture",
+      "execution": "isolated",
+      "version": "Chromium 160.0.8195.19",
+      "pairs": [
+        {
+          "id": 0,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 862,
+            "processBytes": 3663345,
+            "inputP95Ms": 155,
+            "driftMs": 75
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1708,
+            "processBytes": 2837623,
+            "inputP95Ms": 103,
+            "driftMs": 38
+          }
+        },
+        {
+          "id": 1,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1253,
+            "processBytes": 3730381,
+            "inputP95Ms": 13,
+            "driftMs": 28
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1656,
+            "processBytes": 2651719,
+            "inputP95Ms": 6,
+            "driftMs": 5
+          }
+        },
+        {
+          "id": 2,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1404,
+            "processBytes": 3636831,
+            "inputP95Ms": 30,
+            "driftMs": 15
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1176,
+            "processBytes": 2325446,
+            "inputP95Ms": 12,
+            "driftMs": 15
+          }
+        },
+        {
+          "id": 3,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1769,
+            "processBytes": 3734955,
+            "inputP95Ms": 307,
+            "driftMs": 470
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1099,
+            "processBytes": 2849261,
+            "inputP95Ms": 19,
+            "driftMs": 22
+          }
+        },
+        {
+          "id": 4,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1756,
+            "processBytes": 3731360,
+            "inputP95Ms": 12,
+            "driftMs": 32
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 5,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1300,
+            "processBytes": 2280004,
+            "inputP95Ms": 149,
+            "driftMs": 52
+          }
+        }
+      ],
+      "before": 40,
+      "after": 15,
+      "failureDelta": 0,
+      "cpuMedianDeltaMs": -228,
+      "decision": "incomplete"
+    }
+  },
+  "singleTabRepeat": {
+    "samples": [
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 1136,
+          "control": false,
+          "profileChanges": 134,
+          "siteChanges": 38,
+          "profileGrowth": 2065611,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1643592,
+            "other": 151412
+          },
+          "callbackP95Ms": 264.39999997615814,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              459366400
+            ],
+            [
+              4713,
+              481484800
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3718477,
+          "elapsedMs": 4713,
+          "interval": 350,
+          "starts": [
+            0,
+            363,
+            714,
+            1064,
+            1416,
+            1773,
+            2128,
+            2484
+          ],
+          "failures": 0,
+          "inputP95Ms": 5,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.4582829999999998
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1262,
+          "control": false,
+          "profileChanges": 111,
+          "siteChanges": 15,
+          "profileGrowth": 2101263,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 6341,
+            "cache": 1680672,
+            "other": 154244
+          },
+          "callbackP95Ms": 516,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              555991040
+            ],
+            [
+              4757,
+              577470464
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2463095,
+          "elapsedMs": 4757,
+          "interval": 350,
+          "starts": [
+            0,
+            354,
+            713,
+            1063,
+            1423,
+            1782,
+            2135,
+            2498
+          ],
+          "failures": 0,
+          "inputP95Ms": 4,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.3640120000000002
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1255,
+          "control": false,
+          "profileChanges": 109,
+          "siteChanges": 15,
+          "profileGrowth": 2097143,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 6341,
+            "cache": 1676552,
+            "other": 154244
+          },
+          "callbackP95Ms": 502.2000000476837,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              571822080
+            ],
+            [
+              4653,
+              592629760
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2458602,
+          "elapsedMs": 4653,
+          "interval": 350,
+          "starts": [
+            0,
+            354,
+            705,
+            1055,
+            1405,
+            1757,
+            2107,
+            2470
+          ],
+          "failures": 0,
+          "inputP95Ms": 7,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.4776179999999999
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 772,
+          "control": false,
+          "profileChanges": 132,
+          "siteChanges": 38,
+          "profileGrowth": 2040484,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1618872,
+            "other": 151005
+          },
+          "callbackP95Ms": 264.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              453746688
+            ],
+            [
+              4704,
+              475435008
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3694174,
+          "elapsedMs": 4704,
+          "interval": 350,
+          "starts": [
+            0,
+            361,
+            718,
+            1070,
+            1421,
+            1772,
+            2123,
+            2473
+          ],
+          "failures": 0,
+          "inputP95Ms": 5,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.4218499999999996
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 782,
+          "control": false,
+          "profileChanges": 130,
+          "siteChanges": 41,
+          "profileGrowth": 1984900,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1569432,
+            "other": 144861
+          },
+          "callbackP95Ms": 263.10000002384186,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              468561920
+            ],
+            [
+              4719,
+              490528768
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3644636,
+          "elapsedMs": 4719,
+          "interval": 350,
+          "starts": [
+            0,
+            352,
+            703,
+            1059,
+            1417,
+            1768,
+            2117,
+            2468
+          ],
+          "failures": 0,
+          "inputP95Ms": 29,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.4494879999999999
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1236,
+          "control": false,
+          "profileChanges": 110,
+          "siteChanges": 14,
+          "profileGrowth": 2101263,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 6341,
+            "cache": 1680672,
+            "other": 154244
+          },
+          "callbackP95Ms": 501.1999999284744,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              567451648
+            ],
+            [
+              4771,
+              588910592
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2463145,
+          "elapsedMs": 4771,
+          "interval": 350,
+          "starts": [
+            0,
+            352,
+            704,
+            1055,
+            1405,
+            1768,
+            2122,
+            2475
+          ],
+          "failures": 0,
+          "inputP95Ms": 8,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.4294350000000002
+        }
+      },
+      {
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1260,
+          "control": false,
+          "profileChanges": 112,
+          "siteChanges": 15,
+          "profileGrowth": 2097143,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 6341,
+            "cache": 1676552,
+            "other": 154244
+          },
+          "callbackP95Ms": 509.5,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              559161344
+            ],
+            [
+              4701,
+              580407296
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2459748,
+          "elapsedMs": 4701,
+          "interval": 350,
+          "starts": [
+            0,
+            361,
+            712,
+            1063,
+            1413,
+            1780,
+            2129,
+            2481
+          ],
+          "failures": 0,
+          "inputP95Ms": 8,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.496143
+        },
+        "off": {
+          "mismatches": 0,
+          "setupMs": 852,
+          "control": false,
+          "profileChanges": 136,
+          "siteChanges": 40,
+          "profileGrowth": 2052844,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1631232,
+            "other": 151005
+          },
+          "callbackP95Ms": 265.8000000715256,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              465850368
+            ],
+            [
+              4649,
+              487337984
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3707672,
+          "elapsedMs": 4649,
+          "interval": 350,
+          "starts": [
+            0,
+            351,
+            701,
+            1051,
+            1400,
+            1750,
+            2100,
+            2452
+          ],
+          "failures": 0,
+          "inputP95Ms": 5,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.444358
+        }
+      },
+      {
+        "off": {
+          "mismatches": 0,
+          "setupMs": 711,
+          "control": false,
+          "profileChanges": 139,
+          "siteChanges": 42,
+          "profileGrowth": 1982804,
+          "areas": {
+            "site": 266966,
+            "extension": 0,
+            "sessions": 3641,
+            "cache": 1561192,
+            "other": 151005
+          },
+          "callbackP95Ms": 265.2000000476837,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "off",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              456257536
+            ],
+            [
+              4786,
+              477777920
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 3636284,
+          "elapsedMs": 4786,
+          "interval": 350,
+          "starts": [
+            0,
+            359,
+            708,
+            1064,
+            1426,
+            1775,
+            2128,
+            2479
+          ],
+          "failures": 0,
+          "inputP95Ms": 13,
+          "inputs": 8,
+          "requests": 8,
+          "commits": 8,
+          "adjusted": 0,
+          "events": 16,
+          "sampledFileGrowthBytes": 2059785,
+          "cpuSeconds": 1.5292830000000002
+        },
+        "adaptive": {
+          "mismatches": 0,
+          "setupMs": 1352,
+          "control": false,
+          "profileChanges": 111,
+          "siteChanges": 15,
+          "profileGrowth": 2055943,
+          "areas": {
+            "site": 260006,
+            "extension": 0,
+            "sessions": 6341,
+            "cache": 1635352,
+            "other": 154244
+          },
+          "callbackP95Ms": 514.1999999284744,
+          "version": "Chromium 160.0.8195.19",
+          "mode": "adaptive",
+          "tabs": 1,
+          "kib": 250,
+          "daily": null,
+          "workingSets": [
+            [
+              0,
+              566751232
+            ],
+            [
+              4671,
+              587337728
+            ]
+          ],
+          "trend": null,
+          "osWriteTransferBytes": 2418878,
+          "elapsedMs": 4671,
+          "interval": 350,
+          "starts": [
+            0,
+            349,
+            699,
+            1050,
+            1416,
+            1766,
+            2118,
+            2469
+          ],
+          "failures": 0,
+          "inputP95Ms": 8,
+          "inputs": 8,
+          "requests": 3,
+          "commits": 3,
+          "adjusted": 6,
+          "events": 6,
+          "sampledFileGrowthBytes": 772240,
+          "cpuSeconds": 1.4637790000000002
+        }
+      }
+    ],
+    "summary": {
+      "off": {
+        "controls": 0,
+        "setup": {
+          "median": 782,
+          "variance": 22365.440000000002,
+          "worst": 1136
+        },
+        "teardown": null,
+        "requests": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "commits": {
+          "median": 1,
+          "variance": 0,
+          "worst": 1
+        },
+        "siteFileGrowth": {
+          "median": 257473.125,
+          "variance": 0,
+          "worst": 257473.125
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 461771.75,
+          "variance": 17526604.785,
+          "worst": 464809.625
+        },
+        "cpuSeconds": {
+          "median": 0.18118599999999999,
+          "variance": 0.000020661096428750175,
+          "worst": 0.19116037500000002
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "fileGrowthPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "osTransferPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "areas": {
+            "site": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "cache": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "other": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            }
+          },
+          "profileChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "siteChanges": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "profileGrowth": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 33370.75,
+            "variance": 0,
+            "worst": 33370.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 455.125,
+            "variance": 0,
+            "worst": 455.125
+          },
+          "cache": {
+            "median": 202359,
+            "variance": 17356324,
+            "worst": 205449
+          },
+          "other": {
+            "median": 18875.625,
+            "variance": 97911.7225,
+            "worst": 18926.5
+          }
+        },
+        "profileChanges": {
+          "median": 16.75,
+          "variance": 0.1525,
+          "worst": 17.375
+        },
+        "siteChanges": {
+          "median": 5,
+          "variance": 0.039999999999999994,
+          "worst": 5.25
+        },
+        "profileGrowth": {
+          "median": 255060.5,
+          "variance": 18913338.872500002,
+          "worst": 258201.375
+        }
+      },
+      "adaptive": {
+        "controls": 0,
+        "setup": {
+          "median": 1260,
+          "variance": 1644.8,
+          "worst": 1352
+        },
+        "teardown": null,
+        "requests": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "commits": {
+          "median": 0.375,
+          "variance": 0,
+          "worst": 0.375
+        },
+        "siteFileGrowth": {
+          "median": 96530,
+          "variance": 0,
+          "worst": 96530
+        },
+        "dailyBytes": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "dailyChanges": {
+          "median": 0,
+          "variance": 0,
+          "worst": 0
+        },
+        "osTransfer": {
+          "median": 307468.5,
+          "variance": 4517466.99125,
+          "worst": 307893.125
+        },
+        "cpuSeconds": {
+          "median": 0.18297237500000002,
+          "variance": 0.00003383233671624985,
+          "worst": 0.187017875
+        },
+        "vsOff": {
+          "commitsPerInputDelta": {
+            "median": -0.625,
+            "variance": 0,
+            "worst": -0.625
+          },
+          "fileGrowthPerInputDelta": {
+            "median": -160943.125,
+            "variance": 0,
+            "worst": -160943.125
+          },
+          "osTransferPerInputDelta": {
+            "median": -154446.5,
+            "variance": 10870014.6125,
+            "worst": -147686.375
+          },
+          "cpuSecondsPerInputDelta": {
+            "median": -0.002506624999999957,
+            "variance": 0.00005727168496874988,
+            "worst": 0.006971000000000033
+          },
+          "areas": {
+            "site": {
+              "median": -870,
+              "variance": 0,
+              "worst": -870
+            },
+            "extension": {
+              "median": 0,
+              "variance": 0,
+              "worst": 0
+            },
+            "sessions": {
+              "median": 337.5,
+              "variance": 0,
+              "worst": 337.5
+            },
+            "cache": {
+              "median": 7210,
+              "variance": 10757526,
+              "worst": 13905
+            },
+            "other": {
+              "median": 404.875,
+              "variance": 97911.72249999999,
+              "worst": 1172.875
+            }
+          },
+          "profileChanges": {
+            "median": -2.875,
+            "variance": 0.10375000000000001,
+            "worst": -2.5
+          },
+          "siteChanges": {
+            "median": -3.125,
+            "variance": 0.05,
+            "worst": -2.875
+          },
+          "profileGrowth": {
+            "median": 7082.375,
+            "variance": 12698633.022499999,
+            "worst": 14545.375
+          }
+        },
+        "areas": {
+          "site": {
+            "median": 32500.75,
+            "variance": 0,
+            "worst": 32500.75
+          },
+          "extension": {
+            "median": 0,
+            "variance": 0,
+            "worst": 0
+          },
+          "sessions": {
+            "median": 792.625,
+            "variance": 0,
+            "worst": 792.625
+          },
+          "cache": {
+            "median": 209569,
+            "variance": 4731614,
+            "worst": 210084
+          },
+          "other": {
+            "median": 19280.5,
+            "variance": 0,
+            "worst": 19280.5
+          }
+        },
+        "profileChanges": {
+          "median": 13.875,
+          "variance": 0.01625,
+          "worst": 14
+        },
+        "siteChanges": {
+          "median": 1.875,
+          "variance": 0.0024999999999999996,
+          "worst": 1.875
+        },
+        "profileGrowth": {
+          "median": 262142.875,
+          "variance": 4731614,
+          "worst": 262657.875
+        }
+      }
+    },
+    "trial": {
+      "schema": 1,
+      "source": "fixture",
+      "execution": "isolated",
+      "engine": "chrome",
+      "version": "Chromium 160.0.8195.19",
+      "pairs": [
+        {
+          "id": 0,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1458,
+            "processBytes": 3718477,
+            "inputP95Ms": 5,
+            "driftMs": 13
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1364,
+            "processBytes": 2463095,
+            "inputP95Ms": 4,
+            "driftMs": 13
+          }
+        },
+        {
+          "id": 1,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1422,
+            "processBytes": 3694174,
+            "inputP95Ms": 5,
+            "driftMs": 11
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1478,
+            "processBytes": 2458602,
+            "inputP95Ms": 7,
+            "driftMs": 13
+          }
+        },
+        {
+          "id": 2,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1449,
+            "processBytes": 3644636,
+            "inputP95Ms": 29,
+            "driftMs": 8
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1429,
+            "processBytes": 2463145,
+            "inputP95Ms": 8,
+            "driftMs": 13
+          }
+        },
+        {
+          "id": 3,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1444,
+            "processBytes": 3707672,
+            "inputP95Ms": 5,
+            "driftMs": 2
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1496,
+            "processBytes": 2459748,
+            "inputP95Ms": 8,
+            "driftMs": 17
+          }
+        },
+        {
+          "id": 4,
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1529,
+            "processBytes": 3636284,
+            "inputP95Ms": 13,
+            "driftMs": 12
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1464,
+            "processBytes": 2418878,
+            "inputP95Ms": 8,
+            "driftMs": 16
+          }
+        }
+      ],
+      "before": 40,
+      "after": 15,
+      "failureDelta": 0,
+      "cpuMedianDeltaMs": -20,
+      "decision": "pass"
+    }
+  }
+}

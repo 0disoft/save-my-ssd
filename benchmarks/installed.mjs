@@ -138,7 +138,7 @@ async function chrome(t, mode) {
     page = await ctx.newPage();
     await setupDraftFixture(page);
   }
-  if (cost) {
+  if (net) {
     for (const tab of ctx.pages()) if (tab !== page) await tab.close();
     assert.equal(ctx.pages().length,1);
   }
@@ -161,6 +161,10 @@ async function chrome(t, mode) {
       // A changing, incompressible synthetic record.
       window.count = window.requests = 0;
       window.waits = [];
+      window.verifyDraft=async()=>{
+        const saved=await readDraft();
+        return saved?.length===bytes.length && bytes.every((v,i)=>saved[i]===v);
+      };
       window.P = () => {
         bytes[0]++;
         window.waits.push(performance.now()-window.typed);
@@ -323,7 +327,9 @@ async function measure(engine, mode) {
     memory(elapsedMs);
     const trend = memoryTrend(workingSets, elapsedMs);
     if (history && cost) daily=await history(commits+tabs);
-    const result = { setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
+    const mismatches=net ? +(await workers[0].read('verifyDraft()')!==true) : null;
+    if(net)assert.equal(mismatches,0,'Final synthetic draft differs');
+    const result = { mismatches, setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
       ...(waits.length && {callbackP95Ms:waits.sort((a,b)=>a-b)[Math.ceil(waits.length*.95)-1]}),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts, failures:requests-commits, inputP95Ms:latencies.sort((a,b)=>a-b)[Math.ceil(latencies.length*.95)-1] }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
@@ -350,7 +356,7 @@ if (net) {
     samples.push(row);
   }
   const summary = pairedSummary(samples,true);
-  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary,trial:report(samples,{source:'fixture',execution:'uncontrolled',engine:'chrome'})},null,2)+'\n');
+  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary,trial:report(samples,{source:'fixture',execution:process.env.SMS_ISOLATED==='1'?'isolated':'uncontrolled',engine:'chrome'})},null,2)+'\n');
 } else if (compareTiming) {
   assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
   const runs = {};

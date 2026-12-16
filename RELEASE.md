@@ -3,8 +3,8 @@
 Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에서 `npm run verify`를 실행합니다. Git과 기존 node_modules는 필요하지 않습니다. 첫 실행에는 npm 패키지와 Playwright 브라우저 다운로드를 위한 네트워크 연결이 필요합니다.
 
 1. scripts/verify.mjs가 별도 임시 디렉터리에 소스만 복사합니다. 기존 빌드와 의존성은 가져오지 않습니다.
-2. scripts/engine.mjs가 빌드와 타입 검사 전에 공통 core/engine.ts와 출처별 core/runtime.ts 실행기를 각각 외부 참조 없는 주입 함수로 묶습니다. 두 함수를 합친 observe는 독립 시험에서만 씁니다. .generated 파일은 소스 ZIP에 포함하지 않고 자동으로 재생성합니다. 자동 실행 코드는 wxt.config.ts의 build:publicAssets에서 core/auto.ts를 독립 번들로 만들어 기존 content-scripts/auto.js 경로에 넣습니다. 런타임 등록과 권한 검사는 유지합니다. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
-3. 백그라운드는 두 브라우저 모두 ES 모듈로 빌드합니다. scripts/worker.mjs는 VM 시험용으로 빌드된 의존 모듈을 묶고 원본 파일 크기를 합산합니다. scripts/compact.mjs가 반복되는 속성명을 상수로 묶습니다. 주입 함수는 각각 독립된 상수를 사용합니다. v1.34부터 기존 전체 한도(Chrome 72,000 B, Firefox 68,000 B)를 공통 JS 68,000 B와 Chrome 전용 독립 정책 함수 7,500 B로 구분합니다. Chrome 전체 허용량은 최대 75,500 B입니다. 정책을 포함하는 백그라운드 및 자동 실행은 50,000 B에서 46,000 B로 낮추고 UI는 28,500 B, 각 주입 함수는 15,000 B로 제한합니다. 단위·브라우저 테스트를 실행합니다. 두 브라우저에서 각각 100회 이동·새로고침과 탭 닫기를 검사합니다. 일반 npm test는 반복을 4회로 줄입니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
+2. scripts/engine.mjs가 빌드와 타입 검사 전에 공통 core/engine.ts와 출처별 core/runtime.ts 실행기를 각각 외부 참조 없이 묶습니다. v1.45부터 사이트 정책은 패키지 내부의 policies/*.js로 분리해 해당 출처에서만 주입합니다. 두 함수를 합친 observe는 독립 시험에서만 씁니다. .generated 파일은 소스 ZIP에 포함하지 않고 자동으로 재생성합니다. 자동 실행 코드는 wxt.config.ts의 build:publicAssets에서 core/auto.ts를 독립 번들로 만들어 기존 content-scripts/auto.js 경로에 넣습니다. 런타임 등록과 권한 검사는 유지합니다. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
+3. 백그라운드는 두 브라우저 모두 ES 모듈로 빌드합니다. scripts/worker.mjs는 VM 시험용으로 빌드된 의존 모듈을 묶고 원본 파일 크기를 합산합니다. scripts/compact.mjs가 반복되는 속성명을 상수로 묶습니다. 주입 함수는 각각 독립된 상수를 사용합니다. v1.34부터 기존 전체 한도(Chrome 72,000 B, Firefox 68,000 B)를 공통 JS 68,000 B와 독립 정책 파일 합계 7,500 B로 구분합니다. Chrome 전체 허용량은 최대 75,500 B입니다. 정책을 포함하는 백그라운드 및 자동 실행은 50,000 B에서 46,000 B로 낮추고 UI는 28,500 B, 각 주입 함수는 15,000 B로 제한합니다. 단위·브라우저 테스트를 실행합니다. 두 브라우저에서 각각 100회 이동·새로고침과 탭 닫기를 검사합니다. 일반 npm test는 반복을 4회로 줄입니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
 4. npm run audit:packages가 압축 파일과 빌드 폴더 및 소스를 바이트 단위로 대조합니다. 매니페스트 권한, Firefox 데이터 선언, 아이콘 크기, HTML 참조와 패키지 파일 목록을 검사하고 SHA-256 목록을 생성합니다. 네트워크 호출 패턴 검사는 보조 검사이며 모든 데이터 흐름을 증명하지 않습니다.
 5. npm run bench와 npm run soak로 두 엔진의 합성 성능과 가상 8시간 워크로드를 검사합니다. 지연 예산과 1만 행 화면의 p95를 검사합니다. Chromium의 경량 CPU 3% 또는 상세 CPU 6% 초과 시 새 문서에서 재측정합니다. 같은 조건과 모드에서 세 번 연속 초과하면 검증이 실패합니다. 실제 8시간 검증은 별도 명령 `npm run soak -- --realtime`으로 실행합니다.
 
@@ -51,8 +51,8 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 ## Firefox 서명 준비와 업데이트
 
-1. npm run verify 성공 후 .output/verified/save-my-ssd-1.51.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
-2. 기존 검증 폴더에 v1.32.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
+1. npm run verify 성공 후 .output/verified/save-my-ssd-1.52.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
+2. 기존 검증 폴더에 v1.42.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
 3. 별도 출시 시 기존 확장 ID save-my-ssd@save-my-ssd.local을 유지하고 버전을 높입니다. Firefox ZIP을 제출 대상으로, 소스 ZIP과 BUILD.txt를 검토 자료로 사용합니다. 검증 명령은 외부 제출이나 서명을 수행하지 않습니다.
 4. 서명본은 전용 프로필에서 기존 서명본 위에 설치하고 재시작 후 버전, 사이트 권한, 설정과 자동 실행을 다시 확인합니다. 문제 발생 시 사이트 자동 실행을 끄고 이전 검증 코드로 더 높은 버전을 빌드해 재서명합니다.
 

@@ -422,3 +422,17 @@ test('predictable gaps shorten the tier while slow completions suppress addition
   p.completed(70000,p.revision,5);
   assert.equal(type(480),1000);
 });
+
+test('350 ms replay keeps three commits while reducing final wait from the original 1000 ms tier',()=>{
+  let ms=0, due=Infinity, commits=0;
+  const gate=pressure(()=>ms);
+  for(let i=0;i<8;i++){
+    const t=i*350;
+    if(due<=t){ms=due;commits++;gate.completed(256000,gate.revision);}
+    ms=t;
+    gate.input({inputType:'insertText'});
+    due=t+gate.delay();
+  }
+  assert.equal(commits+1,3);
+  assert.equal(due-ms,500);
+});

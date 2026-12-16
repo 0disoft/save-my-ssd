@@ -31,13 +31,18 @@ export async function openFirefox(t, installed = true, previous) {
   let socket;
   t.after(async () => {
     server.close();
-    socket?.close();
     if (proc.exitCode === null && !proc.signalCode) {
       const done = once(proc, 'exit');
-      proc.kill();
+      if (socket?.readyState===WebSocket.OPEN) {
+        // Allow Gecko to release SQLite handles held by its child processes.
+        socket.send(JSON.stringify({id:2147483647,method:'browser.close',params:{}}));
+        await Promise.race([done,new Promise(resolve=>setTimeout(resolve,4000).unref())]);
+      }
+      if(proc.exitCode===null && !proc.signalCode) proc.kill();
       await done;
     }
-    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+    socket?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 14, retryDelay: 150 });
   });
   const endpoint = await new Promise((accept, reject) => {
     let log = '';

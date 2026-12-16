@@ -362,3 +362,28 @@ test('stored adaptive decisions use finalized rows only and disappear on reset o
   await changeHost(origin,'delete');
   assert.equal(await adaptiveLimit(origin,draftPolicy),1000);
 });
+
+test('adaptive limits coalesce concurrent reads, expire selectively and evict failed or old entries',async()=>{
+ const {limitCache}=await import('../core/history.ts');
+ const {draftPolicy}=await import('../adapters/chatgpt.ts');
+ let reads=0;
+ const c=limitCache(async(origin,p,keys)=>{
+   reads++;
+   keys.push('origin:'+origin,'daily:'+origin);
+   if(origin==='bad') throw Error('unavailable');
+   return 500;
+ });
+ const get=x=>c.limitFor(x,draftPolicy);
+ assert.equal(get('a'),get('a'));
+ await get('b');
+ c.invalidate({other:1});
+ await get('a');
+ assert.equal(reads,2);
+ c.invalidate({'daily:b':1});
+ await get('a');await get('b');
+ assert.equal(reads,3);
+ await assert.rejects(get('bad'));await assert.rejects(get('bad'));
+ assert.equal(reads,5);
+ for(let i=0;i<8;i++)await get(String(i));
+ await get('a');assert.equal(reads,14);
+});

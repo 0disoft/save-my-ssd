@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { type Settings, approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
-import { day, adaptiveLimit, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
+import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
@@ -65,7 +65,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   const stored = { monitoring: value, grants, ...value === 'adaptive' && { timing: 2 } };
   if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
   if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
-  await local.set({ [key]: stored });
+  if (JSON.stringify(previous)!==JSON.stringify(stored)) await local.set({ [key]: stored });
   try {
     await reconcile();
     const result = (await local.get(key))[key];
@@ -150,20 +150,10 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   return frame?.result ?? null;
 }
 
-let cached: { key: string; value: ReturnType<typeof adaptiveLimit> } | undefined;
-async function limitFor(origin: string, policy: Parameters<typeof adaptiveLimit>[1]) {
-  const key = origin + grant(policy) + day();
-  if (cached?.key === key) return cached.value;
-  const value = adaptiveLimit(origin, policy).catch(error => {
-    if (cached?.value === value) cached = undefined;
-    throw error;
-  });
-  cached = { key, value };
-  return value;
-}
+const {limitFor,invalidate}=limitCache();
 
 function main() {
-  browser.storage.onChanged?.addListener((_, area) => { if (area === 'local') cached = undefined; });
+  browser.storage.onChanged?.addListener((changes, area) => { if (area === 'local') invalidate(changes); });
   const dispatch = createDispatch();
   let group: { key: string; reports: Receipt[]; done: Promise<unknown> } | undefined;
   let ready = false;

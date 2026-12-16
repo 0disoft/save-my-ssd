@@ -123,14 +123,17 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
 }
 
 // Only consult this origin's finalized days after history consent. The worker
-// invalidates its in-memory limit on local changes. No extra writes.
-export async function adaptiveLimit(origin: string, policy: OptimizationPolicy) {
+// tracks only the keys read by each decision. No extra writes.
+export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, keys: string[] = []) {
   const local = browser.storage.local;
   const mapping = originPrefix + origin, cycle = cycleKey(grant(policy));
+  keys.push(mapping, cycle, consent);
   const data = await local.get([mapping, cycle]);
   const id = data[mapping], version = data[cycle];
   if (!sessionId(id)) return 1000;
-  const days = await local.get(dayKeys(id));
+  const names=dayKeys(id);
+  keys.push(...names);
+  const days = await local.get(names);
   const rows = [];
   for (const value of Object.values(days)) {
     const row = readDaily(value);
@@ -338,4 +341,27 @@ export async function changeHost(scope: string, action: 'delete' | 'exclude' | '
   }
   if (remove.length) await local.remove(remove);
   return true;
+}
+
+export function limitCache(read=adaptiveLimit) {
+  const cache=new Map<string,{keys:string[];value:ReturnType<typeof adaptiveLimit>}>();
+  return {
+    limitFor(origin:string, policy:OptimizationPolicy) {
+      const key=origin+grant(policy)+day();
+      const hit=cache.get(key);
+      if(hit)return hit.value;
+      if(cache.size>=8)cache.delete(cache.keys().next().value!);
+      const keys:string[]=[];
+      const value=read(origin,policy,keys).catch(error=>{
+        if(cache.get(key)?.value===value)cache.delete(key);
+        throw error;
+      });
+      cache.set(key,{keys,value});
+      return value;
+    },
+    invalidate(changes:object) {
+      for(const [key,row] of cache)
+        if(row.keys.some(k=>Object.hasOwn(changes,k)))cache.delete(key);
+    },
+  };
 }
