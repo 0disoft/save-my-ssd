@@ -19,11 +19,11 @@ export function compact(code) {
   new Visitor({
     Identifier(n) { used.add(n.name); },
     Property(n) {
-      // Plain non-shorthand keys can share the same strings as member reads.
-      if (!n.computed && !n.shorthand && !n.method && n.kind === 'init' &&
+      // Keep the variable for shorthand keys, including destructuring defaults.
+      if (!n.computed && !n.method && n.kind === 'init' &&
           n.key.type === 'Identifier' && n.key.name.length >= 4 &&
           n.key.name !== '__proto__' && !reserved.has(n.key.name))
-        members.push({ start:n.key.start, end:n.key.end, property:n.key, field:true });
+        members.push({ start:n.key.start, end:n.key.end, property:n.key, field:true, shorthand:n.shorthand });
       if (n.key.name !== 'func') return;
       if (n.value.type !== 'Identifier') throw Error('Expected a named injection function');
       injected.add(n.value.name);
@@ -50,7 +50,7 @@ export function compact(code) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(node);
     }
-    const defs = [];
+    const defs = [], names = [], keys = [];
     let i = 0;
     for (const [key, nodes] of [...groups].sort((a,b) => b[1].length - a[1].length)) {
       let name;
@@ -60,9 +60,10 @@ export function compact(code) {
       if (used.has(name)) break;
       const definition = name + '=' + JSON.stringify(key);
       const saving = nodes.reduce((n, m) => n + key.length - name.length - (m.literal ? -2 : m.optional || m.field ? 2 : 1), 0);
-      if (saving <= definition.length + 1) { i--; continue; }
-      defs.push(definition);
+      if (saving <= definition.length - 1) { i--; continue; }
+      defs.push(definition); names.push(name); keys.push(key);
       for (const m of nodes) {
+        if (m.shorthand) { edits.push([m.start,m.end,'['+name+']: '+key]); continue; }
         if (m.literal) { edits.push([m.start, m.end, name]); continue; }
         const start = m.property.start - (m.optional || m.field ? 0 : 1);
         if (!m.optional && !m.field && code[start] !== '.') throw Error('Unexpected member syntax');
@@ -72,7 +73,9 @@ export function compact(code) {
     if (defs.length) {
       const body = scope === program ? program : scope.body;
       const at = body.body.find(n => !n.directive)?.start ?? (scope === program ? 0 : scope.body.start + 1);
-      edits.push([at, at, 'const ' + defs.join(',') + ';']);
+      const plain = 'const ' + defs.join(',') + ';';
+      const group = 'const ['+names.join(',')+']='+JSON.stringify(keys.join(' '))+".split(' ');";
+      edits.push([at, at, group.length < plain.length ? group : plain]);
     }
   }
   for (const [start, end, value] of edits.sort((a,b) => b[0] - a[0]))

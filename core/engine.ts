@@ -50,7 +50,8 @@ export default function observe(host: string, command: Command, approval?: strin
   const session = lifecycle(stats, registry, meter, draft, now, started, slot, policy.route, summaryEvent);
   try {
     installDatabase(stats, registry, meter, draft, now, session.log, gate);
-    installWeb(stats, registry, meter, draft, now, session.log);
+    if (gate && !summaryEvent) stats.pilot.targetOnly = true;
+    else installWeb(stats, registry, meter, draft, now, session.log);
     if (!registry.hooks.length) return null;
     if (gate && !limit) draft.pause('ineffective');
     if (stats.pilot.state === 'waiting') {

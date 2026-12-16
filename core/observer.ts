@@ -2,7 +2,7 @@ import type { Counts, Traffic } from './counters.ts';
 import type { PauseReason } from './safety.ts';
 export type Command = 'read' | 'start' | 'compare' | 'stop' | 'disable';
 export type Pilot = { state: 'off' | 'waiting' | 'active' | 'paused'; writes: number; adjusted: number;
-  merges?: number; reason: PauseReason | null; confirmed: boolean; pending: number };
+  targetOnly?: true; merges?: number; reason: PauseReason | null; confirmed: boolean; pending: number };
 export type { Counts, Traffic };
 import type { Simulation } from './simulation.ts';
 export type { Simulation };

@@ -1,3 +1,6 @@
+import { coordination } from './coordination.ts';
+import { storageError, confirmation } from './confirmation.ts';
+import { watchEditor } from './lifecycle.ts';
 import type { Snapshot } from '../core/observer.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
@@ -13,9 +16,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
-  let unlock = () => {};
-  let ownsLock = false;
-  let channel: BroadcastChannel | undefined;
+  const lock = coordination(stats, pause);
   let lastRun = 0;
   let committedRun = 0;
   let schemaKnown = true;
@@ -25,40 +26,9 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (pilot.state === 'off' || pilot.state === 'paused') return;
     pilot.state = 'paused';
     pilot.reason = reason;
-    try { release(); } finally { unlock(); }
+    try { release(); } finally { lock.release(); }
   }
 
-  // A Web Lock excludes racing pilots. Presence messages also protect an
-  // observation-only tab. Messages can only cause a fallback, never activation.
-  function coordinate() {
-    try {
-      channel = new BroadcastChannel('save-my-ssd.draft.v5');
-      channel.onmessage = ({ data }) => {
-        if (!stats.running || (data !== 'hello' && data !== 'present')) return;
-        if (data === 'hello') channel?.postMessage('present');
-        pause('conflict');
-      };
-      channel.onmessageerror = () => pause('coordination');
-      channel.postMessage('hello');
-      if (pilot.state !== 'waiting') return;
-      void navigator.locks.request('save-my-ssd.draft.v5', { ifAvailable: true }, lock => {
-        if (!stats.running || pilot.state !== 'waiting') return;
-        if (!lock) return pause('conflict');
-        ownsLock = true;
-        if (pilot.writes) pilot.state = 'active';
-        return new Promise<void>(resolve => { unlock = resolve; });
-      }).catch(() => pause('coordination'));
-    } catch { pause('coordination'); }
-  }
-
-  function storageError(error: unknown, fallback: PauseReason = 'storage'): PauseReason {
-    if (error instanceof DOMException) {
-      if (error.name === 'QuotaExceededError') return 'quota';
-      if (error.name === 'SecurityError' || error.name === 'NotAllowedError') return 'denied';
-      if (error.name === 'AbortError') return 'aborted';
-    }
-    return fallback;
-  }
   function activate() {
     if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= 1000) ||
         (gate && (nativeMs !== 250 || delayMs !== 1000))) return pause('scheduler');
@@ -66,14 +36,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     const pending = new Map<number, (cancelled?: boolean) => void>();
     const clear = window.clearTimeout, set = window.setTimeout;
     const cancel = clear.bind(window);
-    const scheduleTimeout = window.setTimeout.bind(window);
-    let watchdog: number | undefined;
-    confirmed = generation => {
-      // A transaction already in flight before the callback cannot confirm it.
-      if (generation !== lastRun) return;
-      if (watchdog !== undefined) cancel(watchdog);
-      watchdog = undefined;
-    };
+    const watchdog = confirmation(() => pause('timeout'));
+    confirmed = generation => { if (generation === lastRun) watchdog.cancel(); };
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
     let inputAt = -Infinity;
@@ -116,20 +80,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         try { hook.undo(); } catch { stats.intact = false; }
       }
     }
-    window.addEventListener('beforeinput', input, options);
-    window.addEventListener('input', input, options);
-    window.addEventListener('keydown', enter, options);
-    for (const name of ['beforeunload', 'blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange']) {
-      window.addEventListener(name, leave, options);
-    }
-    window.addEventListener('offline', () => pause('offline'), options);
-    document.addEventListener('freeze', () => pause('lifecycle'), options);
-    window.addEventListener('pageshow', event => { if (event.persisted) pause('lifecycle'); }, options);
-    // The Navigation API covers pushState/replaceState without wrapping the site's history.
-    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
-    if (!navigation) return pause('navigation');
-    navigation.addEventListener('navigate', () => pause('navigation'), options);
-    navigation.addEventListener('currententrychange', leave, options);
+    if (!watchEditor(options, input, leave, enter, pause)) return pause('navigation');
     // Adaptive mode only needs timer hooks during a pressure window.
     // Recheck on input, never poll or replace a newly installed site hook.
     function sync() {
@@ -159,7 +110,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           if (location.href !== route) pause('navigation');
           else if (!navigator.onLine) pause('offline');
           else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
-          else if (ownsLock && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
+          else if (lock.held() && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
               document.activeElement?.getAttribute('role') === 'textbox') {
             const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
             if (result === true) match = true;
@@ -186,9 +137,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           if (location.href !== route) return pause('navigation');
           lastRun++;
           try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
-          if (stats.running && pilot.state === 'active' && watchdog === undefined) {
-            watchdog = scheduleTimeout(() => pause('timeout'), 5000);
-          }
+          if (stats.running && pilot.state === 'active') watchdog.arm();
         };
         const id: number = apply(target, receiver, [run, wait]);
         pending.set(id, run);
@@ -216,7 +165,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       if (pilot.state === 'active' && generation > 0 && generation === lastRun) pilot.confirmed = true;
       committedRun = Math.max(committedRun, generation);
       confirmed(generation);
-      if (ownsLock && pilot.state === 'waiting') pilot.state = 'active';
+      if (lock.held() && pilot.state === 'waiting') pilot.state = 'active';
     }, { once: true });
     const tx = store.transaction;
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
@@ -226,8 +175,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (resets(method, store, args)) pause('reset');
   }
   function stop() {
-    try { release(); } finally { unlock(); }
-    channel?.close();
+    try { release(); } finally { lock.release(); }
+    lock.close();
   }
   function checkPage() {
     if (location.href !== route) pause('navigation');
@@ -237,5 +186,5 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     return schemaKnown && (pilot.state === 'off' ||
       (pilot.state === 'active' && !pilot.pending && lastRun > 0 && committedRun === lastRun));
   }
-  return { stop, checkPage, coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
+  return { stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
 }

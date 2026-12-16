@@ -75,6 +75,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
   const { page, evaluatePopup } = await openPopup(t, async p => {
     await p.addInitScript(() => {
       // The fixture's own setup can run after document_start hooks.
+      window.originalSet = Storage.prototype.setItem;
       window.nativeTimers = [setTimeout, clearTimeout];
       const clock = performance.now.bind(performance);
       window.extraMs = 0;
@@ -106,6 +107,8 @@ test('installed adaptive mode gates real timers without history and keeps monito
   const native = () => page.evaluate(() => nativeTimers[0] === setTimeout && nativeTimers[1] === clearTimeout);
   await visit();
   assert.ok(await native());
+  assert.ok((await state()).pilot.targetOnly);
+  assert.ok(await page.evaluate(()=>originalSet === Storage.prototype.setItem));
   await large();
   await large();
   await page.keyboard.insertText('x');

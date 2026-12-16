@@ -28,7 +28,7 @@ function status(state: Status) {
 
 function renderMetrics(stats: Snapshot, eligible: boolean) {
   if (stats.automatic && stats.running) {
-    setText('source', labelText('automatic'));
+    setText('source', stats.pilot.targetOnly ? labelText('db-only') : labelText('automatic'));
     id('source').hidden = false;
   }
   const { pilot } = stats;
@@ -122,7 +122,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   setText('limit', limit ? labelText('plateau', limit) : '');
   setText('calls', total.toLocaleString());
   setText('errors', String(failed));
-  id('metrics').hidden = false;
+  id('metrics').hidden = !!pilot.targetOnly;
   id('apis').hidden = true;
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :

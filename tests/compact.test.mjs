@@ -54,3 +54,9 @@ test('build uses parsed template order and only converts static call arguments',
   assert.equal(compileLabels('id("run");labelText( "yes", n);labelText(name)',map),'id(0);labelText( 0, n);labelText(name)');
   assert.throws(()=>compileLabels("id('missing')",map));
 });
+
+test('packed keys preserve shorthand default values and independent copies',()=>{
+  const code = 'const {longFieldName=7}={};const item={longFieldName};['+
+    Array(9).fill('item.longFieldName').join(',')+']';
+  assert.deepEqual([...runInNewContext(compact(code))],Array(9).fill(7));
+});
