@@ -1,12 +1,12 @@
 // The opt-in artifact is verified separately and cannot enter release planning.
 import {auditManifest} from './manifest.mjs';
-import {hash,pkg} from './sources.mjs';
+import {base,hash,pkg} from './sources.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {zipSync} from 'fflate';
 import {globSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {base} from './sources.mjs';
+
 
 // Prepare the normal module entry first on clean checkouts.
 if (spawnSync(process.execPath,['scripts/engine.mjs'],{stdio:'inherit',env:{...process.env,SMS_DRAFT_PREVIEW:'0'}}).status!==0)

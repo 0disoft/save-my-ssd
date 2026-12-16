@@ -1,3 +1,4 @@
+import {geminiFactory,matchGemini,type geminiRule} from './live-gemini.ts';
 import { draftUrl, matchDraft } from './chatgpt.ts';
 import { createDraftRuntime } from './chatgpt-runtime.ts';
 import { conversationScope } from './conversation-runtime.ts';
@@ -15,8 +16,19 @@ export function matchFirefox(stack: string, callback: string) {
 }
 
 export function gecko(route: string, scope?: (drafts: object) => boolean, match = matchFirefox): Factory {
-  return (stats, hooks, now) => {
-    const runtime = createDraftRuntime(stats, hooks, now, route, match, scope);
+  return guarded(route,(stats,hooks,now)=>createDraftRuntime(stats,hooks,now,route,match,scope));
+}
+
+// Gecko stacks must be reviewed separately. No Chromium fallback.
+export function firefoxGemini(route:string,rules:readonly (typeof geminiRule)[]):Factory {
+  return guarded(route,geminiFactory((stack,fn)=>{
+    for(const rule of rules)if(matchGemini(stack,fn,rule,true)===true)return true;
+    return rules.some(r=>r.callback===fn)?'assets':false;
+  }));
+}
+export function guarded(route:string,create:Factory):Factory{
+  return (stats,hooks,now)=>{
+    const runtime=create(stats,hooks,now);
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
     function suspend() { runtime.pause('lifecycle'); }
@@ -47,3 +59,5 @@ export const createFirefoxConversation: Factory = (stats, hooks, now) => {
   const route = location.href;
   return gecko(route, conversationScope(route))(stats, hooks, now);
 };
+
+export {geminiFactory as webFixture};

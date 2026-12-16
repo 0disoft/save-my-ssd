@@ -65,3 +65,53 @@ test('Firefox installed bridge compares adaptive writes and restores timers on l
  }
  assert.ok(counts[1]>0 && counts[1]<counts[0]);
 });
+
+
+// Web Storage branch uses a disposable local origin and a local callback.
+// Exercise privileged installation, trusted input, synchronous reads and freeze.
+test('Firefox Gemini-shaped localStorage lane preserves text and releases on freeze',{timeout:70000},async t=>{
+ const {run,origin,send,navigate,page}=await openFirefox(t);
+ const {output}=await build({input:'adapters/firefox-runtime.ts',write:false,tsconfig:false,output:{format:'iife',name:'trial',minify:true}});
+ const tab=await run('browser.tabs.create({url:"'+origin+'/",active:true}).then(t=>t.id)');
+ const {context}=(await send('browsingContext.getTree')).contexts.find(c=>c.context!==page);
+ const script=`function(allowed,enabled){
+   if(location.origin!==allowed||location.hostname!=='127.0.0.1')throw Error();
+   ${output[0].code}
+   document.body.innerHTML='<div contenteditable="true" role="textbox"></div>';
+   const box=document.querySelector('div'),key='gemini_chat_drafts_1',native=setTimeout;
+   box.focus();
+   let timer;
+   function saveFixture(){localStorage.setItem(key,'x'.repeat(4096)+box.textContent)}
+   box.oninput=()=>{clearTimeout(timer);timer=setTimeout(saveFixture,300)};
+   window.link=()=>({enable:enabled,route:location.href,timing:[300,600,900,3000,4096,2400,8,12,6000],
+     create:trial.guarded(location.href,trial.webFixture((_,fn)=>fn===saveFixture.toString()))});
+   (${observePage})(location.host,'start',null,'http:',true,null,true,'link',true);
+   saveFixture();saveFixture();
+   window.result=()=>{
+     const snapshot=window[Symbol.for('save-my-ssd.observer.v7')];
+     const s=snapshot(false);
+     document.dispatchEvent(new Event('freeze'));
+     const stopped=snapshot(true);
+     return JSON.stringify([s.pilot.writes-2,s.pilot.adjusted,s.pilot.confirmed,
+       localStorage.getItem(key)==='x'.repeat(4096)+'abcdef',native===setTimeout,stopped.pilot.reason]);
+   };
+   return true;
+ }`;
+ const counts=[];
+ for(const enabled of [false,true]){
+   await navigate(context,origin+'/web'+enabled);
+   assert.ok(await run('browser.scripting.executeScript({target:{tabId:'+tab+'},world:"MAIN",func:'+script+',args:'+JSON.stringify([origin,enabled])+'}).then(r=>r[0].result)'));
+   await delay(300);
+   for(const c of 'abcdef'){
+     await send('input.performActions',{context,actions:[{type:'key',id:'typing',actions:[{type:'keyDown',value:c},{type:'keyUp',value:c}]}]});
+     await delay(380);
+   }
+   await delay(1100);
+   const row=JSON.parse((await send('script.evaluate',{target:{context},expression:'result()',awaitPromise:true})).result.value);
+   t.diagnostic(JSON.stringify(row));
+   assert.deepEqual(row.slice(2),[enabled,true,true,enabled?'lifecycle':null]);
+   assert.equal(row[1]>0,enabled);
+   counts.push(row[0]);
+ }
+ assert.ok(counts[1]>0 && counts[1]<counts[0]);
+});

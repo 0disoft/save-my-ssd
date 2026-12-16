@@ -9,11 +9,11 @@ import { unzipSync } from 'fflate';
 import { openFirefox } from '../tests/firefox.mjs';
 import { base, hash, pkg } from '../scripts/sources.mjs';
 
-const previousVersion = process.env.SMS_PRIOR ?? '1.42.0';
-assert.ok(['1.22.0','1.31.0','1.32.0','1.41.0','1.42.0','1.51.0'].includes(previousVersion));
+const previousVersion = process.env.SMS_PRIOR ?? '1.52.1';
+assert.ok(['1.22.0','1.31.0','1.32.0','1.41.0','1.42.0','1.51.0','1.52.1','1.60.0'].includes(previousVersion));
 const prior = 'save-my-ssd-'+previousVersion;
 async function previous(engine) {
-  const folder = ['1.31.0','1.41.0','1.51.0'].includes(previousVersion) ? resolve('.output') : resolve('.output/verified',prior);
+  const folder = ['1.31.0','1.41.0','1.51.0','1.60.0'].includes(previousVersion) ? resolve('.output') : resolve('.output/verified',prior);
   const name = prior + '-' + engine + '.zip';
   const path = join(folder,name);
   const sums = await readFile(join(folder,prior + '-sha256.txt'),'utf8');

@@ -1,0 +1,298 @@
+{
+  "extension": "1.61.0",
+  "target": "legacy Chrome fixture",
+  "intervalMs": 350,
+  "kib": 250,
+  "runs": [
+    {
+      "inputs": 8,
+      "schema": 1,
+      "source": "fixture",
+      "execution": "isolated",
+      "engine": "chrome",
+      "version": "Chromium 160.0.8195.19",
+      "pairs": [
+        {
+          "id": 0,
+          "first": "control",
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1320,
+            "processBytes": 3700494,
+            "inputP95Ms": 5,
+            "driftMs": 17
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1385,
+            "processBytes": 2463332,
+            "inputP95Ms": 7,
+            "driftMs": 17
+          }
+        },
+        {
+          "id": 1,
+          "first": "active",
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1393,
+            "processBytes": 3704866,
+            "inputP95Ms": 4,
+            "driftMs": 10
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1449,
+            "processBytes": 2466655,
+            "inputP95Ms": 10,
+            "driftMs": 14
+          }
+        },
+        {
+          "id": 2,
+          "first": "control",
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1438,
+            "processBytes": 3693350,
+            "inputP95Ms": 4,
+            "driftMs": 14
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1240,
+            "processBytes": 2521000,
+            "inputP95Ms": 4,
+            "driftMs": 15
+          }
+        },
+        {
+          "id": 3,
+          "first": "active",
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1392,
+            "processBytes": 3703616,
+            "inputP95Ms": 5,
+            "driftMs": 13
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1378,
+            "processBytes": 2459771,
+            "inputP95Ms": 8,
+            "driftMs": 17
+          }
+        },
+        {
+          "id": 4,
+          "first": "control",
+          "control": {
+            "inputs": 8,
+            "commits": 8,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1230,
+            "processBytes": 3643022,
+            "inputP95Ms": 4,
+            "driftMs": 13
+          },
+          "active": {
+            "inputs": 8,
+            "commits": 3,
+            "adjusted": 6,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1479,
+            "processBytes": 2476108,
+            "inputP95Ms": 4,
+            "driftMs": 14
+          }
+        }
+      ],
+      "before": 40,
+      "after": 15,
+      "failureDelta": 0,
+      "cpuMedianDeltaMs": 56,
+      "decision": "reject"
+    },
+    {
+      "inputs": 16,
+      "schema": 1,
+      "source": "fixture",
+      "execution": "isolated",
+      "engine": "chrome",
+      "version": "Chromium 160.0.8195.19",
+      "pairs": [
+        {
+          "id": 0,
+          "first": "control",
+          "control": {
+            "inputs": 16,
+            "commits": 16,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1668,
+            "processBytes": 5833482,
+            "inputP95Ms": 9,
+            "driftMs": 15
+          },
+          "active": {
+            "inputs": 16,
+            "commits": 4,
+            "adjusted": 13,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1429,
+            "processBytes": 2761267,
+            "inputP95Ms": 7,
+            "driftMs": 15
+          }
+        },
+        {
+          "id": 1,
+          "first": "active",
+          "control": {
+            "inputs": 16,
+            "commits": 16,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1525,
+            "processBytes": 5828682,
+            "inputP95Ms": 5,
+            "driftMs": 8
+          },
+          "active": {
+            "inputs": 16,
+            "commits": 4,
+            "adjusted": 13,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1421,
+            "processBytes": 2758556,
+            "inputP95Ms": 6,
+            "driftMs": 15
+          }
+        },
+        {
+          "id": 2,
+          "first": "control",
+          "control": {
+            "inputs": 16,
+            "commits": 16,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1615,
+            "processBytes": 5842624,
+            "inputP95Ms": 56,
+            "driftMs": 14
+          },
+          "active": {
+            "inputs": 16,
+            "commits": 4,
+            "adjusted": 13,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1293,
+            "processBytes": 2757093,
+            "inputP95Ms": 9,
+            "driftMs": 16
+          }
+        },
+        {
+          "id": 3,
+          "first": "active",
+          "control": {
+            "inputs": 16,
+            "commits": 16,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1582,
+            "processBytes": 5805012,
+            "inputP95Ms": 4,
+            "driftMs": 14
+          },
+          "active": {
+            "inputs": 16,
+            "commits": 4,
+            "adjusted": 13,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1503,
+            "processBytes": 2790674,
+            "inputP95Ms": 7,
+            "driftMs": 15
+          }
+        },
+        {
+          "id": 4,
+          "first": "control",
+          "control": {
+            "inputs": 16,
+            "commits": 16,
+            "adjusted": 0,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1647,
+            "processBytes": 5817945,
+            "inputP95Ms": 5,
+            "driftMs": 15
+          },
+          "active": {
+            "inputs": 16,
+            "commits": 4,
+            "adjusted": 13,
+            "failures": 0,
+            "mismatches": 0,
+            "cpuMs": 1560,
+            "processBytes": 2756930,
+            "inputP95Ms": 8,
+            "driftMs": 15
+          }
+        }
+      ],
+      "before": 80,
+      "after": 20,
+      "failureDelta": 0,
+      "cpuMedianDeltaMs": -104,
+      "decision": "pass"
+    }
+  ]
+}

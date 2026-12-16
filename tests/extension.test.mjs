@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.60.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.61.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -156,7 +156,8 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await page.locator('div').focus();
   await page.keyboard.insertText('test');
   const measured = await evaluatePopup("document.querySelector('#retry').click()");
-  assert.match(measured, /조정 후 저장 확인 중/);
+  assert.match(measured, /간격 조정 · 저장 미확인/);
+  assert.doesNotMatch(measured, /조정 후 저장 확인/);
   assert.match(measured, /대상 저장 1회 · 예약 조정 1회/);
   const disabled = await evaluatePopup("document.querySelector('#disable').click()");
   assert.match(disabled, /안전 모드/);
