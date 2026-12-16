@@ -83,7 +83,10 @@ th:first-child { text-align:left; width:42% }
 #results th { font-weight:500 }
 .policy-row,#grants { margin-top:10px }
 #quick { width:100%; color:var(--paper); background:var(--accent); padding:11px }
-#automation:has(#quick:not([hidden])):not(:has([value=off]:checked)) #quick,
+main:has(#automation[hidden]) #timing-actions,
+main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p),
+#quick[hidden]+p,
+#policy-feedback:empty,
 #automation:not(:has([value=adaptive]:checked)) #adaptive-hint,
 #automation:has(#grants:empty) #adaptive-hint,
 #automation:has(#grants input) #no-rules,
@@ -109,3 +112,9 @@ th:first-child { text-align:left; width:42% }
 #status[data-state=running] {font-size:14px}
 #automation {border-top:1px solid var(--line); padding-top:12px}
 #automation summary {font-weight:600}
+
+#timing-actions p {font-size:12px;line-height:1.6;text-wrap:pretty}
+#timing-actions button {width:100%;min-height:42px}
+#timing-actions:has(button:not([hidden])) {margin-block:14px}
+main:has(#quick:not([hidden])):has([value=off]:checked) #risk {display:none}
+#policy-feedback {color:var(--accent)}

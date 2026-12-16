@@ -27,6 +27,13 @@
         <div id="locked"></div>
       </div>
       <div class="panel">
+        <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
+        <p id="siteHint" data-en="Changes stop monitoring until the next visit.">설정을 바꾸면 자동 관측이 멈추고 다음 방문부터 적용됩니다.</p>
+        <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
+        <div id="sites"></div>
+        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
+      </div>
+      <div class="panel">
         <div class="line">
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
@@ -51,13 +58,6 @@
           <div id="oldRows" class="scroll"></div>
         </details>
         <button id="clear" class="danger" data-en="Delete all history" hidden>전체 기록 삭제</button>
-      </div>
-      <div class="panel">
-        <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
-        <p id="siteHint" data-en="Changes stop monitoring until the next visit.">설정을 바꾸면 자동 관측이 멈추고 다음 방문부터 적용됩니다.</p>
-        <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
-        <div id="sites"></div>
-        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
       </div>
     </section>
     <section id="activity" hidden>

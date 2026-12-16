@@ -24,6 +24,12 @@
 
       <button id="disable" type="button" data-en="Stop timing on this tab" hidden>이 탭 조정 끄기</button>
 
+      <div id="timing-actions">
+        <button id="quick" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
+        <p data-en="Next visit · Up to 1 s between saves. A crash may lose recent edits.">다음 방문부터 적용 · 최대 1초 간격으로 저장하며 강제 종료 시 최근 입력을 잃을 수 있어요.</p>
+        <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
+        <p role="status" id="policy-feedback"></p>
+      </div>
       <div id="metrics" hidden>
         <div class="summary">
           <div class="row"><span data-en="Estimated completed size">저장 완료량 추정</span><span id="pattern"></span></div>
@@ -120,11 +126,8 @@
       <p id="monitor-hint" data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
       <div id="grants"></div>
       <button hidden id="mismatch" data-en="Draft mismatch · Lock timing">초안 불일치 · 조정 잠금</button>
-      <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
       <p id="risk" hidden data-en="Draft saves may be delayed to one second. A crash could lose recent edits.">초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
-      <button id="quick" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
-      <p role="status" id="policy-feedback"></p>
     </details>
   </main>
   <div hidden>
