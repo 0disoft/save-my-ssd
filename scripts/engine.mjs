@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 // Each MAIN function must survive executeScript serialization without a closure.
 async function bundle(input, name, passive = false, minify = false) {
   const { output } = await build({
-    transform: { define: { __NO_POLICY__: String(passive) } },
+    transform: { define: { __NO_POLICY__: String(passive), __IDB_ONLY__: String(input.includes('/policy-') && !trialBuild && groups.every(g=>g.items.every(i=>i.contract.storage==='indexedDB'))) } },
     input, write: false, platform: 'browser', tsconfig: false,
     output: { format: 'iife', minify, name, exports: 'default' },
   });
@@ -16,11 +16,12 @@ async function bundle(input, name, passive = false, minify = false) {
     throw Error('Expected one standalone chunk for ' + input);
   return chunk.code;
 }
-const common = await bundle('core/engine.ts', 'common');
+
 await mkdir('.generated', { recursive: true });
 const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
 const prefix=trialBuild?'preview-':'';
 const groups = trialBuild?(await import('./preview-catalog.mjs')).previewGroups:plan(bindings);
+const common = await bundle('core/engine.ts', 'common');
 const stages = [], dispatch = [], fixtures = [], assets = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
@@ -30,7 +31,8 @@ for (const browser of ['chrome','firefox']) {
       'export function observePage(...args){'+engine+' return common(...args)} export {observePage as observe};export async function stage(){return null}');
   }
   await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
-    JSON.stringify(catalog.map(p => ({ ...p, approval: grant(p) }))) +
+    JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
+      reviewed:p.reviewed,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
     (trialBuild ? ";export {previewRoute as routeKey} from '../adapters/preview-route.ts'" : catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }

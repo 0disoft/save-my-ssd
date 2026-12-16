@@ -18,7 +18,7 @@ export function receipts() {
     take(request:IDBRequest) {
       const token=pending.get(request);
       pending.delete(request);
-      return token?.run ?? 0;
+      return token?.run ? {run:token.run,observed:false} : undefined;
     },
   };
 }

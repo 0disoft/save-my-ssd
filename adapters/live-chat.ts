@@ -32,7 +32,7 @@ export function activity() {
         new Error().stack?.includes(base+'878089.1e32d88eec.js:24:8683'))
         observed.set(request,queue.shift()!);
     },
-    take(request:IDBRequest) {const run=observed.get(request);observed.delete(request);return run?-run:0;}
+    take(request:IDBRequest) {const run=observed.get(request);observed.delete(request);return run ? {run,observed:true} : undefined;}
   };
 }
 

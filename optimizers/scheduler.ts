@@ -5,6 +5,7 @@ import type { Snapshot } from '../core/observer.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
+declare const __IDB_ONLY__: boolean;
 type Match = (method: Method, store: IDBObjectStore, args: unknown[]) => boolean;
 type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'assets';
 
@@ -178,10 +179,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     store.transaction.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
-      const generation = links ? links.take(request) : current;
+      const receipt=links?.take(request);
+      const generation=links ? receipt?.run : current;
       if (batch?.total !== 1) return;
       // A post-callback write is liveness only, never proof of causation.
-      if (watchdog.settle(Math.abs(generation)) && generation > 0 && pilot.state === 'active')
+      if (generation && watchdog.settle(generation) && !receipt?.observed && pilot.state === 'active')
         pilot.confirmed = watchdog.idle();
       lock.ready();
     }, { once: true });
@@ -204,7 +206,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     return schemaKnown && (pilot.state === 'off' ||
       (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && watchdog.idle()));
   }
-  return { webKey, webCommit:webKey ? (bytes?:number)=>{
+  return { webKey, webCommit:typeof __IDB_ONLY__!=='undefined' && __IDB_ONLY__ ? undefined : webKey ? (bytes?:number)=>{
     pilot.writes++;
     gate?.completed(bytes,gate.revision);
     if (gate?.settled(pilot.adjusted)) pause('ineffective');

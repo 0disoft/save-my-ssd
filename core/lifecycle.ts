@@ -13,16 +13,22 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   const log = journal(stats, summaryEvent, now, started, !!route);
   let inputs = 0;
   let comparable = !!route && (!stats.light || !!gate) && !stats.compare;
-  let prepared: EventTarget | null=null;
+  let prepared: EventTarget | null=null, kind='', at=0;
   function input(event: Event) {
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
         event.target.getAttribute('role') === 'textbox') {
       if(event.type==='beforeinput'){
         prepared=event.target;
+        kind=(event as InputEvent).inputType;
+        at=event.timeStamp;
         gate?.input(event as InputEvent);
+        queueMicrotask(()=>{
+          if(event.defaultPrevented && prepared===event.target && at===event.timeStamp){prepared=null;gate?.reset();}
+        });
       } else {
         inputs++;
-        if(prepared!==event.target)gate?.input(event as InputEvent);
+        if(prepared!==event.target || kind!==(event as InputEvent).inputType ||
+          event.timeStamp-at>100)gate?.input(event as InputEvent);
         prepared=null;
       }
     }
@@ -31,6 +37,7 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   function moved() { comparable = false; }
   function checkpoint() { log.report(false, 0); }
   function hidden() {
+    prepared=null;
     gate?.reset();
     if (document.visibilityState === 'hidden') checkpoint();
     else {

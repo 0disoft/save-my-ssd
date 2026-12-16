@@ -134,10 +134,10 @@ test('explicit request receipts survive reverse completion and reject stale or r
   r.invoke(async()=>{r.observe(b);return b},2,fail);
   r.invoke(async()=>old,3,fail);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(r.take(b),2);
-  assert.equal(r.take(b),0);
-  assert.equal(r.take(a),1);
-  assert.equal(r.take(old),0);
+  assert.deepEqual(r.take(b),{run:2,observed:false});
+  assert.equal(r.take(b),undefined);
+  assert.deepEqual(r.take(a),{run:1,observed:false});
+  assert.equal(r.take(old),undefined);
   assert.equal(failed,1);
 });
 
