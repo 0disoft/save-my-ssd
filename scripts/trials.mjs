@@ -30,6 +30,43 @@ export function gaps(binding) {
   if (live.length!==binding.signatures.length) out.push('fixture-signature');
   const rows=binding.review?.builds;
   if (!Array.isArray(rows) || !rows.length) out.push('no-account-trials');
-  else if (!rows.every(paired)) out.push('paired-cost');
+  else if (!rows.every(verifiedCost)) out.push('paired-cost');
   return out;
+}
+
+
+// A synthetic report cannot authorize a live binding. Keep missing evidence null.
+export function report(samples, run) {
+  const metric = (r) => ({
+    inputs:r.inputs, commits:r.commits, adjusted:r.adjusted,
+    failures:r.failures ?? null, mismatches:r.mismatches ?? null,
+    cpuMs:Number.isFinite(r.cpuSeconds)? Math.round(r.cpuSeconds*1000):null,
+    processBytes:r.osWriteTransferBytes ?? null,
+    inputP95Ms:r.inputP95Ms ?? null
+  });
+  const pairs=samples.map(({off,adaptive},id)=>{
+    if (!off || !adaptive || off.version!==adaptive.version || off.interval!==adaptive.interval ||
+      off.tabs!==adaptive.tabs || off.kib!==adaptive.kib || off.version!==samples[0].off.version)
+      throw Error('Unmatched runs');
+    return {id,control:metric(off),active:metric(adaptive)};
+  });
+  const sum=(side,key)=>pairs.reduce((n,p)=>n+p[side][key],0);
+  const result={schema:1,...run,version:samples[0]?.off.version,pairs,
+    before:sum('control','commits'),after:sum('active','commits'),
+    failureDelta: pairs.every(p=>count(p.control.failures)&&count(p.active.failures)) ?
+      sum('active','failures')-sum('control','failures'):null};
+  const deltas=pairs.map(p=>p.active.cpuMs-p.control.cpuMs).sort((a,b)=>a-b);
+  const cpu=sum('control','cpuMs');
+  return {...result,cpuMedianDeltaMs:deltas[Math.floor(deltas.length/2)]??null,
+    decision:run.execution!=='isolated'||!cpu||pairs.some(p=>[p.control,p.active].some(m=>
+      !count(m.cpuMs)||!count(m.mismatches)||!count(m.failures)||!count(m.processBytes)))?'incomplete':
+      sum('active','cpuMs')>cpu && sum('active','cpuMs')<=cpu*1.02?'repeat':
+      paired(result)?'pass':'reject'};
+}
+
+export function verifiedCost(row) {
+  return row?.schema===1 && row.execution==='isolated' && row.source==='live' &&
+    row.decision==='pass' && typeof row.version==='string' && !!row.version &&
+    paired(row) && row.pairs.every(({control:a,active:b})=>a.adjusted===0 && a.cpuMs>0 && b.cpuMs>0 &&
+      count(a.inputP95Ms) && count(b.inputP95Ms) && b.inputP95Ms<=a.inputP95Ms+10);
 }

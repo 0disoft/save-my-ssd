@@ -1,3 +1,4 @@
+import {report} from '../scripts/trials.mjs';
 import { changes, positiveGrowth, growthByArea } from './profile.mjs';
 import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
@@ -248,10 +249,12 @@ async function measure(engine, mode) {
     if (finish) cleanup.unshift(finish);
     const start = performance.now();
     let inputs = 0;
-    const starts = [];
+    const starts = [], latencies = [];
     do {
       if (paired) starts.push(Math.round(performance.now() - start));
+      const typing = performance.now();
       for (const w of workers) await w.type();
+      if (paired) latencies.push(Math.ceil(performance.now()-typing));
       inputs++;
       if (!paired) await delay(seconds > 60 && inputs % 3 === 0 ? 9300 : 350);
       await sample();
@@ -318,7 +321,7 @@ async function measure(engine, mode) {
     if (history && cost) daily=await history(commits+tabs);
     const result = { setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
-      ...(paired && { interval, starts }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
+      ...(paired && { interval, starts, failures:requests-commits, inputP95Ms:latencies.sort((a,b)=>a-b)[Math.ceil(latencies.length*.95)-1] }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
     if (cost) {
       const closing=performance.now();
       while(cleanup.length) await cleanup.shift()();
@@ -342,7 +345,7 @@ if (net) {
     samples.push(row);
   }
   const summary = pairedSummary(samples,true);
-  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary},null,2)+'\n');
+  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary,trial:report(samples,{source:'fixture',execution:'uncontrolled',engine:'chrome'})},null,2)+'\n');
 } else if (compareTiming) {
   assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
   const runs = {};

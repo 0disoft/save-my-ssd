@@ -13,3 +13,16 @@ test('paired evidence reconciles totals, repeated benefit, overhead and restorat
   assert.ok(!paired({...row,pairs:pairs.map(p=>({...p,active:{...active,commits:p.id<2?10:5}}))}));
   assert.equal(gaps({signatures:[]}).length,2);
 });
+
+import {report,verifiedCost} from '../scripts/trials.mjs';
+test('cost normalization retains unknown recovery and separates synthetic evidence',()=>{
+ const a={version:'test',inputs:10,commits:10,adjusted:0,cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0};
+ const b={...a,commits:6,adjusted:5,osWriteTransferBytes:200};
+ const run=(patch={},source='live')=>report(Array.from({length:5},()=>({off:a,adaptive:{...b,...patch}})),{execution:'isolated',source});
+ assert.ok(verifiedCost(run()));
+ assert.ok(!verifiedCost(run({},'fixture')));
+ assert.equal(run({cpuSeconds:1.001}).decision,'repeat');
+ assert.equal(run({mismatches:undefined}).decision,'incomplete');
+ assert.ok(!verifiedCost(run({inputP95Ms:22})));
+ assert.throws(()=>run({version:'wrong'}));
+});
