@@ -24,6 +24,7 @@ try {
   npm('run', 'bench');
   execFileSync(process.execPath, ['--experimental-strip-types', 'benchmarks/history.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'soak');
+  execFileSync(process.execPath, ['benchmarks/adaptive-soak.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   const paired = process.argv.includes('--installed');
   if (paired) npm('run', 'installed:paired');
   const target = join('.output', 'verified', base);

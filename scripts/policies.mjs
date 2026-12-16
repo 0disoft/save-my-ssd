@@ -62,6 +62,8 @@ export function plan(bindings) {
     const service = services.get(url.origin);
     if (!service) throw Error('Unknown policy route');
     const expected = service.resolve(p);
+    timingTuple(service.contract);
+    if (JSON.stringify(signatures)!==JSON.stringify(service.rules(p))) throw Error('Mismatched route rule evidence');
     if (binding.contract !== service.contract || runtime !== expected.runtime || factory !== expected.factory)
       throw Error('Invalid route or factory evidence');
     const key = p.browser + ':' + url.href;

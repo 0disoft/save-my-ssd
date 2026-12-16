@@ -8,13 +8,38 @@ export { routeKey } from '../adapters/conversation.ts';
 
 // Explicit origin registry. A new service supplies its own contract and
 // resolver, never an arbitrary runtime path from the review report.
-export const services = new Map([['https://chatgpt.com',{contract:chatContract,resolve:chatRuntime}]]);
+type Service = {
+  contract: {
+    storage: 'indexedDB'; completion: 'transaction'; reset: readonly string[];
+    nativeDelayMs: number; allowedDelaysMs: readonly [number, number];
+    maximumExtraDelayMs: number; minimumWriteBytes: number; dependencies: readonly string[];
+  };
+  resolve: (p: OptimizationPolicy) => { runtime: string; factory: string };
+  rules: (p: OptimizationPolicy) => readonly (typeof signatures[number])[];
+  routes: readonly OptimizationPolicy[];
+};
 
-// Build input only. WXT substitutes the target's validated public metadata.
-export const bindings = [draftPolicy,...candidates].map(policy => ({
-  policy, contract:chatContract, ...chatRuntime(policy),
-  signatures:policy.browser === 'firefox' ? firefoxSignatures : signatures,
-}));
+export function catalog(entries: readonly (readonly [string, Service])[]) {
+  const services = new Map(entries);
+  if (services.size !== entries.length) throw Error('Duplicate service');
+  const bindings = entries.flatMap(([origin, service]) => {
+    const { contract, routes } = service;
+    if (new URL(origin).origin !== origin || !origin.startsWith('https://') ||
+        contract.storage !== 'indexedDB' || contract.completion !== 'transaction' ||
+        !['clear','delete'].every(k=>contract.reset.includes(k)) || !contract.dependencies.length ||
+        !contract.dependencies.every(path=>/^adapters\/[\w/-]+\.ts$/.test(path)))
+      throw Error('Invalid service contract');
+    return routes.map(policy => {
+      if (new URL(policy.url).origin !== origin) throw Error('Cross-origin route');
+      return {policy,contract,...service.resolve(policy),signatures:service.rules(policy)};
+    });
+  });
+  return {services,bindings};
+}
+export const {services, bindings} = catalog([['https://chatgpt.com',{
+  contract:chatContract, resolve:chatRuntime, routes:[draftPolicy,...candidates],
+  rules:p=>p.browser==='firefox'?firefoxSignatures:signatures,
+}]]);
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled);
 
 export function grant(p: OptimizationPolicy) {

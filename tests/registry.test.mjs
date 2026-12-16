@@ -7,7 +7,7 @@ import { available, blockKey, grant, policies, policyFor } from '../core/registr
 import { draftPolicy as p, signatures, matchDraft } from '../adapters/chatgpt.ts';
 import { observePage, stage0 as stagePolicy } from '../.generated/observer.js';
 import stageRoutes from '../core/runtime.ts';
-import { bindings } from '../core/catalog.ts';
+import { bindings, catalog, services } from '../core/catalog.ts';
 import { entry, plan, qualified, geckoReady, fingerprint, reviewedBuilds } from '../scripts/policies.mjs';
 import { worker } from '../scripts/worker.mjs';
 
@@ -211,4 +211,19 @@ test('resource drift inventory exposes counts only, never observed URLs',async()
   assert.equal(seen.status,'assets-present');
   assert.equal(seen.found,new Set(urls).size);
   assert.ok(!JSON.stringify(seen).includes('https:'));
+});
+
+test('service registration binds exact origins, independent rules and scheduling contracts',()=>{
+  const chat=services.get('https://chatgpt.com');
+  const notes={...chat,routes:[{...p,url:'https://notes.example/',enabled:false}],
+    contract:{...chat.contract,nativeDelayMs:150,allowedDelaysMs:[300,600]},
+    resolve:()=>({runtime:'adapters/notes.ts',factory:'createNotes'}), rules:()=>[]};
+  const registration=['https://notes.example',notes];
+  const {bindings}=catalog([registration]);
+  assert.deepEqual(plan(bindings),[]);
+  assert.ok(entry(bindings).includes('[150,300,600'));
+  assert.throws(()=>catalog([registration,registration]));
+  assert.throws(()=>catalog([['https://notes.example',chat]]));
+  for (const patch of [{reset:[]},{dependencies:['../x.ts']},{completion:'request'},{storage:'unknown'}])
+    assert.throws(()=>catalog([['https://notes.example',{...notes,contract:{...notes.contract,...patch}}]]));
 });
