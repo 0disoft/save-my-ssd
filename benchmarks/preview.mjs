@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openPopup} from '../tests/chromium.mjs';
 import {setupDraftFixture} from '../tests/draft-fixture.mjs';
-import {currentDraft} from '../adapters/live-chat.ts';
+import {liveRules} from '../adapters/live-chat.ts';
 import {previewGroups} from '../scripts/preview-catalog.mjs';
 
 for (const {origin} of previewGroups) test('opt-in preview registration at '+origin,async t=>{
@@ -24,7 +24,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await writeFile(path,JSON.stringify(manifest));
   const chat=origin==='https://chatgpt.com';
   const open=async p=>{
-    if(chat)await setupDraftFixture(p,currentDraft);
+    if(chat)await setupDraftFixture(p,{...liveRules[1],nestedCaller:true});
     else {
       await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
       await p.goto(origin+'/app?hl=ko');
@@ -44,6 +44,18 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await page.locator('div').focus();
   if(chat){
     await page.evaluate(async()=>{
+      // Reproduce the reviewed editor's synchronous nested dispatch.
+      document.querySelector('div').oninput=null;
+      const editor=new EventTarget();
+      editor.addEventListener('prosemirrorDispatchTransaction',()=>{
+        clearTimeout(window.second);
+        window.second=nestedCaller();
+      });
+      document.addEventListener('input',()=>{
+        clearTimeout(window.first);
+        window.first=caller();
+        editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
+      },true);
       window.k=()=>{window.saved=write('save',document.querySelector('div').textContent)};
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
     });
@@ -56,7 +68,14 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active',null,{timeout:3000});
   await page.keyboard.type('ab');
   const snap=()=>page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](false));
-  if(chat)assert.equal((await snap()).pilot.adjusted,1);
+  if(chat){
+    const {adjusted,pending}= (await snap()).pilot;
+    assert.deepEqual([adjusted,pending],[2,2]);
+    await page.keyboard.press('Tab');
+    await page.evaluate(()=>saved);
+    assert.equal((await snap()).pilot.pending,0);
+    assert.equal(await page.evaluate(()=>readDraft()),'ab');
+  }
   else {
     assert.equal((await snap()).pilot.writes,3);
     assert.equal((await snap()).localStorage.sets,3);

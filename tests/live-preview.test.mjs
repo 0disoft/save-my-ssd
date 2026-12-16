@@ -122,3 +122,30 @@ test('Gemini needs stronger unknown traffic and returns to native timing sooner'
  for(const settings of [[2400,1,12,6000],[200,5,12,9000],[2500,5,25,8000],[2500,8,10,20000]])
    assert.throws(()=>timingTuple({...geminiContract,pressure:settings}));
 });
+
+
+test('only a nested second caller on the reviewed build can reuse a dispatching input',t=>{
+ const editor={};
+ const doc={activeElement:editor};
+ t.after(()=>{delete globalThis.document});
+ globalThis.document=doc;
+ const nested={type:'prosemirrorDispatchTransaction',isTrusted:false};
+ const match=draftLanes();
+ const invoke=(i,e,r=liveRules[1],fn=match)=>fn(['Error',r.scheduler,r.update,r.draft,r.callers[i]].map(x=>'at k ('+x+')').join('\n'),r.callback,e);
+ const input={type:'input',eventPhase:1,isTrusted:true,target:editor};
+ assert.equal(invoke(1,nested),false);
+ assert.equal(invoke(0,input),true);
+ assert.equal(invoke(0,nested),false);
+ assert.equal(invoke(1,{...nested,type:'other'}),false);
+ assert.equal(invoke(1,nested),true);
+ assert.equal(invoke(1,{...nested}),'scheduler');
+ assert.equal(invoke(0,{...input,eventPhase:0}),true);
+ assert.equal(invoke(1,nested),false);
+ assert.equal(invoke(0,{...input}),true);
+ doc.activeElement={};
+ assert.equal(invoke(1,nested),false);
+ doc.activeElement=editor;
+ const old=draftLanes();
+ assert.equal(invoke(0,input,currentDraft,old),true);
+ assert.equal(invoke(1,nested,currentDraft,old),false);
+});

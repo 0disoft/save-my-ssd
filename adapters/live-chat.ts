@@ -21,6 +21,9 @@ export const liveRules=[currentDraft,{
 // per native edit event. Keep event identity weak, never keep the edit text.
 export function draftLanes(rules=liveRules) {
   let pinned:typeof currentDraft|undefined;
+  // The reviewed ProseMirror dispatch is nested inside the first caller's
+  // trusted input. Never treat a standalone custom event as an edit.
+  let outer:WeakRef<Event>|undefined;
   const edits=new WeakMap<Event,number>();
   return (stack:string,fn:string,event=window.event)=>{
     let rule:typeof currentDraft|undefined, lane=-1;
@@ -31,12 +34,17 @@ export function draftLanes(rules=liveRules) {
       return true;
     });
     if(result!==true)return result;
+    if(lane===1 && rule===liveRules[1] && event?.type==='prosemirrorDispatchTransaction'){
+      event=outer?.deref();
+      if(event?.eventPhase!==1 || event.target!==document.activeElement)return false;
+    }
     if(!event?.isTrusted || !['beforeinput','input'].includes(event.type))return false;
     if(!rule || lane<0)return 'scheduler';
     if(pinned && pinned!==rule)return 'assets';
     pinned=rule;
     const prior=edits.get(event)??0;
     if(prior & (1<<lane))return 'scheduler';
+    if(lane===0 && event.type==='input')outer=new WeakRef(event);
     edits.set(event,prior | (1<<lane));
     return true;
   };

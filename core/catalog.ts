@@ -70,7 +70,7 @@ export const previewCatalog=catalog([
   ['https://chatgpt.com',{
     contract:chatContract, rules:()=>liveRules,
     resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
-    routes:[{...trial,id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+    routes:[{...trial,revision:'3',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
   }],
   ['https://gemini.google.com',{
     contract:geminiContract,

@@ -1,5 +1,9 @@
 # 변경 이력
 
+## 1.61.1
+
+- ChatGPT 시험판에서 같은 입력의 캡처 단계에 중첩된 ProseMirror 두 번째 저장 예약을 다시 조정합니다. ChatGPT 시험판은 재동의가 필요합니다.
+
 ## 1.61.0
 
 - Firefox의 수명 주기 보호를 공통화하고 로컬 설치 시험에서 IndexedDB와 localStorage의 조정 및 복원을 각각 검증합니다. 정식 Firefox는 진단 전용입니다.

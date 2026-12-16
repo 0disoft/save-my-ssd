@@ -24,6 +24,10 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
     [draftRule.callers[0], 'function caller(){return ', 'setDraft()'],
     [draftRule.draft, 'function setDraft(){return ', 'update()'],
   ]));
+  if (patch.nestedCaller) {
+    const second=draftRule.callers[1];
+    scripts.set(url(second),script([[second,'function nestedCaller(){return ','setDraft()']]));
+  }
   await page.route('**/*', route => {
     const body = scripts.get(route.request().url());
     return route.fulfill(body ? { contentType: 'application/javascript', body } :
