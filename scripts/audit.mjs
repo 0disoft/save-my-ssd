@@ -1,3 +1,4 @@
+import {injectionSizes} from './worker.mjs';
 import { bindings } from '../core/catalog.ts';
 import { plan } from './policies.mjs';
 import { worker } from './worker.mjs';
@@ -41,7 +42,9 @@ for (const engine of ['chrome', 'firefox']) {
     .sort((a,b) => b.bytes - a.bytes);
   const total = scripts.reduce((sum,s) => sum + s.bytes, 0);
   const site = graph.bytes + files['content-scripts/auto.js'].length;
-  sizes[engine] = { total, site, uiOnly: total - site, scripts };
+  const injections=scripts.flatMap(({name})=>injectionSizes(name,Buffer.from(files[name]).toString('utf8')));
+  const zip=readFileSync('.output/'+base+'-'+engine+'.zip').length;
+  sizes[engine] = { total, site, uiOnly: total - site, zip, injections, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
   for (const {name} of scripts) assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
   const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);

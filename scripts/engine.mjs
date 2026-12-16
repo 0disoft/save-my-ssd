@@ -4,8 +4,9 @@ import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 // Each MAIN function must survive executeScript serialization without a closure.
-async function bundle(input, name) {
+async function bundle(input, name, passive = false) {
   const { output } = await build({
+    transform: { define: { __NO_POLICY__: String(passive) } },
     input, write: false, platform: 'browser', tsconfig: false,
     output: { format: 'iife', name, exports: 'default' },
   });
@@ -20,6 +21,11 @@ const groups = plan(bindings);
 const stages = [], dispatch = [], fixtures = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
+  if (!catalog.length) {
+    const engine = await bundle('core/engine.ts', 'common', true);
+    await writeFile('.generated/'+browser+'-passive.js',
+      'export function observePage(...args){'+engine+' return common(...args)} export {observePage as observe};export async function stage(){return null}');
+  }
   await writeFile('.generated/' + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({ ...p, approval: grant(p) }))) +
     (catalog.some(p => p.scope === 'conversation')

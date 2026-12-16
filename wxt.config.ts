@@ -30,6 +30,9 @@ export default defineConfig({
       name: 'target-policy-catalog',
       enforce: 'pre',
       load(id) {
+        if (id.replaceAll('\\','/').endsWith('/.generated/observer.js') &&
+            readFileSync('.generated/'+browser+'-catalog.js','utf8').includes('policies = []'))
+          return readFileSync('.generated/'+browser+'-passive.js','utf8');
         if (id.replaceAll('\\','/').endsWith('/core/catalog.ts'))
           return readFileSync('.generated/' + browser + '-catalog.js', 'utf8');
       },

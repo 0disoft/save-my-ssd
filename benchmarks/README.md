@@ -41,7 +41,7 @@ Chromium 160에서 합성 새 채팅 페이지와 실제 IndexedDB 트랜잭션�
 
 환경 변수 SMS_TABS=10, SMS_MODE=history, SMS_SECONDS=3, SMS_KIB=1로 `npm run installed`를 실행했습니다. 첫 단기 시험에서 Chromium과 Firefox 모두 통계 행 변경이 10회에서 2회로 줄었습니다. 변경된 행의 누적 JSON 크기는 각각 9,878 → 2,139 B, 8,215 → 1,803 B였습니다. 두 엔진 모두 준비용 10건과 본 시험 80건을 합쳐 90건이 집계됐습니다. 탭 종료 시점에 따라 묶이는 수가 달라집니다. 이 수치는 확장 통계 행의 변경량입니다. 물리 디스크 쓰기량과 사이트 자체 저장 횟수의 감소율은 알 수 없습니다.
 
-Chromium 상세 CPU 증가율 예산은 6%, 경량은 3%입니다. 전체 JS 상한은 Chrome 72,000 B, Firefox 68,000 B입니다. `npm run audit:packages`의 sizes.json에서 모듈별 크기를 확인할 수 있습니다.
+Chromium 상세 CPU 증가율 예산은 6%, 경량은 3%입니다. v1.34부터 기존 전체 한도(Chrome 72,000 B, Firefox 68,000 B)를 공통 JS 68,000 B와 Chrome 전용 독립 정책 함수 7,500 B로 구분합니다. Chrome 전체 허용량은 최대 75,500 B입니다. 정책을 포함하는 백그라운드 및 자동 실행은 50,000 B에서 46,000 B로 낮추고 UI는 28,500 B, 각 주입 함수는 15,000 B로 제한합니다. `npm run audit:packages`의 sizes.json에서 모듈별 크기를 확인할 수 있습니다.
 
 ## v1.9.0 설치 시험 · 2026-12-14
 

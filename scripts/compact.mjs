@@ -7,7 +7,7 @@ export function compact(code) {
   const { program, errors } = parseSync('chunk.js', code);
   if (errors.length) throw errors[0];
   // Keep calls checked by the package audit directly visible.
-  const reserved = new Set(['fetch','XMLHttpRequest','WebSocket','EventSource','sendBeacon','eval','importScripts']);
+  const reserved = new Set(['func','fetch','XMLHttpRequest','WebSocket','EventSource','sendBeacon','eval','importScripts']);
   const used = new Set(), injected = new Set(), members = [];
   function literal(n, key) {
     // Limit replacements to simple values. Exclude object keys, directives,

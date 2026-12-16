@@ -1,5 +1,5 @@
 import { repeatedOverruns } from '../benchmarks/cost.mjs';
-import { worker } from '../scripts/worker.mjs';
+import { worker, injectionSizes } from '../scripts/worker.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
@@ -26,8 +26,17 @@ for (const browser of ['chrome', 'firefox']) {
     const uiOnly = total - site;
     const command = Buffer.byteLength(control.toString());
     t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
-    assert.ok(site <= 50_000);
-    assert.ok(total <= (browser === 'chrome' ? 72_000 : 68_000));
+    const injections = injectionSizes('background.js',await readFile(join(dir,'background.js'),'utf8'));
+    const policies = injections.filter(i=>i.policy);
+    const adapters = policies.reduce((n,i)=>n+i.bytes,0);
+    t.diagnostic(JSON.stringify({core:total-adapters,adapters,injections}));
+    // Account separately for the isolated policy, never deduct it from the loaded worker.
+    assert.equal(policies.length,browser==='chrome'?1:0);
+    assert.ok(adapters <= 7_500);
+    assert.ok(total-adapters <= 68_000);
+    assert.ok(site <= 46_000);
+    assert.ok(uiOnly <= 28_500);
+    assert.ok(injections.every(i=>i.bytes<=15_000));
     assert.ok(command <= 512);
   });
 }

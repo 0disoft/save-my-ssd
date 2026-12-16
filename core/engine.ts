@@ -8,6 +8,7 @@ import { installDatabase } from '../observers/indexeddb.ts';
 import { installWeb } from '../observers/web-storage.ts';
 import { lifecycle } from './lifecycle.ts';
 
+declare const __NO_POLICY__: boolean;
 const noop = () => {};
 const passive: PolicyHandle = {
   activate: noop, coordinate: noop, stop: noop, checkPage: noop, comparable: () => false,
@@ -21,7 +22,7 @@ export default function observe(host: string, command: Command, approval?: strin
   Reflect.get(window, Symbol.for('save-my-ssd.observer.v6'))?.(true);
   const slot = Symbol.for('save-my-ssd.observer.v7');
   const scope = window as Window & { [slot]?: (stop: boolean, disable?: boolean) => Snapshot };
-  const load = token && Reflect.get(window, token);
+  const load = !__NO_POLICY__ && token && Reflect.get(window, token);
   if (token) Reflect.deleteProperty(window, token);
   const existing = scope[slot];
   if (existing) return existing(command === 'stop', command === 'disable');
@@ -43,7 +44,7 @@ export default function observe(host: string, command: Command, approval?: strin
   };
   const now = () => Math.floor(performance.now());
   const started = now();
-  const gate = adaptive && automatic && light && policy.enable ? pressure(now, limit, policy.timing) : undefined;
+  const gate = !__NO_POLICY__ && adaptive && automatic && light && policy.enable ? pressure(now, limit, policy.timing) : undefined;
   // The control uses identical size sampling, but never takes a timer lock.
   if (gate && summaryEvent && limit === -1) stats.pilot.state = 'off';
   const registry = createHooks(stats, gate);
