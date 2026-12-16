@@ -3,19 +3,18 @@ import {draftUrl,matchDraft} from './chatgpt.ts';
 import type {Factory} from '../core/registry.ts';
 
 const base='https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/';
-export const currentDraft={
-  assetBase:base,scheduler:base+'878089.1e32d88eec.js:349:37366',
-  update:base+'878089.1e32d88eec.js:349:37181',
-  draft:base+'264022.ad2cfe04b9.js:13:234849',
-  callers:[base+'264022.ad2cfe04b9.js:13:88072',base+'405789.ccc43a98df.js:6:60211'],
-  callback:'()=>{k(e,o)}'
-};
-
-export const liveRules=[currentDraft,{
-  ...currentDraft,
-  draft:base+'264022.809bd22e0a.js:13:235182',
-  callers:[base+'264022.809bd22e0a.js:13:88405',base+'405789.882e292ae8.js:6:60211'],
-}];
+function rule(timer:string,draft:string,col:number,first:number,other:string,nested:boolean) {
+  const script=base+'878089.'+timer+'.js';
+  const source=base+'264022.'+draft+'.js:13:';
+  return {assetBase:base,scheduler:script+':349:37366',update:script+':349:37181',
+    draft:source+col,callers:[source+first,base+'405789.'+other],
+    callback:'()=>{k(e,o)}',writer:script+':24:8683',nested};
+}
+export const currentDraft=rule('1e32d88eec','ad2cfe04b9',234849,88072,'ccc43a98df.js:6:60211',false);
+export const liveRules=[currentDraft,
+  rule('1e32d88eec','809bd22e0a',235182,88405,'882e292ae8.js:6:60211',true),
+  rule('e29f8cac30','3e6264009c',234535,86752,'62ca61f6de.js:6:60018',true)
+];
 
 // A document can only run one reviewed build. Each caller may schedule once
 // per native edit event. Keep event identity weak, never keep the edit text.
@@ -25,16 +24,11 @@ export function draftLanes(rules=liveRules) {
   // trusted input. Never treat a standalone custom event as an edit.
   let outer:WeakRef<Event>|undefined;
   const edits=new WeakMap<Event,number>();
-  return (stack:string,fn:string,event=window.event)=>{
+  function match(stack:string,fn:string,event=window.event){
     let rule:typeof currentDraft|undefined, lane=-1;
-    const result=matchDraft(stack,fn,rules,(frame,pos)=>{
-      if(!frame?.endsWith('('+pos+')'))return false;
-      const found=rules.find(r=>r.callers.includes(pos));
-      if(found){rule=found;lane=found.callers.indexOf(pos);}
-      return true;
-    });
+    const result=matchDraft(stack,fn,rules,undefined,(r,i)=>{rule=r as typeof currentDraft;lane=i});
     if(result!==true)return result;
-    if(lane===1 && rule===liveRules[1] && event?.type==='prosemirrorDispatchTransaction'){
+    if(lane===1 && rule?.nested && event?.type==='prosemirrorDispatchTransaction'){
       event=outer?.deref();
       if(event?.eventPhase!==1 || event.target!==document.activeElement)return false;
     }
@@ -47,12 +41,14 @@ export function draftLanes(rules=liveRules) {
     if(lane===0 && event.type==='input')outer=new WeakRef(event);
     edits.set(event,prior | (1<<lane));
     return true;
-  };
+  }
+  match.writer=()=>pinned!.writer;
+  return match;
 }
 
 // This build performs asynchronous read-modify-write. Only the matching
 // success handler can satisfy liveness. Do not classify it as a direct receipt.
-export function activity() {
+export function activity(writer:()=>string) {
   const queue:number[]=[];
   const observed=new WeakMap<IDBRequest,number>();
   return {
@@ -66,7 +62,7 @@ export function activity() {
       const event=window.event;
       if(event?.isTrusted && event.type==='success' && event.target instanceof IDBRequest &&
         event.target.transaction===request.transaction &&
-        new Error().stack?.includes(base+'878089.1e32d88eec.js:24:8683'))
+        new Error().stack?.includes(writer()))
         observed.set(request,queue.shift()!);
     },
     take(request:IDBRequest) {const run=observed.get(request);observed.delete(request);return run ? {run,observed:true} : undefined;}
@@ -74,7 +70,8 @@ export function activity() {
 }
 
 export const createLiveChat:Factory=(stats,hooks,now)=>{
+  const lanes=draftLanes();
   const runtime=createDraftRuntime(stats,hooks,now,draftUrl,
-    draftLanes(),undefined,activity());
+    lanes,undefined,activity(lanes.writer),hooks.gate?.maximum);
   return {...runtime,comparable:()=>false};
 };

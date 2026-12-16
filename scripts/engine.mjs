@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 // Each MAIN function must survive executeScript serialization without a closure.
 async function bundle(input, name, passive = false, minify = false) {
   const { output } = await build({
-    transform: { define: { __NO_POLICY__: String(passive), __IDB_ONLY__: String(input.includes('/policy-') && !trialBuild && groups.every(g=>g.items.every(i=>i.contract.storage==='indexedDB'))) } },
+    transform: { define: { __DRAFT_TRIAL__:String(trialBuild), __NO_POLICY__: String(passive), __IDB_ONLY__: String(input.includes('/policy-') && !trialBuild && groups.every(g=>g.items.every(i=>i.contract.storage==='indexedDB'))) } },
     input, write: false, platform: 'browser', tsconfig: false,
     output: { format: 'iife', minify, name, exports: 'default' },
   });

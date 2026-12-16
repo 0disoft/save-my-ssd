@@ -1,5 +1,6 @@
 // One sample per completed, single-request target transaction. Unknown
 // sizes need stronger frequency evidence. Never retain a key or payload.
+declare const __DRAFT_TRIAL__:boolean;
 export type Timing = readonly [native:number, medium:number, maximum:number, deadline:number, minimumBytes:number,
   sampleMs?:number, unknownCount?:number, softenAfter?:number, holdMs?:number];
 export function pressure(now: () => number, limit = 1000,
@@ -37,6 +38,11 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
+      // A throttle already owns its latest value until it fires. Shortening
+      // the timer to the next keystroke defeats grouping on this editor.
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300 &&
+          streak && rapid<4 && latency<native && at-last<=100 && this.ready(at))
+        return Math.max(native,Math.min(maximum,limit,deadline-at));
       if (latency >= medium || rapid >= 4 || streak < 2 || at - last > 100 || !this.ready(at)) return native;
       // After sustained predictable typing use the lowest tier that still covers the next key.
       const enough = streak >= 6 && cadence >= native && cadence < medium * .85 && gap < medium * .85;

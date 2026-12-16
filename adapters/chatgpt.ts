@@ -31,7 +31,8 @@ export const signatures = [draftRule] as const;
 
 // Never combine the scheduler of one reviewed build with another build's caller.
 export function matchDraft(stack: string, callback: string, rules: readonly typeof draftRule[] = signatures,
-  at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')')) {
+  at = (frame: string | undefined, pos: string) => frame?.endsWith('(' + pos + ')'),
+  matched?: (rule:typeof draftRule,lane:number)=>void) {
   const frames = stack.split('\n');
   let known = false, candidate = false;
   for (const s of rules) {
@@ -39,7 +40,10 @@ export function matchDraft(stack: string, callback: string, rules: readonly type
     candidate ||= stack.includes(s.assetBase) && callback === s.callback;
     const i = frames.findIndex(f => at(f, s.scheduler));
     if (i > 0 && at(frames[i + 1], s.update) && at(frames[i + 2], s.draft) &&
-        s.callers.some(c => at(frames[i + 3], c)) && callback === s.callback) return true;
+        callback === s.callback) {
+      const lane=s.callers.findIndex(c=>at(frames[i+3],c));
+      if(lane>=0){matched?.(s,lane);return true;}
+    }
   }
   return known ? 'scheduler' : candidate ? 'assets' : false;
 }

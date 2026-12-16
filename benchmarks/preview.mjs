@@ -17,6 +17,8 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   t.after(async()=>{try{await close?.();}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
   await unpack(dir);
   const path=join(dir,'manifest.json');
+  assert.match(await readFile(join(dir,'popup.html'),'utf8'),/1\.3초/);
+  assert.match(await readFile(join(dir,'options.html'),'utf8'),/1\.3초/);
   const manifest=JSON.parse(await readFile(path,'utf8'));
   assert.match(manifest.name,/Preview/);
   assert.equal(manifest.host_permissions,undefined);
@@ -24,7 +26,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await writeFile(path,JSON.stringify(manifest));
   const chat=origin==='https://chatgpt.com';
   const open=async p=>{
-    if(chat)await setupDraftFixture(p,{...liveRules[1],nestedCaller:true});
+    if(chat)await setupDraftFixture(p,{...liveRules[2],nestedCaller:true});
     else {
       await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
       await p.goto(origin+'/app?hl=ko');
@@ -52,11 +54,16 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
         window.second=nestedCaller();
       });
       document.addEventListener('input',()=>{
+        window.started=performance.now();
         clearTimeout(window.first);
         window.first=caller();
         editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
       },true);
-      window.k=()=>{window.saved=write('save',document.querySelector('div').textContent)};
+      window.elapsed=[];
+      window.k=()=>{
+        elapsed.push(performance.now()-window.started);
+        window.saved=write('save',document.querySelector('div').textContent);
+      };
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
     });
   }else{
@@ -66,11 +73,20 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     });
   }
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active',null,{timeout:3000});
-  await page.keyboard.type('ab');
+  await page.keyboard.type(chat?'a':'ab');
   const snap=()=>page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](false));
   if(chat){
     const {adjusted,pending}= (await snap()).pilot;
     assert.deepEqual([adjusted,pending],[2,2]);
+    await page.waitForFunction(()=>elapsed.length===2);
+    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=1250)));
+    // The tiny fixture write clears pressure. Rebuild it before testing blur.
+    await page.evaluate(async()=>{
+      await saved;
+      for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
+    });
+    await page.keyboard.type('b');
+    assert.equal((await snap()).pilot.pending,2);
     await page.keyboard.press('Tab');
     await page.evaluate(()=>saved);
     assert.equal((await snap()).pilot.pending,0);

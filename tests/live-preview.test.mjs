@@ -149,3 +149,37 @@ test('only a nested second caller on the reviewed build can reuse a dispatching 
  assert.equal(invoke(0,input,currentDraft,old),true);
  assert.equal(invoke(1,nested,currentDraft,old),false);
 });
+
+
+test('longer throttle is restricted to the new preview timing contract and respects fallback limits',()=>{
+ const {contract}=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0];
+ assert.throws(()=>timingTuple(contract));
+ const tuple=timingTuple(contract,true);
+ assert.deepEqual(tuple.slice(0,3),[250,500,1300]);
+ for(const limit of [0,500,1000,1300]){
+   let at=0;
+   const gate=pressure(()=>at,limit,tuple);
+   const type=(event={})=>{gate.input({inputType:'insertText',...event});return gate.delay()};
+   for(let i=0;i<3;i++)gate.completed();
+   assert.equal(type(),250);
+   gate.completed();
+   at=380;
+   assert.equal(type(),Math.max(250,limit));
+   at+=380;
+   assert.equal(type({isComposing:true}),250);
+   assert.equal(type({inputType:'deleteContentBackward'}),250);
+   assert.equal(type({inputType:'insertFromPaste'}),250);
+   gate.completed(12);
+   assert.equal(type(),250);
+   gate.reset();
+   assert.equal(gate.ready(),false);
+ }
+});
+test('ChatGPT binds success activity to the executing build',()=>{
+ for(const r of liveRules){
+   const match=draftLanes();
+   const stack=['Error',r.scheduler,r.update,r.draft,r.callers[0]].map(x=>'at k ('+x+')').join('\n');
+   assert.equal(match(stack,r.callback,{type:'input',isTrusted:true}),true);
+   assert.equal(match.writer(),r.scheduler.split('.js:')[0]+'.js:24:8683');
+ }
+});

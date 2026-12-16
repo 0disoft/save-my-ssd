@@ -106,16 +106,17 @@ export function plan(bindings) {
   return [...groups.values()];
 }
 
-export function timingTuple(c) {
+export function timingTuple(c,preview=false) {
+  const throttle=preview && c.storage==='indexedDB' && c.nativeDelayMs===250 && c.allowedDelaysMs[1]===1300;
   const [medium,maximum]=c.allowedDelaysMs;
   const tuple=[c.nativeDelayMs,medium,maximum,c.maximumExtraDelayMs,c.minimumWriteBytes];
   if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
-    !(tuple[0]<medium && medium<maximum && maximum<=1000 && maximum<=tuple[3] && tuple[3]<=3000))
+    !(tuple[0]<medium && medium<maximum && maximum<=(throttle?1300:1000) && maximum<=tuple[3] && tuple[3]<=3000))
     throw Error('Invalid timing contract');
   if(c.pressure){
     const [sample,unknown,soften,hold]=c.pressure;
     if(c.pressure.length!==4 || !c.pressure.every(Number.isSafeInteger) ||
-      sample<maximum || sample>3000 || unknown<5 || unknown>20 ||
+      sample<maximum || sample>3000 || unknown<(throttle?4:5) || unknown>20 ||
       soften<5 || soften>20 || hold<sample || hold>10000)throw Error('Invalid pressure contract');
     tuple.push(...c.pressure);
   }
@@ -125,7 +126,7 @@ export function entry(items, preview = false) {
   const imports = ["import stage from '../core/runtime.ts'"];
   const routes = items.map(({ policy, runtime, factory, contract }, i) => {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
-    const timing=timingTuple(contract);
+    const timing=timingTuple(contract,preview);
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);

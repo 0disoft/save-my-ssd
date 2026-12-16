@@ -5,6 +5,7 @@ import type { Snapshot } from '../core/observer.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
+declare const __DRAFT_TRIAL__: boolean;
 declare const __IDB_ONLY__: boolean;
 type Match = (method: Method, store: IDBObjectStore, args: unknown[]) => boolean;
 type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'assets';
@@ -36,7 +37,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
 
   function activate() {
-    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= 1000) ||
+    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= (typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ ? 1300 : 1000)) ||
         (gate && (nativeMs !== gate.native || delayMs !== gate.maximum))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();

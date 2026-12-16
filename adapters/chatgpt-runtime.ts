@@ -5,7 +5,7 @@ import type { Hooks, Method } from '../observers/hooks.ts';
 
 export function createDraftRuntime(stats: Snapshot, hooks: Hooks, now: () => number,
   route: string = draftUrl, matchTimer: (stack: string, callback: string) => ReturnType<typeof matchDraft> = matchDraft,
-  validScope?: (drafts: object) => boolean, links?: ReturnType<typeof import('../optimizers/receipts').receipts>) {
+  validScope?: (drafts: object) => boolean, links?: ReturnType<typeof import('../optimizers/receipts').receipts>, delayMs=1000) {
   function isTarget(method: Method, store: IDBObjectStore, args: unknown[]) {
     return method === 'sets' && args[1] === 'codex.browser.persistedAtomState' &&
       store.transaction.db.name === 'codex-browser-host' && store.name === 'records';
@@ -26,6 +26,6 @@ export function createDraftRuntime(stats: Snapshot, hooks: Hooks, now: () => num
         args[0] instanceof IDBKeyRange && args[0].includes('codex.browser.persistedAtomState'));
   }
   return createScheduler(stats, hooks, now, {
-    route, matchTimer, nativeMs:250, delayMs:1000, database:{isTarget, validRecord, resets, links}
+    route, matchTimer, nativeMs:250, delayMs, database:{isTarget, validRecord, resets, links}
   });
 }

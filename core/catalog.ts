@@ -68,9 +68,9 @@ const trial={...draftPolicy,channel:'preview',revision:'2',reviewed:'2026-12-17'
   evidence:'benchmarks/preview-v1.52.1.md'} as const;
 export const previewCatalog=catalog([
   ['https://chatgpt.com',{
-    contract:chatContract, rules:()=>liveRules,
+    contract:{...chatContract,allowedDelaysMs:[500,1300],pressure:[3000,4,20,10000]}, rules:()=>liveRules,
     resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
-    routes:[{...trial,revision:'3',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+    routes:[{...trial,revision:'4',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
   }],
   ['https://gemini.google.com',{
     contract:geminiContract,
