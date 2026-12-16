@@ -82,7 +82,9 @@ td,th { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); ov
 th:first-child { text-align:left; width:42% }
 #results th { font-weight:500 }
 .policy-row,#grants { margin-top:10px }
-#automation:not(:has([value=adaptive]:checked)) :is(#adaptive-hint,#no-rules),
+#quick { width:100%; color:var(--paper); background:var(--accent); padding:11px }
+#automation:has(#quick:not([hidden])):not(:has([value=off]:checked)) #quick,
+#automation:not(:has([value=adaptive]:checked)) #adaptive-hint,
 #automation:has(#grants:empty) #adaptive-hint,
 #automation:has(#grants input) #no-rules,
 #automation:has([value=adaptive]:checked) #monitor-hint { display:none }
@@ -101,3 +103,9 @@ th:first-child { text-align:left; width:42% }
   body { width:100vw; min-width:300px; padding-inline:15px }
   header small { display:none }
 }
+
+#message:empty {display:none}
+#pilot-status {font-size:14px; line-height:1.75; margin-block:14px; text-wrap:pretty}
+#status[data-state=running] {font-size:14px}
+#automation {border-top:1px solid var(--line); padding-top:12px}
+#automation summary {font-weight:600}

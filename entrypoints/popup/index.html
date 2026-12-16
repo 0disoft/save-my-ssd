@@ -123,6 +123,7 @@
       <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
       <p id="risk" hidden data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits.">새 채팅에서 초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
       <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
+      <button id="quick" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
       <p role="status" id="policy-feedback"></p>
     </details>
   </main>
@@ -134,7 +135,7 @@
     <div id="state-denied"><b data-en="Access denied">확인 실패</b><span data-en="Check site permissions. Reload the page to end monitoring.">사이트 권한을 확인하세요. 관측을 강제로 끝내려면 페이지를 새로고침하세요.</span></div>
     <div id="state-unsupported"><b data-en="Unsupported">대상 외</b><span data-en="Open an HTTP or HTTPS site outside browser pages and extension stores.">일반 HTTP·HTTPS 웹페이지에서 사용할 수 있습니다. 브라우저 내부 페이지와 확장 스토어는 제외됩니다.</span></div>
     <div id="state-changed"><b data-en="Tab changed">탭 변경</b><span data-en="The page changed. Check this tab again.">페이지가 바뀌었습니다. 현재 탭을 다시 확인하세요.</span></div>
-    <div id="state-running"><b data-en="Monitoring">관측 중</b><span data-en="You can close this popup.">팝업을 닫아도 계속 관측합니다.</span></div>
+    <div id="state-running"><b data-en="Monitoring">관측 중</b><span></span></div>
     <div id="state-limited"><b data-en="Limited">관측 제한</b><span data-en="Some calls may be missing. Reload the page and start again.">일부 관측이 누락될 수 있습니다. 페이지를 새로고침한 뒤 다시 시작하세요.</span></div>
     <div id="state-safe"><b data-en="Safe mode">안전 모드</b><span data-en="The site controls draft timing. Monitoring continues.">저장 간격은 사이트가 정합니다. 관측만 계속합니다.</span></div>
     <div id="state-stopped"><b data-en="Stopped">관측 종료</b><span data-en="New sessions start at zero.">다시 시작하면 0부터 집계합니다.</span></div>
@@ -194,6 +195,8 @@
     <span id="text-adaptive" data-ko="기본 간격 · 반복 저장 확인 중" data-en="Default timing · Checking for repeated writes"></span>
     <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>
+    <span id="text-timing" data-ko="최적화 중" data-en="Adjusting"></span>
+    <span id="text-native" data-ko="기본 저장 중" data-en="No pending delay"></span>
     <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Write confirmed after adjustment"></span>
     <span id="text-waiting" data-ko="조정 후 저장 확인 중" data-en="Waiting for adjusted write"></span>
     <span id="text-verified" data-ko="대상 저장 확인 · 예약 경로 검증 대기" data-en="Write verified · Waiting for scheduler"></span>
@@ -230,7 +233,6 @@
     <span id="text-monitor-only" data-ko="관측만" data-en="Monitor only"></span>
     <span id="text-retry" data-ko="다시 확인" data-en="Retry"></span>
     <span id="text-current-tab" data-ko="현재 탭" data-en="Current tab"></span>
-    <span id="text-checkingStatus" data-ko="확인 중" data-en="Checking"></span>
     <span id="text-policy" data-ko="정책 " data-en="Policy "></span>
     <span id="text-detected" data-ko="확인됨" data-en="Detected"></span>
     <span id="text-paused" data-ko="일시 중지" data-en="Paused"></span>

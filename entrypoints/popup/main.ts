@@ -34,7 +34,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
     const label = !stats.running ? labelText('stopped') : pilot.state === 'off' ? labelText('monitor-only') :
-      pilot.state === 'paused' ? labelText('timing-disabled') : pilot.confirmed ?
+      pilot.state === 'paused' ? labelText('timing-disabled') : !pilot.pending && pilot.confirmed ?
         labelText('confirmed') : pilot.adjusted ?
         labelText('waiting') : pilot.state === 'active' ?
         labelText(stats.automatic && (id('mode') as HTMLSelectElement).value === 'adaptive' ? 'adaptive' : 'verified') :
@@ -127,6 +127,8 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
+  if (stats.running && stats.intact && pilot.state === 'active')
+    setText('status', pilot.pending ? labelText('timing') : labelText('native'));
 }
 
 const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
@@ -140,9 +142,8 @@ async function refresh(command: Command = 'read') {
   disable.hidden = id('safety').hidden = true;
   id('pilot-status').hidden = id('experiment').hidden = true;
   toggle.hidden = id('options').hidden = id('metrics').hidden = id('apis').hidden = true;
-  retry.textContent = labelText('retry');
   setText('site', labelText('current-tab'));
-  setText('status', labelText('checkingStatus'));
+  setText('status', '…');
   id('status').dataset.state = 'checking';
   setText('message', labelText('checkingSite'));
   try {
@@ -189,7 +190,7 @@ async function refresh(command: Command = 'read') {
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
-    if (known && !eligible) {
+    if (!eligible) {
       id('pilot-status').hidden = false;
       setText('pilot-status', locked ? id('reason-locked').textContent :
         known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));

@@ -83,6 +83,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
     await setupDraftFixture(p);
   },dir);
   await evaluatePopup('');
+  await evaluatePopup(`if(document.querySelector('#quick').hidden) throw Error('no shortcut')`);
   const enabled = await evaluatePopup(`
     document.querySelector('#automation').open=true;
     const mode=document.querySelector('#mode');
@@ -90,8 +91,8 @@ test('installed adaptive mode gates real timers without history and keeps monito
     mode.dispatchEvent(new Event('change'));
     const rule=document.querySelector('#grants input');
     if (rule.checked) throw Error('implicit consent');
-    rule.click();
-    document.querySelector('#apply').click();
+    mode.value='off';
+    document.querySelector('#quick').click();
     while (mode.disabled) await new Promise(r=>setTimeout(r,25));
   `);
   assert.match(enabled,/사이트 설정 · 자동 최적화/);
