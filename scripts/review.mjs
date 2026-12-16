@@ -11,5 +11,10 @@ for (const binding of bindings) {
     gaps:gaps(binding), status: !policy.enabled ? 'disabled' : reviewedBuilds(binding) ? 'reviewed' : 'legacy-revalidation-required',
     contract:binding.contract, fingerprint:fingerprint(binding),
     signatures:signatures.map(rule=>hash(JSON.stringify(rule))),
+    builds:signatures.map(rule=>{
+      const signature=hash(JSON.stringify(rule));
+      return {signature,status:rule.assetBase.includes('/test-fixture/')?'fixture':
+        !policy.enabled?'disabled':reviewedBuilds(binding)&&!gaps(binding).length?'verified':'needs-recheck'};
+    }),
   }));
 }

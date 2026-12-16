@@ -229,3 +229,11 @@ test('service registration binds exact origins, independent rules and scheduling
   for (const patch of [{reset:[]},{dependencies:['../x.ts']},{completion:'request'},{storage:'unknown'}])
     assert.throws(()=>catalog([['https://notes.example',{...notes,contract:{...notes.contract,...patch}}]]));
 });
+
+test('resource presence and idle writes alone never grant timing',async()=>{
+  const {assess}=await import('../benchmarks/build-check.mjs');
+  const probe={editor:'textbox',assets:[{status:'assets-present'}],authenticated:true,phases:[{kind:'idle',writes:2},{kind:'typing',writes:4}]};
+  assert.deepEqual(assess(probe),{eligible:false,readyForTrial:true,reasons:[]});
+  for(const patch of [{editor:'other'},{authenticated:false},{assets:[]},{phases:[probe.phases[0]]}])
+    assert.equal(assess({...probe,...patch}).readyForTrial,false);
+});

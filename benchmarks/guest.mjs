@@ -1,3 +1,4 @@
+import {checkBuild} from './build-check.mjs';
 import {inventory} from './assets.mjs';
 import {bindings} from '../core/catalog.ts';
 // Disposable empty contexts only. No account, existing thread, or saved profile.
@@ -12,6 +13,11 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
   try {
     const page = await browser.newPage();
     await page.goto('https://chatgpt.com/', { waitUntil:'domcontentloaded' });
+    if(process.argv.includes('--build-check')){
+      try { console.log(JSON.stringify(await checkBuild(page,engine))); }
+      catch(e) { console.log(JSON.stringify({engine,eligible:false,error:e.name}));process.exitCode=1; }
+      continue;
+    }
     const editor = page.locator('textarea:visible,[contenteditable=true]:visible');
     const matches = text => editor.evaluate((el,t) => (el.value ?? el.innerText).trim() === t, text);
     const home = () => page.url() === 'https://chatgpt.com/';
