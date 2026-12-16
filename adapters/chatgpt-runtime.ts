@@ -25,5 +25,7 @@ export function createDraftRuntime(stats: Snapshot, hooks: Hooks, now: () => num
       (method === 'clears' || args[0] === 'codex.browser.persistedAtomState' ||
         args[0] instanceof IDBKeyRange && args[0].includes('codex.browser.persistedAtomState'));
   }
-  return createScheduler(stats, hooks, now, route, matchTimer, isTarget, validRecord, resets, 250, 1000, links);
+  return createScheduler(stats, hooks, now, {
+    route, matchTimer, nativeMs:250, delayMs:1000, database:{isTarget, validRecord, resets, links}
+  });
 }

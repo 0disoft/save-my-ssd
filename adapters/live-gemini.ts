@@ -19,12 +19,12 @@ export function geminiTimer(stack:string,fn:string) {
 }
 export const createLiveGemini:Factory=(stats,hooks,now)=>{
   let owner:string|undefined;
-  const no=()=>false;
-  const runtime=createScheduler(stats,hooks,now,location.href,geminiTimer,no,no,no,300,900,undefined,key=>{
+  const runtime=createScheduler(stats,hooks,now,{
+    route:location.href,matchTimer:geminiTimer,nativeMs:300,delayMs:900,webKey:key=>{
     if(typeof key!=='string'||!/^gemini_chat_drafts_\d+$/.test(key))return false;
     owner??=key;
     if(key!==owner){runtime.pause('reset');return false;}
     return true;
-  });
+  }});
   return runtime;
 };

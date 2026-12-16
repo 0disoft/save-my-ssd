@@ -83,11 +83,11 @@ test('isolated notes editor uses a separate 150 to 600 ms rule and restores time
     box.oninput = ()=>{clearTimeout(window.timer);window.timer=debounce();};
     window.stageNotes = approval=>({
       enable:approval==='notes-test',route:location.href,
-      create:(stats,hooks,now)=>trial.createScheduler(stats,hooks,now,'https://notes.example/',
+      create:(stats,hooks,now)=>trial.createScheduler(stats,hooks,now,{route:'https://notes.example/',nativeMs:150,delayMs:600,matchTimer:
         (stack,fn)=>fn==='()=>save()' && stack.includes('at debounce (https://notes.example/editor.js:1:28)'),
-        (method,store,args)=>method==='sets' && store.name==='pages' && store.transaction.db.name==='notes' && args[1]===7,
-        (store,value)=>store.transaction.db.version===1 && typeof value?.body==='string',
-        (method,store,args)=>method==='deletes' && store.name==='pages' && args[0]===7,150,600),
+        database:{isTarget:(method,store,args)=>method==='sets' && store.name==='pages' && store.transaction.db.name==='notes' && args[1]===7,
+        validRecord:(store,value)=>store.transaction.db.version===1 && typeof value?.body==='string',
+        resets:(method,store,args)=>method==='deletes' && store.name==='pages' && args[0]===7}}),
     });
   });
   await page.evaluate('('+observePage+')("notes.example","start","notes-test","https:",false,null,false,"stageNotes")');
@@ -156,7 +156,7 @@ test('localStorage contract only delays the app timer and preserves synchronous 
     box.oninput=()=>{clearTimeout(window.timer);window.timer=setTimeout(save,150)};
     const no=()=>false;
     window.notes=()=>({enable:true,route:location.href,timing:[150,300,600,1800,2],
-      create:(s,h,n)=>trial.createScheduler(s,h,n,location.href,(_,fn)=>fn===save.toString(),no,no,no,150,600,undefined,'draft')});
+      create:(s,h,n)=>trial.createScheduler(s,h,n,{route:location.href,matchTimer:(_,fn)=>fn===save.toString(),nativeMs:150,delayMs:600,webKey:'draft'})});
   });
   await page.evaluate('('+observePage+')("notes.example","start","test","https:",true,null,true,"notes",true)');
   assert.equal(await page.evaluate(()=>{

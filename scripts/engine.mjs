@@ -34,21 +34,24 @@ for (const browser of ['chrome','firefox']) {
     (trialBuild ? ";export {previewRoute as routeKey} from '../adapters/preview-route.ts'" : catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }
-for (const [i, group] of groups.entries()) {
+// One opt-in asset shares the scheduler. Filter route tuples before staging.
+const bundles=trialBuild ? [{browser:'chrome',items:groups.flatMap(g=>g.items),
+  origins:groups.map(g=>g.origin)}] : groups.map(g=>({...g,origins:[g.origin]}));
+for (const [i, group] of bundles.entries()) {
   const src = './.generated/'+prefix+'policy-' + i + '.ts';
   await writeFile(src,entry(group.items,trialBuild));
   const adapter = await bundle(src, 'adapter');
   const name = 'stage' + i;
-  const origin = JSON.stringify(group.origin);
+  const origins = JSON.stringify(group.origins);
   stages.push('export function ' + name + '(token) {' + adapter + ' return adapter(token); }');
   const filename='policies/'+i+'.js';
   const packed=await bundle(src,'adapter',false,true);
   const contents='(()=>{'+compact(packed)+'\nconst key=crypto.randomUUID();adapter(key);return key})()';
   assets.push({browser:group.browser,relativeDest:filename,contents});
-  dispatch.push('if(import.meta.env.BROWSER==='+JSON.stringify(group.browser)+' && origin==='+origin+
+  dispatch.push('if(import.meta.env.BROWSER==='+JSON.stringify(group.browser)+' && '+origins+'.includes(origin)'+
     ')return (await scripting.executeScript({target:{tabId},world:"MAIN",files:['+JSON.stringify(filename)+']}))[0]?.result??null;');
   if (group.browser === 'chrome')
-    fixtures.push('if (location.origin === ' + origin + ') {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
+    fixtures.push('if (' + origins + '.includes(location.origin)) {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
 }
 await writeFile('.generated/'+prefix+'assets.json',JSON.stringify(assets));
 // The review entry is deliberately outside the module graph of both packages.

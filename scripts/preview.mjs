@@ -18,5 +18,5 @@ const files=Object.fromEntries(globSync('**/*',{cwd,withFileTypes:true}).filter(
   const path=join(f.parentPath,f.name);
   return [path.replaceAll('\\','/').split('chrome-mv3/').at(-1),readFileSync(path)];
 }));
-if(!files['policies/0.js']||!files['policies/1.js']||!JSON.parse(files['manifest.json']).name.includes('Preview'))throw Error('Missing preview adapters');
+if(!files['policies/0.js']||files['policies/1.js']||!JSON.parse(files['manifest.json']).name.includes('Preview'))throw Error('Missing preview adapters');
 writeFileSync('.output/'+base+'-draft-preview.zip',zipSync(files));

@@ -123,5 +123,11 @@ export function entry(items, preview = false) {
   const template = items.some(i => i.policy.url === conversationUrl);
   if (preview) imports.push("import {previewRoute as routeKey} from '../adapters/preview-route.ts'");
   else if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");
+  if(preview) return imports.join('\n')+`
+export default (key:string)=>{
+  const routes:Parameters<typeof stage>[1]=[${routes.join(',')}];
+  const local=routes.filter(([url])=>new URL(url).origin===location.origin);
+  if(local.length)stage(key,local,routeKey);
+}`;
   return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template || preview ? ',routeKey' : '') + ')\n';
 }

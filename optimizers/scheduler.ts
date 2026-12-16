@@ -11,8 +11,13 @@ type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'asset
 // For reviewed debounced editors only. The application owns the callback,
 // persistence and cancellation. The adapter supplies its exact storage contract.
 export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, now: () => number,
-  route: string, matchTimer: Timer, isTarget: Match, validRecord: (store: IDBObjectStore, value: unknown) => boolean,
-  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>, webKey?:import('../core/registry').PolicyHandle['webKey']) {
+  options: {route:string; matchTimer:Timer; nativeMs:number; delayMs:number} & (
+    {webKey:NonNullable<import('../core/registry').PolicyHandle['webKey']>; database?:never} |
+    {webKey?:never; database:{isTarget:Match;validRecord:(store:IDBObjectStore,value:unknown)=>boolean;
+      resets:Match;links?:ReturnType<typeof import("./receipts").receipts>}}
+  )) {
+  const {route,matchTimer,nativeMs,delayMs,webKey,database}=options;
+  const links=database?.links;
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
@@ -159,7 +164,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
 
   function checkTarget(store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }) {
-    if ((!stats.light || gate || pilot.state !== 'off') && !validRecord(store, args[0])) {
+    if ((!stats.light || gate || pilot.state !== 'off') && !database?.validRecord(store, args[0])) {
       schemaKnown = false;
       pause('schema');
     }
@@ -185,7 +190,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
   function onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }) {
     if (target) checkTarget(store, args, request, batch);
-    if (resets(method, store, args)) pause('reset');
+    if (database?.resets(method, store, args)) pause('reset');
   }
   function stop() {
     try { release(); } finally { lock.release(); }
@@ -205,5 +210,5 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (gate?.settled(pilot.adjusted)) pause('ineffective');
     if(watchdog.settle(executing)) pilot.confirmed=watchdog.idle();
     lock.ready();
-  } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
+  } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget:database?.isTarget, onRequest, storageError, comparable };
 }
