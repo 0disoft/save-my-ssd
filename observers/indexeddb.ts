@@ -22,7 +22,8 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
       const batch: Batch = { total: +other.has(tx), parts: new Map(), point };
       group = batch;
       transactions.set(tx, batch);
-      const revision = gate && !quiet(now()) ? gate.revision : undefined;
+      const requested = gate ? now() : 0;
+      const revision = gate && !quiet(requested) ? gate.revision : undefined;
       // Keep this block-local even when the serialized MAIN script runs
       // without module strict mode (Annex B function hoisting).
       const finish = (committed: boolean) => {
@@ -36,7 +37,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
           stats.indexedDB.failed += part.total - success;
           area.completedBytes += size;
           if (target && gate && revision !== undefined && batch.total === 1 && success && stats.running && !quiet(now())) {
-            gate.completed(unknown ? undefined : bytes, revision);
+            gate.completed(unknown ? undefined : bytes, revision, now()-requested);
             if (revision === gate.revision && !stats.pilot.pending && gate.settled(stats.pilot.adjusted)) pause('ineffective');
           }
           const last = batch.total === 1 && success ? batch.point : undefined;

@@ -408,3 +408,17 @@ test('sustained sub-native bursts avoid extra delays and recover on slower typin
     assert.equal(input(80),native);
   }
 });
+
+test('predictable gaps shorten the tier while slow completions suppress additional delay',()=>{
+  let now=0;
+  const p=pressure(()=>now);
+  const type=(gap=350)=>{now+=gap;p.input({inputType:'insertText'});return p.delay()};
+  p.completed(70000);p.completed(70000);
+  assert.deepEqual(Array.from({length:6},()=>type()),[250,500,1000,1000,1000,500]);
+  p.completed(70000,p.revision,550);
+  assert.equal(type(),250);
+  p.completed(70000,p.revision,5);
+  assert.equal(type(480),500);
+  p.completed(70000,p.revision,5);
+  assert.equal(type(480),1000);
+});

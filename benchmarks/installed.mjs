@@ -160,12 +160,14 @@ async function chrome(t, mode) {
       for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
       // A changing, incompressible synthetic record.
       window.count = window.requests = 0;
+      window.waits = [];
       window.P = () => {
         bytes[0]++;
+        window.waits.push(performance.now()-window.typed);
         window.requests++;
         window.saved = write('save', bytes).then(ok => { if (ok) window.count++; });
       };
-      document.querySelector('div').oninput = () => { clearTimeout(window.timer); window.timer = caller(); };
+      document.querySelector('div').oninput = () => { window.typed=performance.now(); clearTimeout(window.timer); window.timer = caller(); };
       if (!await write()) throw Error("Warmup failed");
     }, kib);
     await p.locator('div').focus();
@@ -273,12 +275,14 @@ async function measure(engine, mode) {
     } while (paired ? inputs < fixed : performance.now() - start < seconds * 1000);
     await delay(1500);
     let control = false;
+    const waits=[];
     let commits = 0, adjusted = 0, requests = 0;
     for (const { read } of workers) {
       await read('window.saved');
       const count = await read('count');
       assert.ok(count > 0);
       commits += count;
+      if (engine===chrome && paired) waits.push(...await read('window.waits'));
       requests += engine === chrome ? await read('window.requests') : inputs;
       const s = JSON.parse(await read('JSON.stringify(' + snapshot + ' ?? null)'));
       if (mode === 'off' || mode === 'inactive') assert.equal(s, null);
@@ -320,6 +324,7 @@ async function measure(engine, mode) {
     const trend = memoryTrend(workingSets, elapsedMs);
     if (history && cost) daily=await history(commits+tabs);
     const result = { setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
+      ...(waits.length && {callbackP95Ms:waits.sort((a,b)=>a-b)[Math.ceil(waits.length*.95)-1]}),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts, failures:requests-commits, inputP95Ms:latencies.sort((a,b)=>a-b)[Math.ceil(latencies.length*.95)-1] }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
     if (cost) {
