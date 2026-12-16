@@ -24,6 +24,11 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     try {
       await page.keyboard.type(prompt,{delay:180});
       await page.waitForTimeout(2200);
+      if (!send) {
+        await page.keyboard.insertText('한글'.repeat(256));
+        await page.waitForTimeout(1500);
+        result.paste = await matches(prompt+'한글'.repeat(256));
+      }
       const rules=bindings.find(b=>b.policy.browser===engine && b.policy.scope==='new-chat').signatures;
       result.assets = await inventory(page,rules.filter(r=>!r.assetBase.includes('/test-fixture/')));
       Object.assign(result,await page.evaluate(async () => {
@@ -45,6 +50,9 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
       }, prompt));
       result.empty = await matches('');
     }
+    result.eligible=false;
+    result.blockers=['guest',...(!result.target?['no-target-db']:[]),
+      ...(!result.assets.some(a=>a.status==='assets-present')?['unverified-assets']:[])];
     console.log(JSON.stringify(result));
   } finally { await browser.close(); }
 }

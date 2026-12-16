@@ -39,10 +39,11 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     choices.replaceChildren();
     const selected = grantControls(choices, site, stored, mode, apply, data, disableOnly);
     risk.hidden = !choices.childElementCount;
-    mode.options[1]!.disabled = disableOnly || risk.hidden;
+    mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.disabled = disableOnly || risk.hidden;
     const quick = id('quick');
-    quick.hidden = !!paused || active !== 'off' || choices.childElementCount !== 1;
+    quick.hidden = !!paused || active !== 'off' || disableOnly || choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
     quick.onclick = () => {
+      if (quick.hidden) return;
       mode.value = 'adaptive';
       choices.querySelector('input')!.checked = true;
       apply.disabled = false;

@@ -12,10 +12,12 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
     const label = element('label');
     const input = element('input');
     input.type = 'checkbox';
+    if (p.scope === 'new-chat' && p.action === 'delay-draft') input.className = 'new-chat';
     input.value = grant(p);
     input.defaultChecked = input.checked = initial.includes(input.value);
-    label.append(input, p.action === 'delay-draft' && p.scope === 'new-chat'
-      ? t('새 채팅 초안 간격 조정', 'New chat draft timing') : p.scope + ' · ' + p.action);
+    label.append(input, input.className
+      ? t('새 채팅 초안 간격 조정', 'New chat draft timing') : p.scope === 'conversation' && p.action === 'delay-draft'
+      ? t('기존 대화 초안 간격 조정','Existing chat draft timing') : p.scope + ' · ' + p.action);
     parent.append(label);
     return input;
   });
