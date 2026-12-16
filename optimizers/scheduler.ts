@@ -40,10 +40,14 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     confirmed = generation => { if (generation === lastRun) watchdog.cancel(); };
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
+    let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
     function input(event: Event) {
-      if (event.isTrusted && event.target instanceof HTMLElement &&
+      if (!event.isTrusted) return;
+      if (event.target instanceof HTMLTextAreaElement && event.target.id === 'mobile-composer-prompt') return pause('editor');
+      if (event.target instanceof HTMLElement &&
           event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') {
+        editor = event.target;
         inputAt = now();
         if (gate) sync();
       }
@@ -111,7 +115,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           else if (!navigator.onLine) pause('offline');
           else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
           else if (lock.held() && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
-              document.activeElement?.getAttribute('role') === 'textbox') {
+              document.activeElement === editor) {
             const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
             if (result === true) match = true;
             else if (result) pause(result);

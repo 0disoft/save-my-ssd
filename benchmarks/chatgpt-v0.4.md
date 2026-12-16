@@ -36,6 +36,10 @@ Windows의 로그인된 Ego Lite(Chromium)에서 https://chatgpt.com/ 의 빈 �
 
 기존 파일 서명과 간격을 유지하고 호출 프레임 끝과 일반 객체 형태를 더 엄격하게 검사합니다. 변경된 파일·예약 함수·잘못된 저장 객체에서 중단하는 합성 회귀 시험과 설치 시험을 추가했습니다. 위 실사이트 수치는 정책 2의 새 측정값이 아닙니다. Firefox와 기존 대화는 진단만 제공합니다.
 
+## 비로그인 재검사 · v1.26
+
+Chrome 158 및 Firefox 162의 빈 비로그인 프로필에서 19자 입력 후 대상 DB와 등록 자산 3개를 모두 확인할 수 없었습니다. IndexedDB put은 각각 0회였고 localStorage는 각각 5회, 8회였습니다. 이 결과로 로그인 배포본을 판정하거나 새 서명을 승인하지 않습니다. 기존 서명은 일치하는 경로에만 한정하며 비로그인 전용 입력창에서 조정을 중단합니다.
+
 ## 패키지 서명 대조
 
 v1.21은 반복 저장 시점에 타이머를 연결하며 v1.22는 대상 삭제 시 남은 조정 예약을 폐기합니다. 실계정 검증 상태는 [후보 검증 기록](draft-v1.22.md)을 참고하세요.
@@ -44,5 +48,5 @@ v1.20에서 예약 지연 계산을 공통 실행기에 통합했습니다. 간�
 
 기존 실험에 대응하는 승인 키와 signatures 배열의 JSON SHA-256입니다. v1.12에서 기존 실행기의 경로·팩토리 이름·LF 기준 파일 SHA-256을 덧붙였습니다. v1.18에서 기존 예약·잠금·복구 로직을 optimizers/scheduler.ts로 옮겨 두 파일의 해시를 함께 기록합니다. 기존 대상, 호출 서명, 승인과 예약 간격은 유지합니다. 이 변경으로 실사이트를 다시 검증한 것은 아닙니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 7b9b6337a90a3db9c43393651758437e85b6e787bbfbcab4de86bc496b70ab48 optimizers/scheduler.ts ddc4c88b5fa2ddb68f67b74573f35c6b6b3da53b1240aa1e16690387a767cbe6
-    runtime-v1 ea4939183157dde9dc1f58204357637c04b0cf52a5fab4f37d2b2180eef88dbf
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 7b9b6337a90a3db9c43393651758437e85b6e787bbfbcab4de86bc496b70ab48 optimizers/scheduler.ts 0f05b98ca98acfa71d43f5328004a18eab7cce1ce2870e8b3458e0af904e8c74
+    runtime-v1 0e2db7442a1d09717b9d1c4e199d070773b197898b6f09d08f42c8df129d4a1b

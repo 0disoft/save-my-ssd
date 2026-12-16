@@ -19,7 +19,8 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     assert.ok(home() && await matches(''), 'Expected a blank guest composer');
     await editor.click();
     await page.evaluate('('+observePage+')("chatgpt.com","start")');
-    const result = {engine,version:browser.version()};
+    const result = {engine,version:browser.version(),editor:await editor.evaluate(el=>
+      el.matches('textarea#mobile-composer-prompt')?'mobile-textarea':el.tagName)};
     try {
       await page.keyboard.type(prompt,{delay:180});
       await page.waitForTimeout(2200);

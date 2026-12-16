@@ -141,3 +141,21 @@ test('only cancellation after the original deadline and before the new deadline 
   await page.keyboard.insertText('b');
   assert.equal(await page.evaluate(()=>{clock+=500;dispatchEvent(new Event('blur'));return window[Symbol.for('save-my-ssd.observer.v7')](true).pilot.merges}),2);
 });
+
+test('unreviewed guest textarea cannot arm a reviewed contenteditable timer',async t=>{
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await setupDraftFixture(page);
+  await page.evaluate('('+observe.toString()+')("chatgpt.com","start",'+JSON.stringify(approval)+')');
+  await page.evaluate(()=>{
+    const box=document.createElement('textarea');
+    box.id='mobile-composer-prompt';
+    document.body.append(box);
+    box.focus();
+  });
+  await page.keyboard.insertText('guest');
+  const state=await page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](true));
+  assert.equal(state.pilot.reason,'editor');
+  assert.equal(state.pilot.adjusted,0);
+});
