@@ -4,7 +4,7 @@ export type Timing = readonly [native:number, medium:number, maximum:number, dea
 export function pressure(now: () => number, limit = 1000,
   [native,medium,maximum,windowMs,minimum]: Timing = [250,500,1000,3000,65536]) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
-  let gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
+  let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
@@ -12,7 +12,7 @@ export function pressure(now: () => number, limit = 1000,
       single = 0;
       start = last = large = -Infinity;
       deadline = Infinity;
-      streak = until = unknown = 0;
+      rapid = streak = until = unknown = 0;
     },
     native, maximum, revision: 0,
     input(e: InputEvent) {
@@ -21,10 +21,12 @@ export function pressure(now: () => number, limit = 1000,
       deadline = Math.min(deadline, at + windowMs);
       if (e.isComposing || e.inputType !== 'insertText') {
         last = -Infinity;
-        streak = 0;
+        rapid = streak = 0;
         return;
       }
       gap = at - last;
+      // During a sustained burst the native timer already coalesces writes.
+      rapid = gap < native ? rapid + 1 : 0;
       streak = gap <= 800 ? streak + 1 : 1;
       last = at;
     },
@@ -32,7 +34,7 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
-      if (streak < 2 || at - last > 100 || !this.ready(at)) return native;
+      if (rapid >= 4 || streak < 2 || at - last > 100 || !this.ready(at)) return native;
       const tier = streak >= 3 && gap <= 750 && at - large <= 10000 ? maximum : medium;
       return Math.max(native, Math.min(tier, limit, deadline - at));
     },
@@ -53,7 +55,7 @@ export function pressure(now: () => number, limit = 1000,
     },
     // Count consecutive, individually completed adjustments. Multiple
     // adjustments per commit may be beneficial and break the streak.
-    merged() { single = 0; },
+    merged() { single = rapid = 0; },
     settled(adjusted: number) {
       if (previous === adjusted) return false;
       single = adjusted === previous + 1 ? single + 1 : 0;

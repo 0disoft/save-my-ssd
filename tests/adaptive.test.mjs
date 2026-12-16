@@ -354,7 +354,10 @@ test('automatic session respects a zero ceiling and reports only confirmed compa
   await page.evaluate(async()=>{await P();await P();});
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active');
   await page.locator('div').focus();
-  await page.keyboard.type('abcdefghij');
+  for (const chunk of ['abc','def','ghi','j']) {
+    if (chunk !== 'abc') await page.waitForTimeout(310);
+    await page.keyboard.type(chunk);
+  }
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed);
   const report = await page.evaluate(()=>{window[Symbol.for('save-my-ssd.observer.v7')](true);return window.report;});
   assert.equal(report.lightSessions,1);
@@ -389,4 +392,19 @@ test('a held-out automatic session produces control inputs with no adjusted writ
   assert.equal(row.pilotSessions,0);
   assert.equal(row.inputs,3);
   assert.ok(row.writes>=3);
+});
+
+test('sustained sub-native bursts avoid extra delays and recover on slower typing',()=>{
+  for(const native of [150,250]){
+    let ms=0;
+    const g=pressure(()=>ms,1000,[native,native*2,native*4,3000,100]);
+    g.completed(100); g.completed(100);
+    const input=gap=>{ms+=gap;g.input({inputType:'insertText'});return g.delay()};
+    for(let i=0;i<4;i++) input(80);
+    assert.equal(input(80),native);
+    assert.equal(input(80),native);
+    assert.equal(input(native+10),native*4);
+    g.reset();
+    assert.equal(input(80),native);
+  }
 });
