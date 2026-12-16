@@ -30,7 +30,7 @@ export function pairedSummary(samples, net = false) {
         compareRuns(baseline,r), 'Mismatched trial');
       return compareRuns(samples[i].off,r);
     });
-    if (mode === 'history') assert.ok(rows.every(r => r.daily?.calls === r.commits + r.tabs &&
+    if (mode === 'history' || mode === 'adaptiveHistory') assert.ok(rows.every(r => r.daily?.calls === r.commits + r.tabs &&
       r.daily.changes > 0 && r.daily.bytes > 0));
     const perInput = f => stats(rows.map(r => f(r) == null ? null : f(r) / r.inputs));
     const distribution = differences => Object.fromEntries(Object.keys(differences[0])
@@ -43,6 +43,14 @@ export function pairedSummary(samples, net = false) {
       osTransfer: perInput(r => r.osWriteTransferBytes), cpuSeconds: perInput(r => r.cpuSeconds),
       vsOff: distribution(deltas),
     };
+    if (net && baseline.areas) {
+      const areas = ['site','extension','sessions','cache','other'];
+      assert.ok(rows.every(r => areas.every(k => Number.isSafeInteger(r.areas?.[k]) && r.areas[k]>=0) &&
+        areas.reduce((sum,k)=>sum+r.areas[k],0) === r.profileGrowth), 'Incomplete profile breakdown');
+      summary[mode].areas = Object.fromEntries(areas.map(k=>[k,perInput(r=>r.areas[k])]));
+      summary[mode].vsOff.areas = Object.fromEntries(areas.map(k=>[k,
+        stats(rows.map((r,i)=>(r.areas[k]-samples[i].off.areas[k])/r.inputs))]));
+    }
     if (net) {
       for (const key of ['profileChanges','siteChanges','profileGrowth']) {
         summary[mode][key] = perInput(r=>r[key]);

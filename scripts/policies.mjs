@@ -19,6 +19,33 @@ export function geckoReady(review) {
       Number.isSafeInteger(review[key]?.trials) && review[key].trials > 0 && review[key].mismatches === 0);
 }
 
+// A review applies to one engine, route, code path and exact asset builds.
+// Include shared matchers even when only a thin route factory is registered.
+export function fingerprint({policy:p,runtime,factory,signatures}) {
+  const files = new Set([runtime,'adapters/chatgpt.ts','adapters/chatgpt-runtime.ts',
+    'optimizers/scheduler.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
+  if (p.scope === 'conversation' || p.browser === 'firefox') {
+    files.add('adapters/conversation-runtime.ts');
+    files.add('adapters/conversation.ts');
+  }
+  const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
+  return hash(JSON.stringify([grant(p),p.reviewed,factory,signatures,code]));
+}
+
+export function reviewedBuilds(binding) {
+  const {policy:p,signatures,review} = binding;
+  const ids = signatures.map(rule => hash(JSON.stringify(rule)));
+  const rows = review?.builds;
+  if (!ids.length || !Array.isArray(rows) || rows.length !== ids.length ||
+      new Set(ids).size !== ids.length || review.fingerprint !== fingerprint(binding)) return false;
+  return ids.every(id => rows.some(r =>
+    r?.signature === id && r.engine === p.browser && r.scope === p.scope && r.date === p.reviewed &&
+    r.source === 'live' && r.accounts >= 2 && Number.isSafeInteger(r.accounts) &&
+    r.unsupportedAdjustments === 0 && r.send?.mismatches === 0 &&
+    Number.isSafeInteger(r.send.trials) && r.send.trials > 0 &&
+    qualified(r,p.scope === 'conversation') && (p.browser !== 'firefox' || geckoReady(r))));
+}
+
 export function plan(bindings) {
   const seen = new Set(), groups = new Map();
   for (const binding of bindings) {
@@ -54,9 +81,14 @@ export function plan(bindings) {
     const lines = evidence.split(/\r?\n/).map(s => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewed) || !evidence.includes(p.reviewed) || !lines.includes(proof))
       throw Error('Missing policy evidence ' + key);
-    if (approval !== 'draft-pilot/2/new-chat/delay-draft' &&
-        (!qualified(review, conversation) || (firefox && !geckoReady(review)) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))))
+    if (approval === 'draft-pilot/2/new-chat/delay-draft') {
+      if (runtime !== 'adapters/chatgpt-runtime.ts' || factory !== 'createDraftRuntime' ||
+          p.reviewed !== '2026-12-14' || p.evidence !== 'benchmarks/chatgpt-v0.4.md' ||
+          hash(JSON.stringify(signatures)) !== 'f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915' ||
+          !lines.includes('runtime-v1 ' + fingerprint(binding))) throw Error('Invalid legacy evidence ' + key);
+    } else if (!reviewedBuilds(binding) || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))) {
       throw Error('Unqualified policy ' + key);
+    }
     const group = p.browser + ':' + url.origin;
     if (!groups.has(group)) groups.set(group, { browser: p.browser, origin: url.origin, items: [] });
     groups.get(group).items.push(binding);

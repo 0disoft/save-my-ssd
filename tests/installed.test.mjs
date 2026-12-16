@@ -68,3 +68,19 @@ test('profile growth and paired file notifications exclude shrinking files and p
   assert.equal(delta.profileGrowth.median,2);
   assert.equal(delta.siteChanges,null);
 });
+
+test('cost summaries require complete area totals and confirmed daily writes',()=>{
+  const run = {version:'same',kib:250,tabs:1,inputs:5,interval:350,requests:3,commits:3,
+    areas:{site:50,extension:0,sessions:0,cache:5,other:0},profileGrowth:55};
+  const samples = Array.from({length:10},()=>({
+    off:{...run,mode:'off'},adaptive:{...run,mode:'adaptive'},
+    adaptiveHistory:{...run,mode:'adaptiveHistory',daily:{calls:4,bytes:800,changes:1},
+      areas:{...run.areas,extension:10},profileGrowth:65},
+  }));
+  assert.equal(pairedSummary(samples,true).adaptiveHistory.vsOff.areas.extension.median,2);
+  samples[0].adaptiveHistory.profileGrowth++;
+  assert.throws(()=>pairedSummary(samples,true),/profile breakdown/);
+  samples[0].adaptiveHistory.profileGrowth--;
+  samples[0].adaptiveHistory.daily.calls--;
+  assert.throws(()=>pairedSummary(samples,true));
+});

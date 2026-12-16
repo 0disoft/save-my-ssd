@@ -122,8 +122,8 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   return true;
 }
 
-// Only consult this origin's finalized days after history consent. No decision
-// cache or additional writes. Deletion and unlock naturally clear the evidence.
+// Only consult this origin's finalized days after history consent. The worker
+// invalidates its in-memory limit on local changes. No extra writes.
 export async function adaptiveLimit(origin: string, policy: OptimizationPolicy) {
   const local = browser.storage.local;
   const mapping = originPrefix + origin, cycle = cycleKey(grant(policy));

@@ -8,7 +8,7 @@ import { draftPolicy as p, signatures, matchDraft } from '../adapters/chatgpt.ts
 import { observePage, stage0 as stagePolicy } from '../.generated/observer.js';
 import stageRoutes from '../core/runtime.ts';
 import { bindings } from '../core/catalog.ts';
-import { entry, plan, qualified, geckoReady } from '../scripts/policies.mjs';
+import { entry, plan, qualified, geckoReady, fingerprint, reviewedBuilds } from '../scripts/policies.mjs';
 import { worker } from '../scripts/worker.mjs';
 
 test('only reviewed bindings are emitted, with no duplicate routes or mismatched signatures', () => {
@@ -174,5 +174,25 @@ test('Firefox policy needs independent lifecycle evidence and a scope-specific G
     assert.throws(()=>plan([{...binding,policy}]),/evidence/);
     assert.throws(()=>plan([{...binding,policy,factory:'createDraftRuntime'}]),/route/);
     assert.ok(entry([binding]).includes(binding.factory));
+  }
+});
+
+test('build evidence cannot cross browsers, revisions, asset builds or fixture boundaries', () => {
+  const pass = {trials:100,mismatches:0};
+  for (const binding of bindings) {
+    const p = binding.policy;
+    const row = { engine:p.browser, scope:p.scope, date:p.reviewed, source:'live', accounts:2,
+      signature:createHash('sha256').update(JSON.stringify(binding.signatures[0])).digest('hex'),
+      loggedIn:true, allBuildChecks:true, before:100, after:80, failureDelta:0, netBenefit:true,
+      unsupportedAdjustments:0, background:pass, restore:pass, reload:pass, close:pass, send:pass,
+      conversation:pass, account:pass };
+    const review = {fingerprint:fingerprint(binding),builds:[row]};
+    assert.ok(reviewedBuilds({...binding,review}));
+    for (const patch of [{accounts:1},{source:'fixture'},{loggedIn:false},{signature:'other'},
+      {scope:'other'},{engine:'other'},{date:'2000-01-01'},{send:null},{after:81}]) {
+      assert.ok(!reviewedBuilds({...binding,review:{...review,builds:[{...row,...patch}]}}));
+    }
+    assert.ok(!reviewedBuilds({...binding,policy:{...p,revision:'next'},review}));
+    assert.ok(!reviewedBuilds({...binding,signatures:[...binding.signatures,...binding.signatures],review}));
   }
 });

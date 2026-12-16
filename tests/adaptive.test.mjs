@@ -183,6 +183,16 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await page.evaluate(() => window.saved);
   assert.equal(await page.evaluate(() => readDraft()),'한글입력끝');
   await visit();
+  await page.evaluate(() => {
+    window.replacement = new Proxy(setTimeout,{});
+    window.setTimeout = replacement;
+  });
+  await large();
+  await large();
+  await page.keyboard.insertText('after replacement');
+  assert.equal((await state()).pilot.reason,'changed');
+  assert.ok(await page.evaluate(()=>setTimeout === replacement && clearTimeout === nativeTimers[1]));
+  await visit();
   await large();
   await page.evaluate(() => write('abort','x'.repeat(80000)));
   await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='paused');

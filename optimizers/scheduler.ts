@@ -87,6 +87,13 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     function flush() {
       for (const [id, run] of [...pending]) {
         cancel(id);
+        // A site delete/clear supersedes the previous draft. Replaying
+        // that callback after reset could restore a different account's text.
+        if (pilot.reason === 'reset') {
+          pending.delete(id);
+          pilot.pending = pending.size;
+          continue;
+        }
         try { run(); } catch { pause('callback'); }
       }
     }

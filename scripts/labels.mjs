@@ -3,7 +3,8 @@ import {parseSync, Visitor} from 'rolldown/utils';
 
 // Build and audit use the same explicit ordered list. Keep dynamic lookups by id.
 export function labels(html) {
-  const template = DomUtils.getElementById('labels',parseDocument(html).children);
+  const document = parseDocument(html);
+  const template = DomUtils.getElementById('labels',document.children);
   if (template?.name !== 'template') throw Error('Missing label template');
   const keys = template.children.filter(node=>node.type==='tag').map(node=>{
     const {id,'data-ko':ko,'data-en':en}=node.attribs;
@@ -19,7 +20,7 @@ export function labels(html) {
       if(node.name!=='template')visit(node);
     }
   }
-  visit(parseDocument(html));
+  visit(document);
   if(new Set(ids).size!==ids.length)throw Error('Duplicate element id');
   return {keys,ids};
 }

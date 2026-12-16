@@ -139,6 +139,46 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     }
   });
 
+  test(engine + ' trial send clears the draft and reset cannot replay an earlier edit', async t => {
+    const browser = await type.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    for (const route of engine === 'chrome' ? [path] : ['/', path]) {
+      await editor(page,route);
+      await start(page,engine);
+      await page.evaluate(() => {
+        const box = document.querySelector('div');
+        box.onkeydown = event => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          window.flushed = calls;
+          box.textContent = '';
+          P();
+        };
+      });
+      await page.keyboard.insertText('send');
+      assert.equal((await snapshot(page)).pilot.pending,1);
+      await page.keyboard.press('Enter');
+      await page.evaluate(() => saved);
+      assert.equal(await page.evaluate(() => flushed),1);
+      assert.equal((await snapshot(page)).pilot.pending,0);
+      await editor(page,route);
+      assert.equal(await page.locator('div').textContent(),'');
+      await start(page,engine);
+      await page.keyboard.insertText('before reset');
+      assert.equal((await snapshot(page)).pilot.pending,1);
+      assert.ok(await page.evaluate(() => write('reset')));
+      const reset = await snapshot(page);
+      assert.equal(reset.pilot.reason,'reset');
+      assert.equal(reset.pilot.pending,0);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.evaluate(() => calls),0);
+      assert.deepEqual(await page.evaluate(() => read()),{});
+      await editor(page,route);
+      assert.equal(await page.locator('div').textContent(),'');
+    }
+  });
+
   test(engine + ' candidates stop on schema drift, offline and other tabs', { timeout: 35000 }, async t => {
     const browser = await type.launch();
     t.after(() => browser.close());

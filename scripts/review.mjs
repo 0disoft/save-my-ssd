@@ -1,0 +1,14 @@
+import {bindings,grant} from '../core/catalog.ts';
+import {hash} from './sources.mjs';
+import {plan,fingerprint,reviewedBuilds} from './policies.mjs';
+
+plan(bindings);
+for (const binding of bindings) {
+  const {policy,signatures} = binding;
+  console.log(JSON.stringify({
+    approval: grant(policy), engine:policy.browser, scope:policy.scope,
+    status: !policy.enabled ? 'disabled' : reviewedBuilds(binding) ? 'reviewed' : 'legacy',
+    fingerprint:fingerprint(binding),
+    signatures:signatures.map(rule=>hash(JSON.stringify(rule))),
+  }));
+}
