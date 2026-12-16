@@ -5,8 +5,10 @@ import { observe, control } from '../core/observer.ts';
 import { isSnapshot } from '../core/metrics.ts';
 
 const realtime = process.argv.includes('--realtime');
-const hours = 8;
-const tabs = 3;
+const hours = process.argv.includes('--day') ? 24 : 8;
+const tabs = Number(process.env.SMS_SOAK_TABS ?? 3);
+assert.ok([1,3,10].includes(tabs));
+assert.ok(!realtime || hours===8,'24h is accelerated only');
 const interval = realtime ? 10 : 600;
 const started = Date.now();
 const until = async ms => { if (realtime) await delay(Math.max(0, ms - Date.now())); };

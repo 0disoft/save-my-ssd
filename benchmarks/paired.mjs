@@ -31,15 +31,17 @@ export function pairedSummary(samples, net = false) {
       return compareRuns(samples[i].off,r);
     });
     if (mode === 'history' || mode === 'adaptiveHistory') assert.ok(rows.every(r => r.daily?.calls === r.commits + r.tabs &&
-      r.daily.changes > 0 && r.daily.bytes > 0));
+      (r.daily.changes > 0 || mode === 'adaptiveHistory' && r.daily.changes === null) && r.daily.bytes > 0));
     const perInput = f => stats(rows.map(r => f(r) == null ? null : f(r) / r.inputs));
     const distribution = differences => Object.fromEntries(Object.keys(differences[0])
       .map(k => [k, stats(differences.map(d => d[k]))]));
     summary[mode] = {
+      controls:rows.filter(r=>r.control).length,
+      setup:stats(rows.map(r=>r.setupMs)),teardown:stats(rows.map(r=>r.teardownMs)),
       requests: perInput(r => r.requests), commits: perInput(r => r.commits),
       siteFileGrowth: perInput(r => r.sampledFileGrowthBytes),
       dailyBytes: perInput(r => r.daily?.bytes ?? 0),
-      dailyChanges: perInput(r => r.daily?.changes ?? 0),
+      dailyChanges: perInput(r => r.daily ? r.daily.changes : 0),
       osTransfer: perInput(r => r.osWriteTransferBytes), cpuSeconds: perInput(r => r.cpuSeconds),
       vsOff: distribution(deltas),
     };

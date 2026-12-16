@@ -112,13 +112,33 @@ async function chrome(t, mode) {
     }), {mode: mode === 'light' ? 'diagnose' : mode.startsWith('adaptive') ? 'adaptive' : 'detailed',
       grants: timing(mode) ? [grant(policies.find(p => p.browser === 'chrome' && p.url === 'https://chatgpt.com/'))] : []}), true);
     const options = page;
-    if (mode === 'history' || mode === 'adaptiveHistory') history = await historyProbe(expr => options.evaluate(expr));
+    if (mode === 'history') history = await historyProbe(expr => options.evaluate(expr));
+    if (mode === 'adaptiveHistory') {
+      assert.equal(await options.evaluate(()=>chrome.runtime.sendMessage({type:'history',action:'enable'})),true);
+      // Reopen only after sampling. A final snapshot cannot count change events.
+      history = async expected => {
+        const view = await ctx.newPage();
+        await view.goto('chrome-extension://' + id + '/options.html');
+        for (let i=0;i<100;i++) {
+          const data=await view.evaluate(async()=>{
+            const rows=Object.entries(await chrome.storage.local.get(null))
+              .filter(([k])=>k.startsWith('v1:daily:')).map(([,r])=>r);
+            if(!rows.length || rows.some(r=>r.partial || Object.keys(r.open).length))return;
+            return {calls:rows.reduce((sum,r)=>sum+r.calls,0),changes:null,
+              bytes:rows.reduce((sum,r)=>sum+new TextEncoder().encode(JSON.stringify(r)).length,0)};
+          });
+          if (data?.calls===expected) return data;
+          await delay(50);
+        }
+        throw Error('Unconfirmed final daily report');
+      };
+    }
     page = await ctx.newPage();
     await setupDraftFixture(page);
   }
   if (cost) {
-    // Match the uninstalled control's blank background tab.
-    for (const tab of ctx.pages()) if (tab !== page && !history) await tab.goto('about:blank');
+    for (const tab of ctx.pages()) if (tab !== page) await tab.close();
+    assert.equal(ctx.pages().length,1);
   }
   const pages = [page];
   // Same-origin tabs must fall back before input.
@@ -200,8 +220,10 @@ async function mozilla(t, mode) {
 async function measure(engine, mode) {
   const cleanup = [];
   let version;
+  const launched = performance.now();
   try {
     const { workers, root, cpu, history, profile } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
+    const setupMs=Math.round(performance.now()-launched);
     let processInfo = await processSample();
     const workingSets = [];
     let osBytes = 0, last = 0;
@@ -246,6 +268,7 @@ async function measure(engine, mode) {
       }
     } while (paired ? inputs < fixed : performance.now() - start < seconds * 1000);
     await delay(1500);
+    let control = false;
     let commits = 0, adjusted = 0, requests = 0;
     for (const { read } of workers) {
       await read('window.saved');
@@ -259,6 +282,7 @@ async function measure(engine, mode) {
         assert.ok(s.running && s.intact);
         assert.equal(s.light, mode === 'light' || mode.startsWith('adaptive'));
         assert.equal(s.indexedDB.succeeded, count + 1);
+        if(mode==='adaptiveHistory' && s.pilot.state==='off') control=true;
         adjusted += s.pilot.adjusted;
         if (tabs === 1 && (mode === 'optimize' || s.pilot.adjusted)) assert.ok(s.pilot.confirmed);
         if (mode === 'adaptive' && kib === 1) assert.equal(s.pilot.adjusted, 0);
@@ -266,8 +290,10 @@ async function measure(engine, mode) {
     }
     assert.equal(commits, requests, 'Incomplete or failed fixture writes');
     if (engine === mozilla) assert.equal(commits, inputs * tabs);
-    if (history) for (const w of workers) await w.read(active + '(true).running');
-    const daily = history ? await history(commits + tabs) : null;
+    if (history || cost && mode!=='off' && mode!=='inactive')
+      for (const w of workers) await w.read(active + '(true).running');
+    if(cost)await delay(500);
+    let daily = history && !cost ? await history(commits + tabs) : null;
     if (tabs > 1 || !timing(mode)) assert.equal(adjusted, 0);
     await sample();
     const notifications = finish?.();
@@ -283,9 +309,15 @@ async function measure(engine, mode) {
     const elapsedMs = Math.round(performance.now() - start);
     memory(elapsedMs);
     const trend = memoryTrend(workingSets, elapsedMs);
-    const result = { ...notifications, ...(initial && { profileGrowth, areas }),
+    if (history && cost) daily=await history(commits+tabs);
+    const result = { setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
+    if (cost) {
+      const closing=performance.now();
+      while(cleanup.length) await cleanup.shift()();
+      result.teardownMs=Math.round(performance.now()-closing);
+    }
     console.log(JSON.stringify(result));
     if (seconds === 28800 && process.platform === 'win32') {
       assert.ok(trend, 'Insufficient hourly samples');

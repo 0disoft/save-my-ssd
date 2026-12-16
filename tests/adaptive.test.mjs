@@ -352,3 +352,31 @@ test('automatic session respects a zero ceiling and reports only confirmed compa
   assert.equal(report.writes,3);
   assert.equal(report.adjusted,9);
 });
+
+test('a held-out automatic session produces control inputs with no adjusted writes',async t=>{
+  const {chromium}=await import('playwright');
+  const {observe}=await import('../.generated/observer.js');
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await setupDraftFixture(page);
+  await page.evaluate(()=>addEventListener('summary',e=>{
+    if(e.detail.startsWith('F'))window.final=JSON.parse(e.detail.slice(1));
+  }));
+  await page.evaluate('('+observe+')(...'+JSON.stringify([
+    'chatgpt.com','start','draft-pilot/2/new-chat/delay-draft','https:',true,'summary',true,null,true,-1
+  ])+')');
+  await page.locator('div').focus();
+  for (let i=0;i<2;i++) await page.evaluate(()=>write('save','x'.repeat(80000)));
+  for(const ch of 'abc')await page.keyboard.insertText(ch);
+  // This fixture intentionally does not cancel native timers. A control
+  // must preserve all three callbacks, even when they run in one frame.
+  await page.waitForFunction(()=>saves.length===3);
+  await page.evaluate(()=>write('save','abc'));
+  const row=await page.evaluate(()=>{window[Symbol.for('save-my-ssd.observer.v7')](true);return window.final});
+  assert.equal(row.adjusted,0);
+  assert.equal(row.lightSessions,1);
+  assert.equal(row.pilotSessions,0);
+  assert.equal(row.inputs,3);
+  assert.ok(row.writes>=3);
+});

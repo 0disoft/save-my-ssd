@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.31.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.32.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -236,8 +236,11 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await cdp.send('ServiceWorker.stopAllWorkers');
     await closed;
     await cdp.detach();
+    // The settings tab remains foreground. Poll wall time, not animation
+    // frames in the hidden document, while the stopped worker wakes up.
     await page.reload();
-    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
+    await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null,
+      { polling: 50, timeout: 10000 });
     await control.locator('#enabled').check();
     await control.locator('#history').waitFor();
     const sample = async tab => {

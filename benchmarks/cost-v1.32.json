@@ -1,0 +1,68 @@
+{
+  "version": "1.32.0",
+  "date": "2026-12-16",
+  "source": "npm run installed:cost",
+  "engine": "Chromium 160.0.8195.19",
+  "environment": {
+    "platform": "win32",
+    "rounds": 5,
+    "inputs": 5,
+    "intervalMs": 350,
+    "kib": 250,
+    "tabs": 1
+  },
+  "limitations": [
+    "Synthetic editor, no account or server",
+    "Concurrent test load, variable input timing",
+    "OS transfers include IPC",
+    "Profile growth omits overwritten bytes",
+    "No physical SSD measurement"
+  ],
+  "columns": [
+    "inputs",
+    "commits",
+    "adjusted",
+    "control",
+    "sampledFileGrowthBytes",
+    "profileGrowth",
+    "osWriteTransferBytes",
+    "elapsedMs"
+  ],
+  "rounds": [
+    {
+      "adaptiveHistory": [5, 3, 3, false, 772240, 2003343, 2372850, 4564],
+      "off": [5, 5, 0, false, 1287258, 1766532, 3056539, 9909],
+      "inactive": [5, 5, 0, false, 1287258, 2050487, 2917434, 4450],
+      "light": [5, 5, 0, false, 1287258, 2058727, 2932195, 4618],
+      "adaptive": [5, 3, 3, false, 772240, 2022983, 2378033, 4638]
+    },
+    {
+      "off": [5, 4, 0, false, 1029749, 2043563, 2656333, 5202],
+      "inactive": [5, 5, 0, false, 1287258, 2406977, 3314685, 4383],
+      "light": [5, 5, 0, false, 1031141, 2447894, 3321090, 4806],
+      "adaptive": [5, 3, 3, false, 772240, 2028990, 2657086, 4825],
+      "adaptiveHistory": [5, 3, 3, false, 772240, 2011583, 2374297, 4997]
+    },
+    {
+      "inactive": [5, 5, 0, false, 1287258, 2252367, 3118472, 4425],
+      "light": [5, 5, 0, false, 1287258, 2079347, 2970981, 7633],
+      "adaptive": [5, 3, 3, false, 772240, 278633, 1075037, 5552],
+      "adaptiveHistory": [5, 3, 3, false, 772240, 1087109, 1434815, 5823],
+      "off": [5, 5, 0, false, 1287258, 1238593, 3040036, 5146]
+    },
+    {
+      "light": [5, 5, 0, false, 1287258, 1232494, 2961800, 5448],
+      "adaptive": [5, 3, 3, false, 772240, 1551070, 2218763, 5339],
+      "adaptiveHistory": [5, 3, 3, false, 772240, 1087109, 1833441, 6565],
+      "off": [5, 5, 0, false, 1287258, 1799015, 3055638, 5227],
+      "inactive": [5, 4, 0, false, 1029749, 1552462, 2836098, 4895]
+    },
+    {
+      "adaptive": [5, 3, 3, false, 772240, 2136110, 2698171, 4784],
+      "adaptiveHistory": [5, 3, 3, false, 772240, 2147543, 2518098, 4759],
+      "off": [5, 5, 0, false, 1287258, 2044955, 2913474, 4737],
+      "inactive": [5, 5, 0, false, 1287258, 1171348, 2108303, 5070],
+      "light": [5, 5, 0, false, 1287258, 2431414, 3313220, 4703]
+    }
+  ]
+}

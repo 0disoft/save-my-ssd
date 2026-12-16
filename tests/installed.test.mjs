@@ -78,6 +78,11 @@ test('cost summaries require complete area totals and confirmed daily writes',()
       areas:{...run.areas,extension:10},profileGrowth:65},
   }));
   assert.equal(pairedSummary(samples,true).adaptiveHistory.vsOff.areas.extension.median,2);
+  samples[0].adaptiveHistory.daily.changes=null;
+  samples[0].adaptiveHistory.control=true;
+  const report=pairedSummary(samples,true).adaptiveHistory;
+  assert.equal(report.dailyChanges,null);
+  assert.equal(report.controls,1);
   samples[0].adaptiveHistory.profileGrowth++;
   assert.throws(()=>pairedSummary(samples,true),/profile breakdown/);
   samples[0].adaptiveHistory.profileGrowth--;
