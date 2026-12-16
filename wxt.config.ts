@@ -6,7 +6,9 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
   hooks: {
-    async 'build:publicAssets'(_, files) {
+    async 'build:publicAssets'(wxt, files) {
+      for (const {browser,relativeDest,contents} of JSON.parse(readFileSync('.generated/assets.json','utf8')))
+        if (browser===wxt.config.browser) files.push({relativeDest,contents});
       const { output } = await build({ input: 'core/auto.ts', platform: 'browser', write: false,
         tsconfig: false, output: { format: 'iife', minify: true } });
       const [chunk] = output;

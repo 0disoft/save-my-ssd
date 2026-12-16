@@ -50,7 +50,7 @@ for (const engine of ['chrome', 'firefox']) {
           registered.set(item.id, item);
         },
         unregisterContentScripts: async ({ ids }) => ids.forEach(id => registered.delete(id)),
-        executeScript: async params => { starts.push(params.args); },
+        executeScript: async params => { if(params.files){starts.push(params.files);return [{result:crypto.randomUUID()}]} starts.push(params.args); },
       },
     };
     const { source } = await worker(engine);
@@ -181,7 +181,7 @@ for (const engine of ['chrome', 'firefox']) {
       assert.equal(starts.at(-1)[2], null);
       await start({ ...tab, url: 'https://chatgpt.com/' });
       assert.equal(starts.at(-1)[2], 'draft-pilot/2/new-chat/delay-draft');
-      assert.equal(starts.at(-2)[0], starts.at(-1)[7]);
+      assert.match(starts.at(-2)[0],/^policies\/\d+\.js$/);
       assert.match(starts.at(-1)[7], /^[a-f0-9-]{36}$/);
       const approval = 'draft-pilot/2/new-chat/delay-draft';
       const lock = 'v1:block:' + approval;

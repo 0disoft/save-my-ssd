@@ -103,7 +103,9 @@ test('generic injection and Firefox package exclude the draft adapter', async ()
     assert.ok(!source.includes(marker));
     assert.ok(!source.includes(signatures[0].assetBase));
   }
-  assert.equal((await worker('chrome')).source.split(signatures[0].assetBase).length, 2);
+  assert.ok(!(await worker('chrome')).source.includes(signatures[0].assetBase));
+  const {readFile}=await import('node:fs/promises');
+  assert.ok((await readFile('.output/chrome-mv3/policies/0.js','utf8')).includes(signatures[0].assetBase));
 });
 
 test('a second reviewed route cannot borrow another grant or factory', () => {

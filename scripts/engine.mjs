@@ -1,14 +1,15 @@
 import { bindings, grant } from '../core/catalog.ts';
 import { entry, plan } from './policies.mjs';
+import {compact} from './compact.mjs';
 import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 // Each MAIN function must survive executeScript serialization without a closure.
-async function bundle(input, name, passive = false) {
+async function bundle(input, name, passive = false, minify = false) {
   const { output } = await build({
     transform: { define: { __NO_POLICY__: String(passive) } },
     input, write: false, platform: 'browser', tsconfig: false,
-    output: { format: 'iife', name, exports: 'default' },
+    output: { format: 'iife', minify, name, exports: 'default' },
   });
   const [chunk] = output;
   if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length || chunk.dynamicImports.length)
@@ -18,7 +19,7 @@ async function bundle(input, name, passive = false) {
 const common = await bundle('core/engine.ts', 'common');
 await mkdir('.generated', { recursive: true });
 const groups = plan(bindings);
-const stages = [], dispatch = [], fixtures = [];
+const stages = [], dispatch = [], fixtures = [], assets = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
   if (!catalog.length) {
@@ -38,12 +39,16 @@ for (const [i, group] of groups.entries()) {
   const name = 'stage' + i;
   const origin = JSON.stringify(group.origin);
   stages.push('export function ' + name + '(token) {' + adapter + ' return adapter(token); }');
-  dispatch.push('if (import.meta.env.BROWSER === ' + JSON.stringify(group.browser) + ' && origin === ' + origin + ') {' +
-    'const token = crypto.randomUUID(); await scripting.executeScript({target:{tabId},world:"MAIN",func:' +
-    name + ',args:[token]}); return token; }');
+  const filename='policies/'+i+'.js';
+  const packed=await bundle(src,'adapter',false,true);
+  const contents='(()=>{'+compact(packed)+'\nconst key=crypto.randomUUID();adapter(key);return key})()';
+  assets.push({browser:group.browser,relativeDest:filename,contents});
+  dispatch.push('if(import.meta.env.BROWSER==='+JSON.stringify(group.browser)+' && origin==='+origin+
+    ')return (await scripting.executeScript({target:{tabId},world:"MAIN",files:['+JSON.stringify(filename)+']}))[0]?.result??null;');
   if (group.browser === 'chrome')
     fixtures.push('if (location.origin === ' + origin + ') {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
 }
+await writeFile('.generated/assets.json',JSON.stringify(assets));
 // The review entry is deliberately outside the module graph of both packages.
 const trial = await bundle('core/review.ts', 'trial');
 await writeFile('.generated/review.js', `

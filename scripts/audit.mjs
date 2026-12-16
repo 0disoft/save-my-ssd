@@ -41,10 +41,13 @@ for (const engine of ['chrome', 'firefox']) {
       worker: graph.modules.some(file => relative(cwd, file).replaceAll('\\', '/') === name) }))
     .sort((a,b) => b.bytes - a.bytes);
   const total = scripts.reduce((sum,s) => sum + s.bytes, 0);
-  const site = graph.bytes + files['content-scripts/auto.js'].length;
+  const stages=groups.flatMap((g,i)=>g.browser===engine?['policies/'+i+'.js']:[]);
+  const lengths=stages.map(p=>files[p].length);
+  const passive=graph.bytes+files['content-scripts/auto.js'].length;
+  const site=passive+Math.max(0,...lengths);
   const injections=scripts.flatMap(({name})=>injectionSizes(name,Buffer.from(files[name]).toString('utf8')));
   const zip=readFileSync('.output/'+base+'-'+engine+'.zip').length;
-  sizes[engine] = { total, site, uiOnly: total - site, zip, injections, scripts };
+  sizes[engine] = { total, site, passive, uiOnly: total - passive - lengths.reduce((a,b)=>a+b,0), zip, injections, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
   for (const {name} of scripts) assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
   const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);
@@ -60,7 +63,7 @@ for (const engine of ['chrome', 'firefox']) {
   }
   const manifest = JSON.parse(read('manifest.json'));
   auditManifest(manifest, engine, pkg.version);
-  const required = new Set(['manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
+  const required = new Set([...stages,'manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
   for (const [size, path] of Object.entries(manifest.icons)) {
     const image = Buffer.from(files[path]);
     assert.equal(image.readUInt32BE(0), 0x89504e47);

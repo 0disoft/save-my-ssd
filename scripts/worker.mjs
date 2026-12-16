@@ -19,6 +19,7 @@ export async function worker(engine) {
 }
 
 export function injectionSizes(path,code){
+  if (/^policies\/\d+\.js$/.test(path)) return [{path,name:path,bytes:Buffer.byteLength(code),policy:true}];
   const {program,errors}=parseSync(path,code);
   assert.equal(errors.length,0);
   const names=new Set();
@@ -27,6 +28,6 @@ export function injectionSizes(path,code){
     const node=program.body.find(n=>n.type==='FunctionDeclaration' && n.id?.name===name);
     assert.ok(node,'Unresolved injection '+name);
     const source=code.slice(node.start,node.end);
-    return {path,name,bytes:Buffer.byteLength(source),policy:source.includes('save-my-ssd.draft.v5')};
+    return {path,name,bytes:Buffer.byteLength(source),policy:false};
   });
 }
