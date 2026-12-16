@@ -142,6 +142,22 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     }
   });
 
+  test(engine + ' account reset by key range cannot replay a pending conversation', async t=>{
+    const browser=await type.launch();
+    t.after(()=>browser.close());
+    const page=await browser.newPage();
+    await editor(page,path);
+    await start(page,engine);
+    await page.keyboard.insertText('account-a');
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    await page.evaluate(()=>write('range'));
+    assert.equal((await snapshot(page)).pilot.reason,'reset');
+    await page.evaluate(()=>{document.querySelector('div').textContent='account-b';});
+    await page.waitForTimeout(1100);
+    assert.equal(await page.evaluate(()=>calls),0);
+    assert.deepEqual(await page.evaluate(()=>read()),{});
+  });
+
   test(engine + ' trial send clears the draft and reset cannot replay an earlier edit', async t => {
     const browser = await type.launch();
     t.after(() => browser.close());

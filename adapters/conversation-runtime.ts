@@ -12,7 +12,7 @@ export function conversationScope(route: string) {
   const id = route.slice(route.lastIndexOf('/') + 1);
   return (drafts: object) => {
     const item = Object.getOwnPropertyDescriptor(drafts, id)?.value;
-    return location.href === route && navigation?.currentEntry?.id === generation && !!item && typeof item === 'object' &&
+    return !!generation && location.href === route && navigation?.currentEntry?.id === generation && !!item && typeof item === 'object' &&
       (Object.getPrototypeOf(item) === Object.prototype || Object.getPrototypeOf(item) === null);
   };
 }

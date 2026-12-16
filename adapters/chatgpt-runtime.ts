@@ -22,7 +22,8 @@ export function createDraftRuntime(stats: Snapshot, hooks: Hooks, now: () => num
   function resets(method: Method, store: IDBObjectStore, args: unknown[]) {
     return (method === 'clears' || method === 'deletes') && store.name === 'records' &&
       store.transaction.db.name === 'codex-browser-host' &&
-      (method === 'clears' || args[0] === 'codex.browser.persistedAtomState');
+      (method === 'clears' || args[0] === 'codex.browser.persistedAtomState' ||
+        args[0] instanceof IDBKeyRange && args[0].includes('codex.browser.persistedAtomState'));
   }
   return createScheduler(stats, hooks, now, route, matchTimer, isTarget, validRecord, resets);
 }
