@@ -1,4 +1,4 @@
-import { pressure } from './adaptive.ts';
+import { pressure, type Timing } from './adaptive.ts';
 import { counts, traffic } from './counters.ts';
 import type { Snapshot, Command } from './observer.ts';
 import type { Factory, PolicyHandle } from './registry.ts';
@@ -28,7 +28,7 @@ export default function observe(host: string, command: Command, approval?: strin
   if (command !== 'start' && command !== 'compare') return null;
   if (['v2','v3','v4','v5','v6'].some(v => Reflect.has(scope, Symbol.for('save-my-ssd.observer.' + v)))) throw Error('Reload after update');
 
-  const policy: { create: Factory; route?: string; enable: boolean } =
+  const policy: { create: Factory; timing?: Timing; route?: string; enable: boolean } =
     (load && load(approval)) ?? { create: () => passive, enable: false };
   const stats: Snapshot = {
     light: light && command !== 'compare',
@@ -43,7 +43,7 @@ export default function observe(host: string, command: Command, approval?: strin
   };
   const now = () => Math.floor(performance.now());
   const started = now();
-  const gate = adaptive && automatic && light && policy.enable ? pressure(now, limit) : undefined;
+  const gate = adaptive && automatic && light && policy.enable ? pressure(now, limit, policy.timing) : undefined;
   // The control uses identical size sampling, but never takes a timer lock.
   if (gate && summaryEvent && limit === -1) stats.pilot.state = 'off';
   const registry = createHooks(stats, gate);

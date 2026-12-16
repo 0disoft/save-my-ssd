@@ -1,4 +1,4 @@
-import {chatRuntime,chatContract} from '../adapters/chatgpt-contract.ts';
+import {services} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
 import { conversationUrl, routeKey } from '../adapters/conversation.ts';
@@ -58,8 +58,10 @@ export function plan(bindings) {
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
     const conversation = p.url === conversationUrl && p.scope === 'conversation';
-    const expected = chatRuntime(p);
-    if (binding.contract !== chatContract || runtime !== expected.runtime || factory !== expected.factory)
+    const service = services.get(url.origin);
+    if (!service) throw Error('Unknown policy route');
+    const expected = service.resolve(p);
+    if (binding.contract !== service.contract || runtime !== expected.runtime || factory !== expected.factory)
       throw Error('Invalid route or factory evidence');
     const key = p.browser + ':' + url.href;
     if (!['chrome','firefox'].includes(p.browser) || url.protocol !== 'https:' || url.href !== p.url ||
@@ -97,11 +99,20 @@ export function plan(bindings) {
   return [...groups.values()];
 }
 
+export function timingTuple(c) {
+  const [medium,maximum]=c.allowedDelaysMs;
+  const tuple=[c.nativeDelayMs,medium,maximum,c.maximumExtraDelayMs,c.minimumWriteBytes];
+  if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
+    !(tuple[0]<medium && medium<maximum && maximum<=1000 && maximum<=tuple[3] && tuple[3]<=3000))
+    throw Error('Invalid timing contract');
+  return tuple;
+}
 export function entry(items) {
   const imports = ["import stage from '../core/runtime.ts'"];
-  const routes = items.map(({ policy, runtime, factory }, i) => {
+  const routes = items.map(({ policy, runtime, factory, contract }, i) => {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
-    return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ']';
+    const timing=timingTuple(contract);
+    return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);
   if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");

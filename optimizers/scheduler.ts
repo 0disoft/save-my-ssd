@@ -31,7 +31,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
 
   function activate() {
     if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= 1000) ||
-        (gate && (nativeMs !== 250 || delayMs !== 1000))) return pause('scheduler');
+        (gate && (nativeMs !== gate.native || delayMs !== gate.maximum))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();
     const clear = window.clearTimeout, set = window.setTimeout;

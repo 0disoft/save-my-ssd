@@ -6,6 +6,10 @@ import type { OptimizationPolicy } from './registry.ts';
 
 export { routeKey } from '../adapters/conversation.ts';
 
+// Explicit origin registry. A new service supplies its own contract and
+// resolver, never an arbitrary runtime path from the review report.
+export const services = new Map([['https://chatgpt.com',{contract:chatContract,resolve:chatRuntime}]]);
+
 // Build input only. WXT substitutes the target's validated public metadata.
 export const bindings = [draftPolicy,...candidates].map(policy => ({
   policy, contract:chatContract, ...chatRuntime(policy),

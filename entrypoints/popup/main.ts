@@ -1,6 +1,6 @@
 import { id, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
-import { sites, siteFor } from '../../sites';
+import { names, type Host } from '../../sites';
 import { webSite } from '../../adapters/generic';
 import { showPolicy } from './policy';
 import { control, type Command, type Snapshot } from '../../core/observer';
@@ -164,8 +164,8 @@ async function refresh(command: Command = 'read') {
       import.meta.env.BROWSER, tab,
     );
     const site = tab.url && webSite(tab.url);
-    const known = tab.url && siteFor(tab.url);
-    if ('host' in result) setText('site', known ? sites[known].name : result.host);
+    const known = site && site.protocol === 'https:' && site.host as Host;
+    if ('host' in result) setText('site', known && Object.hasOwn(names,known) ? names[known] : result.host);
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
     const policy = policyFor(tab.url, import.meta.env.BROWSER);
