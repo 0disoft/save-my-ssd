@@ -123,6 +123,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         } catch { pause('scheduler'); }
         if (!match || pilot.state !== 'active') return original();
         if (pending.size >= 2) { pause('scheduler'); return original(); }
+        const owner = editor;
         const started = now();
         const run = (cancelled = false) => {
           if (!pending.delete(id)) return;
@@ -139,6 +140,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           }
           // A delayed callback must never read a different conversation's editor.
           if (location.href !== route) return pause('navigation');
+          if (!owner?.isConnected || editor !== owner) return pause('editor');
           lastRun++;
           try { apply(fn, window, []); } catch (error) { pause('callback'); throw error; }
           if (stats.running && pilot.state === 'active') watchdog.arm();

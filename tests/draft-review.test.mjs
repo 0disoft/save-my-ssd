@@ -179,6 +179,46 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     }
   });
 
+  test(engine + ' existing draft does not replay into a replacement editor; button send flushes first',async t=>{
+    const browser=await type.launch();
+    t.after(()=>browser.close());
+    const page=await browser.newPage();
+    await editor(page,path);
+    // Force the detached callback path even on engines that flush blur
+    // synchronously while the old node is still attached.
+    await page.evaluate(()=>addEventListener('blur', e=>e.stopImmediatePropagation(),true));
+    await start(page,engine);
+    await page.keyboard.insertText('previous editor');
+    assert.equal((await snapshot(page)).pilot.pending,1);
+    await page.evaluate(()=>{
+      const old=document.querySelector('div');
+      old.replaceWith(old.cloneNode(false));
+    });
+    await page.waitForTimeout(1100);
+    const state=await snapshot(page,true);
+    assert.equal(state.pilot.reason,'editor');
+    assert.equal(state.pilot.pending,0);
+    assert.equal(await page.evaluate(()=>calls),0);
+    await editor(page,path);
+    await start(page,engine);
+    await page.evaluate(()=>{
+      const button=document.createElement('button');
+      document.body.append(button);
+      button.onclick=()=>{
+        window.beforeSend=calls;
+        document.querySelector('div').textContent='';
+        P();
+      };
+    });
+    await page.keyboard.insertText('click send');
+    await page.locator('button').click();
+    await page.evaluate(()=>saved);
+    assert.equal(await page.evaluate(()=>beforeSend),1);
+    assert.equal((await snapshot(page,true)).pilot.pending,0);
+    await editor(page,path);
+    assert.equal(await page.locator('div').textContent(),'');
+  });
+
   test(engine + ' candidates stop on schema drift, offline and other tabs', { timeout: 35000 }, async t => {
     const browser = await type.launch();
     t.after(() => browser.close());

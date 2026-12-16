@@ -127,7 +127,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
-  if (stats.running && stats.intact && pilot.state === 'active')
+  if (stats.running && pilot.state === 'active')
     setText('status', pilot.pending ? labelText('timing') : labelText('native'));
 }
 
