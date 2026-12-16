@@ -193,7 +193,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
   function comparable() {
     return schemaKnown && (pilot.state === 'off' ||
-      (pilot.state === 'active' && !pilot.pending && lastRun > 0 && committedRun === lastRun));
+      (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && committedRun === lastRun));
   }
   return { stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
 }

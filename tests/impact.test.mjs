@@ -231,3 +231,37 @@ test('automatic holdouts match 1:4 without pooling fixed or detailed sessions',(
   assert.equal(assessment.verdict,'effective');
   assert.equal(compare([row,row,row]).matched,0);
 });
+
+test('a short or sparse holdout cannot erase a stop or soften decision',()=>{
+  for(const [n,limit] of [[15,0],[14,500]]){
+    const rows=Array.from({length:3},()=>{
+      let row;
+      for(let i=0;i<4;i++){
+        row=include(row,monitor,normal,draftPolicy);
+        row=include(row,{...pilot,lightSessions:1},{...normal,writes:n,requests:n},draftPolicy);
+      }
+      return row;
+    });
+    for(const durationMs of [5000,20000]){
+      rows[0]=include(rows[0],{...monitor,lightSessions:1,durationMs},normal,draftPolicy);
+      const result=comparePolicy(rows,draftPolicy,'',false,true);
+      assert.equal(result.limit,limit);
+      assert.equal(result.matched,12);
+      assert.equal(result.control,false);
+    }
+  }
+});
+test('assigned arm includes noninterventions, keeping the intervention series separate',()=>{
+  let row;
+  for(let i=0;i<4;i++){
+    row=include(row,{...monitor,lightSessions:1},normal,draftPolicy);
+    row=include(row,{...pilot,lightSessions:1},extra,draftPolicy);
+    row=include(row,{...pilot,lightSessions:1,adjusted:0},normal,draftPolicy);
+  }
+  const group=Object.values(row.groups)[0];
+  assert.equal(group.adaptive.sessions,4);
+  assert.equal(group.assigned.sessions,8);
+  const result=comparePolicy([row,row,row],draftPolicy,'',false,true);
+  assert.equal(result.control,true);
+  assert.equal(result.result.adjusted,.625);
+});
