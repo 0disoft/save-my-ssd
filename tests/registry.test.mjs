@@ -184,15 +184,31 @@ test('build evidence cannot cross browsers, revisions, asset builds or fixture b
     const row = { engine:p.browser, scope:p.scope, date:p.reviewed, source:'live', accounts:2,
       signature:createHash('sha256').update(JSON.stringify(binding.signatures[0])).digest('hex'),
       loggedIn:true, allBuildChecks:true, before:100, after:80, failureDelta:0, netBenefit:true,
-      unsupportedAdjustments:0, background:pass, restore:pass, reload:pass, close:pass, send:pass,
+      ime:pass,paste:pass,delete:pass,offline:pass,tabs:pass,unsupportedAdjustments:0, background:pass, restore:pass, reload:pass, close:pass, send:pass,
       conversation:pass, account:pass };
     const review = {fingerprint:fingerprint(binding),builds:[row]};
     assert.ok(reviewedBuilds({...binding,review}));
     for (const patch of [{accounts:1},{source:'fixture'},{loggedIn:false},{signature:'other'},
-      {scope:'other'},{engine:'other'},{date:'2000-01-01'},{send:null},{after:81}]) {
+      {scope:'other'},{engine:'other'},{date:'2000-01-01'},{send:null},{ime:null},{offline:{trials:1,mismatches:1}},{after:81}]) {
       assert.ok(!reviewedBuilds({...binding,review:{...review,builds:[{...row,...patch}]}}));
     }
     assert.ok(!reviewedBuilds({...binding,policy:{...p,revision:'next'},review}));
     assert.ok(!reviewedBuilds({...binding,signatures:[...binding.signatures,...binding.signatures],review}));
   }
+});
+
+test('resource drift inventory exposes counts only, never observed URLs',async()=>{
+  const {inventory}=await import('../benchmarks/assets.mjs');
+  const {signatures}=bindings[0];
+  const scan=async urls=>inventory({evaluate:(fn,args)=>runInNewContext('('+fn+')(args)',{
+    document:{scripts:[]},performance:{getEntriesByType:()=>urls.map(name=>({name}))},args
+  })},signatures);
+  const rule=signatures[0];
+  assert.equal((await scan([]))[0].status,'unknown');
+  assert.equal((await scan([rule.assetBase+'new.js']))[0].status,'review-needed');
+  const urls = [rule.scheduler,rule.update,rule.draft,...rule.callers].map(x=>x.split('.js:')[0]+'.js');
+  const [seen]=await scan(urls);
+  assert.equal(seen.status,'assets-present');
+  assert.equal(seen.found,new Set(urls).size);
+  assert.ok(!JSON.stringify(seen).includes('https:'));
 });

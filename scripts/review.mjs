@@ -8,7 +8,7 @@ for (const binding of bindings) {
   console.log(JSON.stringify({
     approval: grant(policy), engine:policy.browser, scope:policy.scope,
     status: !policy.enabled ? 'disabled' : reviewedBuilds(binding) ? 'reviewed' : 'legacy',
-    fingerprint:fingerprint(binding),
+    contract:binding.contract, fingerprint:fingerprint(binding),
     signatures:signatures.map(rule=>hash(JSON.stringify(rule))),
   }));
 }

@@ -1,3 +1,5 @@
+import {inventory} from './assets.mjs';
+import {bindings} from '../core/catalog.ts';
 // Disposable empty contexts only. No account, existing thread, or saved profile.
 import { chromium, firefox } from 'playwright';
 import { observePage } from '../.generated/observer.js';
@@ -21,6 +23,8 @@ for (const [engine, type] of [['chrome', chromium], ['firefox', firefox]]) {
     try {
       await page.keyboard.type(prompt,{delay:180});
       await page.waitForTimeout(2200);
+      result.assets = await inventory(page, bindings.find(b=>b.policy.browser===engine &&
+        b.policy.scope==='new-chat').signatures);
       Object.assign(result,await page.evaluate(async () => {
         const s = window[Symbol.for('save-my-ssd.observer.v7')](false);
         return {puts:s.indexedDB.sets,completed:s.committed,local:s.localStorage.sets,

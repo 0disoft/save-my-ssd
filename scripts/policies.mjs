@@ -1,3 +1,4 @@
+import {chatRuntime,chatContract} from '../adapters/chatgpt-contract.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
 import { conversationUrl, routeKey } from '../adapters/conversation.ts';
@@ -21,8 +22,8 @@ export function geckoReady(review) {
 
 // A review applies to one engine, route, code path and exact asset builds.
 // Include shared matchers even when only a thin route factory is registered.
-export function fingerprint({policy:p,runtime,factory,signatures}) {
-  const files = new Set([runtime,'adapters/chatgpt.ts','adapters/chatgpt-runtime.ts',
+export function fingerprint({policy:p,runtime,factory,signatures,contract}) {
+  const files = new Set([runtime,...contract.dependencies,
     'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts',
     'optimizers/lifecycle.ts','core/engine.ts','core/lifecycle.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
   if (p.scope === 'conversation' || p.browser === 'firefox') {
@@ -30,7 +31,7 @@ export function fingerprint({policy:p,runtime,factory,signatures}) {
     files.add('adapters/conversation.ts');
   }
   const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
-  return hash(JSON.stringify([grant(p),p.reviewed,factory,signatures,code]));
+  return hash(JSON.stringify([grant(p),p.reviewed,factory,contract,signatures,code]));
 }
 
 export function reviewedBuilds(binding) {
@@ -44,6 +45,8 @@ export function reviewedBuilds(binding) {
     r.source === 'live' && r.accounts >= 2 && Number.isSafeInteger(r.accounts) &&
     r.unsupportedAdjustments === 0 && r.send?.mismatches === 0 &&
     Number.isSafeInteger(r.send.trials) && r.send.trials > 0 &&
+    ['ime','paste','delete','offline','tabs'].every(k => Number.isSafeInteger(r[k]?.trials) &&
+      r[k].trials > 0 && r[k].mismatches === 0) &&
     qualified(r,p.scope === 'conversation') && (p.browser !== 'firefox' || geckoReady(r))));
 }
 
@@ -54,14 +57,10 @@ export function plan(bindings) {
     if (p.enabled === false) continue;
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
-    const firefox = p.browser === 'firefox';
-    const conversation = p.url === conversationUrl && p.scope === 'conversation' &&
-      (firefox ? runtime === 'adapters/firefox-runtime.ts' && factory === 'createFirefoxConversation'
-        : runtime === 'adapters/conversation-runtime.ts' && factory === 'createConversation');
-    if (url.origin === 'https://chatgpt.com' && firefox && !conversation &&
-        (url.pathname !== '/' || url.href !== url.origin + '/' || p.scope !== 'new-chat' ||
-          runtime !== 'adapters/firefox-runtime.ts' || factory !== 'createFirefoxDraft'))
-      throw Error('Invalid Firefox policy route');
+    const conversation = p.url === conversationUrl && p.scope === 'conversation';
+    const expected = chatRuntime(p);
+    if (binding.contract !== chatContract || runtime !== expected.runtime || factory !== expected.factory)
+      throw Error('Invalid route or factory evidence');
     const key = p.browser + ':' + url.href;
     if (!['chrome','firefox'].includes(p.browser) || url.protocol !== 'https:' || url.href !== p.url ||
         url.username || url.password || (!conversation && (url.pathname.includes(':') || p.scope === 'conversation' ||
