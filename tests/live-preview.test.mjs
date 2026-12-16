@@ -56,3 +56,14 @@ test('current ChatGPT beforeinput timers are gated and flushed without claiming 
  assert.equal(s.pilot.confirmed,false);
  assert.equal(await page.evaluate(()=>readDraft()),'ab');
 });
+
+
+test('preview deployments cannot ship or transfer consent across contracts',async()=>{
+ const {plan}=await import('../scripts/policies.mjs');
+ for(const {items} of previewGroups){
+   assert.throws(()=>plan(items),/deployment/);
+   const p=items[0].policy;
+   for(const patch of [{risk:'unknown'},{channel:'stable'},{storage:'unknown'},{revision:'99'},{action:'other'}])
+     assert.notEqual(grant(p),grant({...p,...patch}));
+ }
+});

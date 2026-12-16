@@ -1,6 +1,10 @@
 import {createScheduler} from '../optimizers/scheduler.ts';
 import type {Factory} from '../core/registry.ts';
 
+export const geminiRule={
+  assetBase:'https://gemini.gstatic.com/',scheduler:'Rvf:4742:233',update:'awf:4750:77',
+  draft:'Object.next:4752:202',callers:['2762595136'],callback:'()=>{a.oa=void 0;Mvf(a)}'
+};
 export function geminiTimer(stack:string,fn:string) {
   if(fn!=='()=>{a.oa=void 0;Mvf(a)}')return false;
   const frames=stack.split('\n');

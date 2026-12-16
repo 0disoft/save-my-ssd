@@ -51,7 +51,7 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 ## Firefox 서명 준비와 업데이트
 
-1. npm run verify 성공 후 .output/verified/save-my-ssd-1.52.1/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
+1. npm run verify 성공 후 .output/verified/save-my-ssd-1.53.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
 2. 기존 검증 폴더에 v1.42.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
 3. 별도 출시 시 기존 확장 ID save-my-ssd@save-my-ssd.local을 유지하고 버전을 높입니다. Firefox ZIP을 제출 대상으로, 소스 ZIP과 BUILD.txt를 검토 자료로 사용합니다. 검증 명령은 외부 제출이나 서명을 수행하지 않습니다.
 4. 서명본은 전용 프로필에서 기존 서명본 위에 설치하고 재시작 후 버전, 사이트 권한, 설정과 자동 실행을 다시 확인합니다. 문제 발생 시 사이트 자동 실행을 끄고 이전 검증 코드로 더 높은 버전을 빌드해 재서명합니다.

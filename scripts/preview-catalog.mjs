@@ -1,11 +1,14 @@
-import {chatContract} from '../adapters/chatgpt-contract.ts';
-import {draftPolicy} from '../adapters/chatgpt.ts';
+import {previewCatalog,grant,bindings} from '../core/catalog.ts';
+import {timingTuple} from './policies.mjs';
 
-export const previewGroups=['https://chatgpt.com/','https://gemini.google.com/app'].map((url,i)=>{
-  const policy={...draftPolicy,url,id:i?'gemini-preview':'chat-preview',revision:'1',
-    storage:i?'localStorage':'indexedDB',reviewed:'2026-12-17',evidence:'benchmarks/ego-llm-v1.52.md'};
-  const contract=i?{...chatContract,storage:'localStorage',completion:'return',
-    nativeDelayMs:300,allowedDelaysMs:[600,900],minimumWriteBytes:4096}:chatContract;
-  return {browser:'chrome',origin:new URL(url).origin,items:[{policy,contract,
-    factory:i?'createLiveGemini':'createLiveChat',runtime:i?'adapters/live-gemini.ts':'adapters/live-chat.ts'}]};
+const seen=new Set(bindings.map(b=>grant(b.policy)));
+export const previewGroups=previewCatalog.bindings.filter(b=>b.channel==='preview').map(item=>{
+  const {policy,contract,signatures}=item;
+  timingTuple(contract);
+  const origin=new URL(policy.url).origin;
+  if(seen.has(grant(policy)) || seen.has(origin) || !signatures.length ||
+    policy.browser!=='chrome'||policy.scope!=='new-chat') throw Error('Unsafe preview');
+  seen.add(origin);
+  seen.add(grant(policy));
+  return {browser:policy.browser,origin,items:[item]};
 });

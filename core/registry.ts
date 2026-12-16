@@ -13,6 +13,8 @@ export interface OptimizationPolicy {
   browser: string;
   url: string;
   enabled: boolean;
+  channel?: 'stable'|'candidate'|'preview'|'suspended';
+  risk?: 'observed'|'synchronous';
   storage?: 'indexedDB'|'localStorage';
 }
 

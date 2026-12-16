@@ -57,6 +57,8 @@ export function plan(bindings) {
   for (const binding of bindings) {
     const { policy: p, runtime, factory, signatures, review } = binding;
     if (p.enabled === false) continue;
+    if (p.channel && p.channel!=='stable' || binding.channel && binding.channel!=='stable')
+      throw Error('Invalid deployment route evidence');
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
     const conversation = p.url === conversationUrl && p.scope === 'conversation';

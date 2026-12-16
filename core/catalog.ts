@@ -1,3 +1,5 @@
+import {liveRules} from '../adapters/live-chat.ts';
+import {geminiRule} from '../adapters/live-gemini.ts';
 import { chatRuntime, chatContract } from '../adapters/chatgpt-contract.ts';
 import { draftPolicy, signatures } from '../adapters/chatgpt.ts';
 import { firefoxSignatures } from '../adapters/firefox-runtime.ts';
@@ -36,7 +38,11 @@ export function catalog(entries: readonly (readonly [string, Service])[]) {
     return routes.map(policy => {
       if (new URL(policy.url).origin !== origin) throw Error('Cross-origin route');
       if ((policy.storage??'indexedDB')!==contract.storage) throw Error('Wrong policy storage');
-      return {policy,contract,...service.resolve(policy),signatures:service.rules(policy)};
+      const channel=policy.channel ?? (policy.enabled?'stable':'candidate');
+      if(policy.enabled !== (channel==='stable'||channel==='preview') || policy.action!=='delay-draft' ||
+        !/^\d+$/.test(policy.revision) || (channel==='preview' && policy.risk!==(contract.storage==='indexedDB'?'observed':'synchronous')))
+        throw Error('Invalid deployment');
+      return {channel,policy,contract,...service.resolve(policy),signatures:service.rules(policy)};
     });
   });
   return {services,bindings};
@@ -48,8 +54,28 @@ export const {services, bindings} = catalog([['https://chatgpt.com',{
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled);
 
 export function grant(p: OptimizationPolicy) {
+  if(p.risk || p.channel==='preview' || p.storage==='localStorage')
+    return 'v3:'+JSON.stringify([p.channel??'stable',p.browser,p.url,p.id,p.revision,p.scope,p.action,p.storage,p.risk]);
   // Pin the pre-1.6 alias to the original tuple, including locks and impact cohorts.
   const key = JSON.stringify([p.browser, p.url, p.id, p.revision, p.scope, p.action]);
   return key === '["chrome","https://chatgpt.com/","draft-pilot","2","new-chat","delay-draft"]'
     ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
 }
+
+
+const trial={...draftPolicy,channel:'preview',revision:'2',reviewed:'2026-12-17',
+  evidence:'benchmarks/preview-v1.52.1.md'} as const;
+export const previewCatalog=catalog([
+  ['https://chatgpt.com',{
+    contract:chatContract, rules:()=>liveRules,
+    resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
+    routes:[{...trial,id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+  }],
+  ['https://gemini.google.com',{
+    contract:{...chatContract,storage:'localStorage',completion:'return',
+      dependencies:['adapters/preview-route.ts','adapters/live-gemini.ts'],
+      nativeDelayMs:300,allowedDelaysMs:[600,900],minimumWriteBytes:4096},
+    rules:()=>[geminiRule],resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
+    routes:[{...trial,id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
+  }],
+]);
