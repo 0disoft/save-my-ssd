@@ -237,3 +237,10 @@ test('resource presence and idle writes alone never grant timing',async()=>{
   for(const patch of [{editor:'other'},{authenticated:false},{assets:[]},{phases:[probe.phases[0]]}])
     assert.equal(assess({...probe,...patch}).readyForTrial,false);
 });
+
+test('manual trials refuse non-conversation and unverified Firefox routes before editing',async()=>{
+ const {conversationTrial}=await import('../benchmarks/conversation.mjs');
+ await assert.rejects(conversationTrial({url:()=>p.url},'chrome',true),/Invalid/);
+ await assert.rejects(conversationTrial({url:()=>p.url+'c/aaaaaaaa-1111-4222-8333-aaaaaaaaaaaa',
+   evaluate:async()=>[]},'firefox',true),/Unverified/);
+});

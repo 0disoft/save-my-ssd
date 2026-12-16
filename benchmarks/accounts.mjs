@@ -1,4 +1,5 @@
 // Interactive baseline only. No credentials, real IDs, URLs or draft text in output.
+import {conversationTrial} from './conversation.mjs';
 import {createInterface} from 'node:readline/promises';
 import {chromium,firefox} from 'playwright';
 import {routeKey,conversationUrl} from '../adapters/conversation.ts';
@@ -22,6 +23,15 @@ try {
   await confirm('Log into test account A and open a disposable existing chat with an empty composer.');
   const url=page.url();
   if(routeKey(url)!==conversationUrl || !await exact('') || page.url()!==url) throw Error();
+  if(process.argv.includes('--compare')){
+    await confirm('Compare baseline and adaptive drafts in this blank test chat? No trial text is sent.');
+    result.runs=[];
+    for (const active of [false,true]){
+      const row=await conversationTrial(page,engine,active);
+      result.runs.push(row);
+      if(!row.valid || page.url()!==url || !await exact('')) throw Error();
+    }
+  }
   const marker='SSD trial '+crypto.randomUUID();
   await box.fill(marker);
   if(!await exact(marker)||page.url()!==url) throw Error();

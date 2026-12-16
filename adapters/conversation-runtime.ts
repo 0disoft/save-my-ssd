@@ -9,10 +9,11 @@ export function conversationScope(route: string) {
   // A → B → A may leave the same URL with a new navigation entry.
   const navigation = (window as Window & {navigation?:{currentEntry?:{id?:string}}}).navigation;
   const generation = navigation?.currentEntry?.id;
+  const documentAtStart = document;
   const id = route.slice(route.lastIndexOf('/') + 1);
   return (drafts: object) => {
     const item = Object.getOwnPropertyDescriptor(drafts, id)?.value;
-    return !!generation && location.href === route && navigation?.currentEntry?.id === generation && !!item && typeof item === 'object' &&
+    return document === documentAtStart && !!generation && location.href === route && navigation?.currentEntry?.id === generation && !!item && typeof item === 'object' &&
       (Object.getPrototypeOf(item) === Object.prototype || Object.getPrototypeOf(item) === null);
   };
 }
