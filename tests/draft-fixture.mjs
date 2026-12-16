@@ -3,7 +3,8 @@ import { draftRule as originalRule } from '../adapters/chatgpt.ts';
 // Synthetic scripts with call sites at the reviewed positions. No site code or account data.
 function script(frames) {
   const lines = [];
-  for (const [frame, prefix, call] of frames) {
+  // A minified build can put the caller earlier on the same line.
+  for (const [frame, prefix, call] of frames.sort(([a],[b])=>Number(a.split(':').at(-1))-Number(b.split(':').at(-1)))) {
     const [, line, column] = frame.match(/:(\d+):(\d+)$/);
     const before = (lines[line - 1] || '') + prefix;
     lines[line - 1] = before.padEnd(Number(column) - 1) + call + '}';

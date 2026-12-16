@@ -1,0 +1,64 @@
+// Packaged extension smoke checks on intercepted pages, no live account.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,cp,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openPopup} from '../tests/chromium.mjs';
+import {setupDraftFixture} from '../tests/draft-fixture.mjs';
+import {currentDraft} from '../adapters/live-chat.ts';
+import {previewGroups} from '../scripts/preview-catalog.mjs';
+
+for (const {origin} of previewGroups) test('opt-in preview registration at '+origin,async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sms-preview-'));
+  let close;
+  t.after(async()=>{try{await close?.();}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
+  await cp('.output/preview/chrome-mv3',dir,{recursive:true});
+  const path=join(dir,'manifest.json');
+  const manifest=JSON.parse(await readFile(path,'utf8'));
+  assert.match(manifest.name,/Preview/);
+  assert.equal(manifest.host_permissions,undefined);
+  manifest.host_permissions=[origin+'/*'];
+  await writeFile(path,JSON.stringify(manifest));
+  const chat=origin==='https://chatgpt.com';
+  const open=async p=>{
+    if(chat)await setupDraftFixture(p,currentDraft);
+    else {
+      await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
+      await p.goto(origin+'/app?hl=ko');
+    }
+  };
+  const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},open,dir);
+  await evaluatePopup('');
+  assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
+  await evaluatePopup(`
+    const quick=document.querySelector('#quick');
+    if(!quick.offsetWidth) throw Error('No timing consent');
+    quick.click();
+    while(document.querySelector('#mode').disabled)await new Promise(r=>setTimeout(r,30));
+  `);
+  await open(page);
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.targetOnly,null,{timeout:6000});
+  await page.locator('div').focus();
+  if(chat){
+    await page.evaluate(async()=>{
+      window.k=()=>{window.saved=write('save',document.querySelector('div').textContent)};
+      for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
+    });
+  }else{
+    await page.evaluate(()=>{
+      localStorage.setItem('other','unchanged');
+      for(let i=0;i<3;i++)localStorage.setItem('gemini_chat_drafts_1','x'.repeat(8192));
+    });
+  }
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active',null,{timeout:3000});
+  await page.keyboard.type('ab');
+  const snap=()=>page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](false));
+  if(chat)assert.equal((await snap()).pilot.adjusted,1);
+  else {
+    assert.equal((await snap()).pilot.writes,3);
+    assert.equal((await snap()).localStorage.sets,3);
+    await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_2','changed'));
+    assert.equal((await snap()).pilot.reason,'reset');
+  }
+});

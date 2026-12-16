@@ -49,7 +49,10 @@ for (const engine of ['chrome', 'firefox']) {
   const zip=readFileSync('.output/'+base+'-'+engine+'.zip').length;
   sizes[engine] = { total, site, passive, uiOnly: total - passive - lengths.reduce((a,b)=>a+b,0), zip, injections, scripts };
   const read = name => Buffer.from(files[name]).toString('utf8');
-  for (const {name} of scripts) assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
+  for (const {name} of scripts) {
+    assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
+    assert.doesNotMatch(read(name),/chat-preview|gemini-preview|gemini_chat_drafts_|878089\.1e32d88eec/, 'Preview leaked into '+name);
+  }
   const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);
   const markers = items => new Set(items.flatMap(({ policy, signatures }) =>
     [policy.evidence, ...signatures.map(s => s.assetBase)].filter(Boolean)));

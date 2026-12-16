@@ -48,5 +48,5 @@ v1.20에서 예약 지연 계산을 공통 실행기에 통합했습니다. 간�
 
 기존 실험에 대응하는 승인 키와 signatures 배열의 JSON SHA-256입니다. v1.12에서 기존 실행기의 경로·팩토리 이름·LF 기준 파일 SHA-256을 덧붙였습니다. v1.18에서 기존 예약·잠금·복구 로직을 optimizers/scheduler.ts로 옮겨 두 파일의 해시를 함께 기록합니다. 기존 대상, 호출 서명, 승인과 예약 간격은 유지합니다. 이 변경으로 실사이트를 다시 검증한 것은 아닙니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 5eb12d3899c26fc84b22895889a5ad1057315402148fb042e481ec7fb89b364b optimizers/scheduler.ts 72cf410b3f7e7066c7086f1a06749ecdada1915834f2907c9f31bf87771ca8a8
-    runtime-v1 5acce9cea3542f382c130b035d3a9a0d7d856b7d1133ae909b319486b822cd24
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime f7abc4c8b3a034052eda8714478e29b7aff7f6acb05c5e8cd45fe0fd0f1b74df optimizers/scheduler.ts 2eeaec36c4f573261a8bcce89c56095e518e626ec23db1488f09c37cce1b55b1
+    runtime-v1 3f62e1887d8deea34510987abc5b3508b647c243d8d731ca5af8cd6679317263

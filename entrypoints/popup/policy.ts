@@ -45,6 +45,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     quick.onclick = () => {
       if (quick.hidden) return;
       mode.value = 'adaptive';
+      mode.dispatchEvent(new Event('change'));
       choices.querySelector('input')!.checked = true;
       apply.disabled = false;
       apply.click();

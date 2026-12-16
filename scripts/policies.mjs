@@ -111,7 +111,7 @@ export function timingTuple(c) {
     throw Error('Invalid timing contract');
   return tuple;
 }
-export function entry(items) {
+export function entry(items, preview = false) {
   const imports = ["import stage from '../core/runtime.ts'"];
   const routes = items.map(({ policy, runtime, factory, contract }, i) => {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
@@ -119,6 +119,7 @@ export function entry(items) {
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);
-  if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");
-  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template ? ',routeKey' : '') + ')\n';
+  if (preview) imports.push("import {previewRoute as routeKey} from '../adapters/preview-route.ts'");
+  else if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");
+  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template || preview ? ',routeKey' : '') + ')\n';
 }

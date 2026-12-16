@@ -18,23 +18,25 @@ async function bundle(input, name, passive = false, minify = false) {
 }
 const common = await bundle('core/engine.ts', 'common');
 await mkdir('.generated', { recursive: true });
-const groups = plan(bindings);
+const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
+const prefix=trialBuild?'preview-':'';
+const groups = trialBuild?(await import('./preview-catalog.mjs')).previewGroups:plan(bindings);
 const stages = [], dispatch = [], fixtures = [], assets = [];
 for (const browser of ['chrome','firefox']) {
   const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
   if (!catalog.length) {
     const engine = await bundle('core/engine.ts', 'common', true);
-    await writeFile('.generated/'+browser+'-passive.js',
+    await writeFile('.generated/'+prefix+browser+'-passive.js',
       'export function observePage(...args){'+engine+' return common(...args)} export {observePage as observe};export async function stage(){return null}');
   }
-  await writeFile('.generated/' + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
+  await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({ ...p, approval: grant(p) }))) +
-    (catalog.some(p => p.scope === 'conversation')
+    (trialBuild ? ";export {previewRoute as routeKey} from '../adapters/preview-route.ts'" : catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }
 for (const [i, group] of groups.entries()) {
-  const src = './.generated/policy-' + i + '.ts';
-  await writeFile(src, entry(group.items));
+  const src = './.generated/'+prefix+'policy-' + i + '.ts';
+  await writeFile(src,entry(group.items,trialBuild));
   const adapter = await bundle(src, 'adapter');
   const name = 'stage' + i;
   const origin = JSON.stringify(group.origin);
@@ -48,7 +50,7 @@ for (const [i, group] of groups.entries()) {
   if (group.browser === 'chrome')
     fixtures.push('if (location.origin === ' + origin + ') {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
 }
-await writeFile('.generated/assets.json',JSON.stringify(assets));
+await writeFile('.generated/'+prefix+'assets.json',JSON.stringify(assets));
 // The review entry is deliberately outside the module graph of both packages.
 const trial = await bundle('core/review.ts', 'trial');
 await writeFile('.generated/review.js', `
@@ -59,7 +61,7 @@ export function review(browser, ...args) { ${common}
 }
 `);
 // The composed entry is for standalone fixtures only. WXT removes it from both workers.
-await writeFile('.generated/observer.js', `
+await writeFile('.generated/'+prefix+'observer.js', `
 export function observePage(...args) { ${common}
   return common(...args);
 }
@@ -75,7 +77,7 @@ export function observe(...args) { ${common}
   return common(...args);
 }
 `);
-await writeFile('.generated/observer.d.ts', `
+if(!trialBuild) await writeFile('.generated/observer.d.ts', `
 ${groups.map((_,i) => "import './policy-" + i + ".ts';").join('\n')}
 export { default as observe, default as observePage } from '../core/engine.ts';
 export function stage(api: typeof browser.scripting, tabId: number, origin: string): Promise<string | null>;

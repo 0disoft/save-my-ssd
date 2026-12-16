@@ -1,0 +1,22 @@
+// Separate development target. Never consumed by release planning or verification.
+import {spawnSync} from 'node:child_process';
+import {zipSync} from 'fflate';
+import {globSync,readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {base} from './sources.mjs';
+
+// Prepare the normal module entry first on clean checkouts.
+if (spawnSync(process.execPath,['scripts/engine.mjs'],{stdio:'inherit',env:{...process.env,SMS_DRAFT_PREVIEW:'0'}}).status!==0)
+  throw Error('Base build failed');
+const env={...process.env,SMS_DRAFT_PREVIEW:'1'};
+for(const args of [['scripts/engine.mjs'],[process.env.npm_execpath,'exec','--offline','--','wxt','build','-b','chrome']]){
+  const r=spawnSync(process.execPath,args,{env,stdio:'inherit'});
+  if(r.status!==0)throw Error('Preview build failed');
+}
+const cwd='.output/preview/chrome-mv3';
+const files=Object.fromEntries(globSync('**/*',{cwd,withFileTypes:true}).filter(f=>f.isFile()).map(f=>{
+  const path=join(f.parentPath,f.name);
+  return [path.replaceAll('\\','/').split('chrome-mv3/').at(-1),readFileSync(path)];
+}));
+if(!files['policies/0.js']||!files['policies/1.js']||!JSON.parse(files['manifest.json']).name.includes('Preview'))throw Error('Missing preview adapters');
+writeFileSync('.output/'+base+'-draft-preview.zip',zipSync(files));

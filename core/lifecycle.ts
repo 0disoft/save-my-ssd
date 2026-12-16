@@ -13,11 +13,18 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   const log = journal(stats, summaryEvent, now, started, !!route);
   let inputs = 0;
   let comparable = !!route && (!stats.light || !!gate) && !stats.compare;
+  let prepared: EventTarget | null=null;
   function input(event: Event) {
     if (event.isTrusted && event.target instanceof HTMLElement && event.target.isContentEditable &&
         event.target.getAttribute('role') === 'textbox') {
-      inputs++;
-      gate?.input(event as InputEvent);
+      if(event.type==='beforeinput'){
+        prepared=event.target;
+        gate?.input(event as InputEvent);
+      } else {
+        inputs++;
+        if(prepared!==event.target)gate?.input(event as InputEvent);
+        prepared=null;
+      }
     }
   }
   function lock() { pause('locked'); }
@@ -64,9 +71,7 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
     Object.defineProperty(window, slot, { value: snapshot, configurable: true });
     meter.start();
     if (gate || summaryEvent && comparable) window.addEventListener('input', input, options);
-    if (gate) window.addEventListener('beforeinput', e => {
-      if (e.isTrusted && (e.isComposing || e.inputType !== 'insertText')) gate.input(e);
-    }, options);
+    if (gate) window.addEventListener('beforeinput',input,options);
     if (summaryEvent || gate) document.addEventListener('visibilitychange', hidden, options);
     if (summaryEvent) {
       if (comparable) {

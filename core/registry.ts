@@ -24,7 +24,7 @@ export interface PolicyHandle {
   comparable(): boolean;
   pause(reason: PauseReason): void;
   storageError(error: unknown, fallback?: PauseReason): PauseReason;
-  webKey?: string;
+  webKey?: string | ((key:unknown)=>boolean);
   webCommit?(bytes?:number):void;
   isTarget?(method: Method, store: IDBObjectStore, args: unknown[]): boolean;
   onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }): void;

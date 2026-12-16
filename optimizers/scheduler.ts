@@ -12,7 +12,7 @@ type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'asset
 // persistence and cancellation. The adapter supplies its exact storage contract.
 export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, now: () => number,
   route: string, matchTimer: Timer, isTarget: Match, validRecord: (store: IDBObjectStore, value: unknown) => boolean,
-  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>, webKey?:string) {
+  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>, webKey?:import('../core/registry').PolicyHandle['webKey']) {
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
@@ -175,7 +175,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       pilot.writes++;
       const generation = links ? links.take(request) : current;
       if (batch?.total !== 1) return;
-      if (watchdog.settle(generation) && pilot.state === 'active')
+      // A post-callback write is liveness only, never proof of causation.
+      if (watchdog.settle(Math.abs(generation)) && generation > 0 && pilot.state === 'active')
         pilot.confirmed = watchdog.idle();
       lock.ready();
     }, { once: true });

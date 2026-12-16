@@ -4,10 +4,13 @@ import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
 import { defineConfig } from 'wxt';
 
+const preview=process.env.SMS_DRAFT_PREVIEW==='1';
+const generated=preview?'.generated/preview-':'.generated/';
 export default defineConfig({
+  ...(preview?{outDir:'.output/preview'}:{}),
   hooks: {
     async 'build:publicAssets'(wxt, files) {
-      for (const {browser,relativeDest,contents} of JSON.parse(readFileSync('.generated/assets.json','utf8')))
+      for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
       const { output } = await build({ input: 'core/auto.ts', platform: 'browser', write: false,
         tsconfig: false, output: { format: 'iife', minify: true } });
@@ -32,11 +35,13 @@ export default defineConfig({
       name: 'target-policy-catalog',
       enforce: 'pre',
       load(id) {
+        if(preview && id.replaceAll('\\','/').endsWith('/.generated/observer.js'))
+          return readFileSync(generated+'observer.js','utf8');
         if (id.replaceAll('\\','/').endsWith('/.generated/observer.js') &&
             readFileSync('.generated/'+browser+'-catalog.js','utf8').includes('policies = []'))
           return readFileSync('.generated/'+browser+'-passive.js','utf8');
         if (id.replaceAll('\\','/').endsWith('/core/catalog.ts'))
-          return readFileSync('.generated/' + browser + '-catalog.js', 'utf8');
+          return readFileSync(generated + browser + '-catalog.js', 'utf8');
       },
     }, {
       name: 'share-property-strings',
@@ -54,7 +59,7 @@ export default defineConfig({
         },
       },
     }),
-    name: 'Save My SSD',
+    name: preview?'Save My SSD · Draft Preview':'Save My SSD',
     description: '웹사이트별 저장 요청과 유휴 활동을 분석합니다. 선택한 사이트에서만 자동 진단을 실행합니다.',
     permissions: ['activeTab', 'scripting', 'storage'],
     optional_host_permissions: ['https://*/*', 'http://*/*'],

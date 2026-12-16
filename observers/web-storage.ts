@@ -18,7 +18,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
         : session && receiver === session ? stats.sessionStorage : undefined;
       if (!row) return apply(target, receiver, args);
       const area = row === stats.localStorage ? stats.traffic.localStorage : stats.traffic.sessionStorage;
-      const matched = webKey && receiver===local && (method==='clears'||args[0]===webKey);
+      const matched = webKey && receiver===local && (method==='clears'||(typeof webKey==='string'?args[0]===webKey:webKey(args[0])));
       if(stats.pilot.targetOnly && !matched) return apply(target,receiver,args);
       const segment = log.begin?.();
       const draft = matched && method==='sets' && segment?.target;
