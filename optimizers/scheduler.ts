@@ -12,7 +12,7 @@ type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'asset
 // persistence and cancellation. The adapter supplies its exact storage contract.
 export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, now: () => number,
   route: string, matchTimer: Timer, isTarget: Match, validRecord: (store: IDBObjectStore, value: unknown) => boolean,
-  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>) {
+  resets: Match, nativeMs = 250, delayMs = 1000, links?: ReturnType<typeof import("./receipts").receipts>, webKey?:string) {
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
@@ -143,11 +143,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           if (!owner?.isConnected || editor !== owner) return pause('editor');
           executing = ++lastRun;
           pilot.confirmed = false;
+          if (stats.running && pilot.state === 'active') watchdog.arm(lastRun);
           try {
             if (links) links.invoke(()=>apply(fn,window,[]),executing,()=>pause('callback'));
             else apply(fn, window, []);
           } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
-          if (stats.running && pilot.state === 'active') watchdog.arm(lastRun);
         };
         const id: number = apply(target, receiver, [run, wait]);
         pending.set(id, run);
@@ -198,5 +198,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     return schemaKnown && (pilot.state === 'off' ||
       (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && watchdog.idle()));
   }
-  return { stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
+  return { webKey, webCommit:webKey ? (bytes?:number)=>{
+    pilot.writes++;
+    gate?.completed(bytes,gate.revision);
+    if (gate?.settled(pilot.adjusted)) pause('ineffective');
+    if(watchdog.settle(executing)) pilot.confirmed=watchdog.idle();
+    lock.ready();
+  } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget, onRequest, storageError, comparable };
 }

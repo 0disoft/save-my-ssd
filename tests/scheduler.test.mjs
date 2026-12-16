@@ -140,3 +140,40 @@ test('explicit request receipts survive reverse completion and reject stale or r
   assert.equal(r.take(old),0);
   assert.equal(failed,1);
 });
+
+test('localStorage contract only delays the app timer and preserves synchronous reads and resets', async t=>{
+  const {isSnapshot}=await import('../core/metrics.ts');
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div contenteditable="true" role="textbox"></div>'}));
+  await page.goto('https://notes.example/');
+  const {output}=await build({input:'optimizers/scheduler.ts',write:false,tsconfig:false,output:{format:'iife',name:'trial'}});
+  await page.addScriptTag({content:output[0].code});
+  await page.evaluate(()=>{
+    const box=document.querySelector('div');
+    function save(){localStorage.setItem('draft',box.textContent)}
+    box.oninput=()=>{clearTimeout(window.timer);window.timer=setTimeout(save,150)};
+    const no=()=>false;
+    window.notes=()=>({enable:true,route:location.href,timing:[150,300,600,1800,2],
+      create:(s,h,n)=>trial.createScheduler(s,h,n,location.href,(_,fn)=>fn===save.toString(),no,no,no,150,600,undefined,'draft')});
+  });
+  await page.evaluate('('+observePage+')("notes.example","start","test","https:",true,null,true,"notes",true)');
+  assert.equal(await page.evaluate(()=>{
+    localStorage.setItem('draft','seed');localStorage.setItem('draft','seed2');
+    localStorage.setItem('other','untouched');return localStorage.getItem('draft');
+  }),'seed2');
+  const snap=()=>page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](false));
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active');
+  assert.equal((await snap()).localStorage.sets,2);
+  await page.locator('div').focus();
+  await page.keyboard.type('ab');
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed,null,{timeout:3000});
+  assert.ok(isSnapshot(await snap(),true));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('draft')),'ab');
+  await page.keyboard.type('cd');
+  await page.evaluate(()=>localStorage.removeItem('draft'));
+  assert.equal((await snap()).pilot.reason,'reset');
+  await page.waitForTimeout(650);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('draft')),null);
+});

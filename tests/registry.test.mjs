@@ -244,3 +244,17 @@ test('manual trials refuse non-conversation and unverified Firefox routes before
  await assert.rejects(conversationTrial({url:()=>p.url+'c/aaaaaaaa-1111-4222-8333-aaaaaaaaaaaa',
    evaluate:async()=>[]},'firefox',true),/Unverified/);
 });
+
+test('web storage services require a synchronous completion contract and matching policy',()=>{
+ const service=services.get('https://chatgpt.com');
+ const contract={...service.contract,storage:'localStorage',completion:'return'};
+ const entries=Array.from({length:10},(_,i)=>{
+   const origin='https://notes'+i+'.example';
+   return [origin,{...service,contract,routes:[{...p,url:origin+'/',enabled:false,storage:'localStorage'}],
+     resolve:()=>({factory:'notes',runtime:'adapters/notes.ts'}),rules:()=>[]}];
+ });
+ const result=catalog(entries);
+ assert.equal(result.bindings.length,10);
+ assert.deepEqual(plan(result.bindings),[]);
+ assert.throws(()=>catalog([[entries[0][0],{...entries[0][1],contract:service.contract}]]));
+});

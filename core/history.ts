@@ -190,7 +190,7 @@ async function saveBatch(...[url, token, date, final, engine, tabId, identity, r
       checkpoint = true;
       if (final) markCheckpoint(next, id, false);
     }
-    if (final && validExtra(extra, totals)) {
+    if (final && validExtra(extra, totals, policy?.storage==='localStorage')) {
       const previous = next.insight;
       next.insight = include(previous, totals, extra, policy, auth.cycle);
       if (policy && identity && regression(next.insight, identity) &&

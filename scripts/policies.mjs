@@ -27,6 +27,7 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract}) {
   const files = new Set([runtime,...contract.dependencies,
     'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts','optimizers/receipts.ts',
     'optimizers/lifecycle.ts','core/engine.ts','core/lifecycle.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
+  if (contract.storage==='localStorage') files.add('observers/web-storage.ts');
   if (p.scope === 'conversation' || p.browser === 'firefox') {
     files.add('adapters/conversation-runtime.ts');
     files.add('adapters/conversation.ts');

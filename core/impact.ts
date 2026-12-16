@@ -16,7 +16,8 @@ export type Insight = {
 };
 export type Extra = { inputs: number; idle: number; writes: number } & Partial<Target>;
 
-export function validExtra(value: unknown, t: Totals): value is Extra {
+export function validExtra(value: unknown, t: Totals, web=false): value is Extra {
+  const calls=web?t.localStorage:t.indexedDB;
   if (!value || typeof value !== 'object') return false;
   const e = value as Extra & Target;
   const { inputs, idle, writes, requests, failed, targetBytes, missing } = e;
@@ -24,9 +25,9 @@ export function validExtra(value: unknown, t: Totals): value is Extra {
   const fields = detailed ? [inputs, idle, writes, requests, failed, targetBytes, missing] : [inputs, idle, writes];
   const pending = requests - writes - failed;
   return Object.keys(value).length === fields.length && fields.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 3e12)
-    && idle <= t.calls && writes <= t.indexedDB && (!detailed || requests <= t.indexedDB &&
+    && idle <= t.calls && writes <= calls && (!detailed || requests <= calls &&
       writes <= t.completed && failed <= t.failures && pending >= 0 && pending <= t.calls - t.completed - t.failures &&
-      missing <= Math.min(writes, t.completedUnknown) && targetBytes <= t.dbCompletedBytes &&
+      missing <= Math.min(writes, t.completedUnknown) && targetBytes <= (web?t.localCompletedBytes:t.dbCompletedBytes) &&
       (!targetBytes || writes > missing));
 }
 

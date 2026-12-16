@@ -13,6 +13,7 @@ export interface OptimizationPolicy {
   browser: string;
   url: string;
   enabled: boolean;
+  storage?: 'indexedDB'|'localStorage';
 }
 
 export interface PolicyHandle {
@@ -23,6 +24,8 @@ export interface PolicyHandle {
   comparable(): boolean;
   pause(reason: PauseReason): void;
   storageError(error: unknown, fallback?: PauseReason): PauseReason;
+  webKey?: string;
+  webCommit?(bytes?:number):void;
   isTarget?(method: Method, store: IDBObjectStore, args: unknown[]): boolean;
   onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }): void;
 }

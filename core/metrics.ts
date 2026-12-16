@@ -21,7 +21,7 @@ function counters<T extends object>(data: T, keys: readonly (keyof T)[]) {
 }
 
 // MAIN is page-controlled. Accept only a fixed-size set of scalar statistics.
-export function isSnapshot(data: unknown): data is Snapshot {
+export function isSnapshot(data: unknown, web=false): data is Snapshot {
   if (!data || typeof data !== 'object' || Object.keys(data).length !== (Object.hasOwn(data, 'simulation') ? 15 : 14)) return false;
   const s = data as Snapshot;
   if (typeof s.light !== 'boolean' || (s.light && s.compare)) return false;
@@ -39,7 +39,7 @@ export function isSnapshot(data: unknown): data is Snapshot {
       (pilot.pending && (!s.running || pilot.state !== 'active')) ||
       (pilot.state === 'paused' ? typeof pilot.reason !== 'string' || !reasons.includes(pilot.reason)
         : pilot.reason !== null)) return false;
-  if (pilot.writes > s.indexedDB?.sets || (pilot.state === 'active' && !pilot.writes)) return false;
+  if (pilot.writes > (web?s.localStorage:s.indexedDB)?.sets || (pilot.state === 'active' && !pilot.writes)) return false;
   if (!counter(s.elapsedMs) || !s.traffic || typeof s.traffic !== 'object' ||
       Object.keys(s.traffic).length !== stores.length) return false;
   if (typeof s.running !== 'boolean' || typeof s.compare !== 'boolean' ||

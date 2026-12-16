@@ -52,9 +52,9 @@ export default function observe(host: string, command: Command, approval?: strin
   const draft = policy.create(stats, registry, now);
   const session = lifecycle(stats, registry, meter, draft, now, started, slot, policy.route, summaryEvent);
   try {
-    installDatabase(stats, registry, meter, draft, now, session.log, gate);
+    if (!draft.webKey || !gate || summaryEvent) installDatabase(stats, registry, meter, draft, now, session.log, gate);
     if (gate && !summaryEvent) stats.pilot.targetOnly = true;
-    else installWeb(stats, registry, meter, draft, now, session.log);
+    if (!stats.pilot.targetOnly || draft.webKey) installWeb(stats, registry, meter, draft, now, session.log);
     if (!registry.hooks.length) return null;
     if (gate && !limit) draft.pause('ineffective');
     if (stats.pilot.state === 'waiting') {

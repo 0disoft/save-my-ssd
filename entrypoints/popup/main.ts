@@ -171,7 +171,7 @@ async function refresh(command: Command = 'read') {
     const policy = policyFor(tab.url, import.meta.env.BROWSER);
     const key = policy && blockKey(grant(policy));
     const locked = key && (await browser.storage.local.get(key))[key];
-    const eligible = !!policy && !locked && result.apis.indexedDB;
+    const eligible = !!policy && !locked && result.apis[policy.storage??'indexedDB'];
     setText('review', policy ? labelText('policy') + policy.revision +
       labelText('reviewed') + policy.reviewed : '');
     const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
@@ -186,7 +186,7 @@ async function refresh(command: Command = 'read') {
       id('automation').hidden = true;
       return status('changed');
     }
-    if (stats !== null && !isSnapshot(stats)) return status('denied');
+    if (stats !== null && !isSnapshot(stats,policy?.storage==='localStorage')) return status('denied');
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
