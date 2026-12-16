@@ -17,13 +17,42 @@ export const liveRules=[currentDraft,{
   callers:[base+'264022.809bd22e0a.js:13:88405',base+'405789.882e292ae8.js:6:60211'],
 }];
 
+// A document can only run one reviewed build. Each caller may schedule once
+// per native edit event. Keep event identity weak, never keep the edit text.
+export function draftLanes(rules=liveRules) {
+  let pinned:typeof currentDraft|undefined;
+  const edits=new WeakMap<Event,number>();
+  return (stack:string,fn:string,event=window.event)=>{
+    let rule:typeof currentDraft|undefined, lane=-1;
+    const result=matchDraft(stack,fn,rules,(frame,pos)=>{
+      if(!frame?.endsWith('('+pos+')'))return false;
+      const found=rules.find(r=>r.callers.includes(pos));
+      if(found){rule=found;lane=found.callers.indexOf(pos);}
+      return true;
+    });
+    if(result!==true)return result;
+    if(!event?.isTrusted || !['beforeinput','input'].includes(event.type))return false;
+    if(!rule || lane<0)return 'scheduler';
+    if(pinned && pinned!==rule)return 'assets';
+    pinned=rule;
+    const prior=edits.get(event)??0;
+    if(prior & (1<<lane))return 'scheduler';
+    edits.set(event,prior | (1<<lane));
+    return true;
+  };
+}
+
 // This build performs asynchronous read-modify-write. Only the matching
 // success handler can satisfy liveness. Do not classify it as a direct receipt.
 export function activity() {
   const queue:number[]=[];
   const observed=new WeakMap<IDBRequest,number>();
   return {
-    invoke(call:()=>unknown,run:number) { queue.push(run);call(); },
+    invoke(call:()=>unknown,run:number,fail:()=>void) {
+      if(queue.length>=16){fail();call();return;}
+      queue.push(run);
+      call();
+    },
     observe(request:IDBRequest) {
       if(!queue.length)return;
       const event=window.event;
@@ -38,6 +67,6 @@ export function activity() {
 
 export const createLiveChat:Factory=(stats,hooks,now)=>{
   const runtime=createDraftRuntime(stats,hooks,now,draftUrl,
-    (stack,fn)=>matchDraft(stack,fn,liveRules),undefined,activity());
+    draftLanes(),undefined,activity());
   return {...runtime,comparable:()=>false};
 };

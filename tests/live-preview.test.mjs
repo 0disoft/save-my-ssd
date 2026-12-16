@@ -89,3 +89,17 @@ test('Gemini binds numeric owner, locale and contiguous frames to a single scrip
  for(const changed of [stack.replace('awf','other'),stack.replaceAll(src,src+'x'),stack.replace(src,src+'?q=1')])
    assert.notEqual(matchGemini(changed,rule.callback,rule),true);
 });
+
+
+import {draftLanes} from '../adapters/live-chat.ts';
+test('two independent ChatGPT timers per edit, no duplicate lane or build mixing',()=>{
+ const match=draftLanes();
+ const event={type:'beforeinput',isTrusted:true};
+ const invoke=(r,i,e=event)=>match(['Error',r.scheduler,r.update,r.draft,r.callers[i]].map(x=>'at k ('+x+')').join('\n'),r.callback,e);
+ assert.equal(invoke(currentDraft,0),true);
+ assert.equal(invoke(currentDraft,1),true);
+ assert.equal(invoke(currentDraft,1),'scheduler');
+ assert.equal(invoke(currentDraft,0,{...event}),true);
+ assert.equal(invoke(liveRules[1],1,{...event}),'assets');
+ assert.equal(invoke(currentDraft,1,{...event,isTrusted:false}),false);
+});

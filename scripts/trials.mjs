@@ -13,7 +13,7 @@ export function paired(row) {
       if (!sample || !['inputs','commits','failures','cpuMs','processBytes','mismatches'].every(k=>count(sample[k])) ||
         !sample.inputs || !sample.commits || !sample.processBytes || sample.mismatches || sample.failures) return false;
     }
-    if (a.inputs!==b.inputs || !count(b.adjusted) || !b.adjusted || b.adjusted>b.inputs) return false;
+    if (a.inputs!==b.inputs || !count(b.adjusted) || !b.adjusted || b.adjusted>b.inputs*(row.lanes===2?2:1)) return false;
     before+=a.commits;
     after+=b.commits;
     if (b.commits*5<=a.commits*4) wins++;
@@ -53,7 +53,7 @@ export function report(samples, run) {
     if (!off || !adaptive || off.version!==adaptive.version || off.interval!==adaptive.interval ||
       off.tabs!==adaptive.tabs || off.kib!==adaptive.kib || off.version!==samples[0].off.version)
       throw Error('Unmatched runs');
-    return {id,control:metric(off),active:metric(adaptive)};
+    return {id,first:Object.keys(samples[id]).indexOf('off')<Object.keys(samples[id]).indexOf('adaptive')?'control':'active',control:metric(off),active:metric(adaptive)};
   });
   const sum=(side,key)=>pairs.reduce((n,p)=>n+p[side][key],0);
   const result={schema:1,...run,version:samples[0]?.off.version,pairs,

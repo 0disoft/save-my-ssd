@@ -43,7 +43,8 @@ export function reviewedBuilds(binding) {
   if (!ids.length || !Array.isArray(rows) || rows.length !== ids.length ||
       new Set(ids).size !== ids.length || review.fingerprint !== fingerprint(binding)) return false;
   return ids.every(id => rows.some(r =>
-    r?.signature === id && r.engine === p.browser && r.scope === p.scope && r.date === p.reviewed &&
+    r?.signature === id && (r.lanes===undefined || r.lanes===1 ||
+      (r.lanes===2 && binding.factory==='createLiveChat' && signatures.find(s=>hash(JSON.stringify(s))===id)?.callers.length===2)) && r.engine === p.browser && r.scope === p.scope && r.date === p.reviewed &&
     r.source === 'live' && r.accounts >= 2 && Number.isSafeInteger(r.accounts) &&
     r.unsupportedAdjustments === 0 && r.send?.mismatches === 0 &&
     Number.isSafeInteger(r.send.trials) && r.send.trials > 0 &&
