@@ -67,3 +67,25 @@ test('preview deployments cannot ship or transfer consent across contracts',asyn
      assert.notEqual(grant(p),grant({...p,...patch}));
  }
 });
+
+
+import {draftOwner,geminiRule,matchGemini} from '../adapters/live-gemini.ts';
+test('Gemini binds numeric owner, locale and contiguous frames to a single script',()=>{
+ let resets=0;
+ const key=draftOwner(()=>resets++);
+ assert.ok(!key('other'));
+ assert.ok(key('gemini_chat_drafts_42'));
+ assert.ok(!key('gemini_chat_drafts_43'));
+ assert.ok(!key('gemini_chat_drafts_42x'));
+ assert.equal(resets,2);
+ const root='https://gemini.google.com/app';
+ for(const locale of ['zh-Hant','es-419','pt-BR'])assert.equal(previewRoute(root+'?hl='+locale),root);
+ const src=geminiRule.assetBase+'fixture.js';
+ let hash=2166136261;
+ for(const c of '/fixture.js')hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;
+ const rule={...geminiRule,callers:[String(hash)]};
+ const stack=`at Rvf (${src}:4742:233)\nat awf (${src}:4750:77)\nat Object.next (${src}:4752:202)`;
+ assert.equal(matchGemini(stack,rule.callback,rule),true);
+ for(const changed of [stack.replace('awf','other'),stack.replaceAll(src,src+'x'),stack.replace(src,src+'?q=1')])
+   assert.notEqual(matchGemini(changed,rule.callback,rule),true);
+});

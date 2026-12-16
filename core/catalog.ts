@@ -1,5 +1,5 @@
 import {liveRules} from '../adapters/live-chat.ts';
-import {geminiRule} from '../adapters/live-gemini.ts';
+import {geminiContract,geminiRule} from '../adapters/live-gemini.ts';
 import { chatRuntime, chatContract } from '../adapters/chatgpt-contract.ts';
 import { draftPolicy, signatures } from '../adapters/chatgpt.ts';
 import { firefoxSignatures } from '../adapters/firefox-runtime.ts';
@@ -72,9 +72,7 @@ export const previewCatalog=catalog([
     routes:[{...trial,id:'chat-preview',storage:'indexedDB',risk:'observed'}],
   }],
   ['https://gemini.google.com',{
-    contract:{...chatContract,storage:'localStorage',completion:'return',
-      dependencies:['adapters/preview-route.ts','adapters/live-gemini.ts'],
-      nativeDelayMs:300,allowedDelaysMs:[600,900],minimumWriteBytes:4096},
+    contract:geminiContract,
     rules:()=>[geminiRule],resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
     routes:[{...trial,id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
   }],
