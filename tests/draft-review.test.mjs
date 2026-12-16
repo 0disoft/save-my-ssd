@@ -390,3 +390,28 @@ test('Firefox trial flushes on hide and reload, leaving no delayed replay', asyn
     assert.equal(await page.locator('div').textContent(),expected);
   }
 });
+
+
+import {threadGuard} from '../adapters/conversation-runtime.ts';
+import {routeKey,conversationUrl} from '../adapters/conversation.ts';
+for(const service of ['chatgpt','gemini'])test(service+' rejects stale entries across 100 synthetic conversation changes',async t=>{
+ const browser=await chromium.launch();
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.route('**/*',r=>r.fulfill({body:'<body></body>',contentType:'text/html'}));
+ const paths=service==='chatgpt'?[root+path,root+other]:['a','b'].map(x=>'https://gemini.google.com/app/'+x.repeat(16));
+ await page.goto(paths[0]);
+ await page.addScriptTag({content:`const conversationUrl=${JSON.stringify(conversationUrl)};${routeKey};${threadGuard}`});
+ assert.equal(await page.evaluate(async urls=>{
+   const guards=[];
+   for(let i=0;i<100;i++){
+     const current=threadGuard(location.href);
+     if(!current())return false;
+     guards.push(current);
+     history.pushState(null,'',urls[(i+1)%2]);
+     if(guards.some(f=>f()))return false;
+     if(i%20===19)await new Promise(r=>setTimeout(r,100));
+   }
+   return true;
+ },paths),true);
+});

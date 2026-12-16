@@ -5,12 +5,15 @@ import {chromium,firefox} from 'playwright';
 import {routeKey,conversationUrl} from '../adapters/conversation.ts';
 const engine=process.argv[2];
 if(!['chrome','firefox'].includes(engine)||!process.stdin.isTTY) throw Error('Interactive Chrome or Firefox required');
+const gemini=process.argv.includes('--gemini');
+const root=gemini?'https://gemini.google.com/app':'https://chatgpt.com/';
+if(gemini && process.argv.includes('--compare'))throw Error('Gemini thread storage ownership unverified');
 const browser=await (engine==='chrome'?chromium:firefox).launch({headless:false,...(engine==='chrome'?{channel:'chrome'}:{})});
 const control=createInterface({input:process.stdin,output:process.stdout});
-const result={engine,source:'manual-baseline',eligible:false};
+const result={engine,service:gemini?'gemini':'chatgpt',source:'manual-baseline',eligible:false};
 try {
   const page=await browser.newPage();
-  await page.goto('https://chatgpt.com/',{waitUntil:'domcontentloaded'});
+  await page.goto(root,{waitUntil:'domcontentloaded'});
   async function confirm(label){
     if(await control.question(label+' [YES] ')!=='YES') throw Error();
   }
@@ -22,7 +25,7 @@ try {
   }
   await confirm('Log into test account A and open a disposable existing chat with an empty composer.');
   const url=page.url();
-  if(routeKey(url)!==conversationUrl || !await exact('') || page.url()!==url) throw Error();
+  if((gemini?!/^https:\/\/gemini\.google\.com\/app\/[a-f0-9]{16}$/.test(url):routeKey(url)!==conversationUrl) || !await exact('') || page.url()!==url) throw Error();
   if(process.argv.includes('--compare')){
     await confirm('Compare baseline and adaptive drafts in this blank test chat? No trial text is sent.');
     result.runs=[];
@@ -39,7 +42,7 @@ try {
   result.reload=await exact(marker)&&page.url()===url;
   if(!result.reload) throw Error();
   await confirm('Switch to test account B and open a blank new chat.');
-  result.account=await exact('')&&page.url()==='https://chatgpt.com/';
+  result.account=await exact('')&&page.url()===root;
   if(!result.account) throw Error();
   await confirm('Switch back to A and reopen the same disposable chat.');
   result.restore=await exact(marker)&&page.url()===url;
@@ -49,9 +52,12 @@ try {
     if(!await exact(marker)||page.url()!==url) throw Error();
     await box.press('Enter');
     await page.waitForTimeout(5000);
-    result.sent=await page.locator('[data-message-author-role=user]').evaluateAll((els,m)=>els.some(e=>e.innerText.trim()===m),marker);
+    result.sent=await page.locator(gemini?'user-query .query-text':'[data-message-author-role=user]').evaluateAll((els,m)=>els.some(e=>e.innerText.trim()===m),marker);
     if(!result.sent) throw Error();
-  } else await box.fill('');
+  } else {
+    if(page.url()!==url || !await exact(marker))throw Error();
+    await box.fill('');
+  }
   if(!await exact('')||page.url()!==url) throw Error();
   await page.reload({waitUntil:'domcontentloaded'});
   result.cleared=await exact('')&&page.url()===url;

@@ -2,9 +2,9 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-**두 서비스 자동 조정 시험판** · `npm run test:preview`로 Chrome용 Draft Preview를 빌드합니다. 확장 관리 화면에서 `.output/preview/chrome-mv3`를 로드하고, ChatGPT와 Gemini의 새 채팅에서 각각 팝업의 **새 채팅 자동 조정 허용**을 누른 뒤 새로고침하세요. 기존 Save My SSD와 동시에 실행하지 마세요. 사이트별 권한은 별도로 요청하며, 강제 종료 시 최근 입력을 잃을 수 있습니다. [실측과 제한 사항](benchmarks/preview-v1.59.0.md)
+**두 서비스 자동 조정 시험판** · `npm run test:preview`로 Chrome용 Draft Preview를 빌드합니다. 확장 관리 화면에서 `.output/preview/chrome-mv3`를 로드하고, ChatGPT와 Gemini의 새 채팅에서 각각 팝업의 **새 채팅 자동 조정 허용**을 누른 뒤 새로고침하세요. 기존 Save My SSD와 동시에 실행하지 마세요. 사이트별 권한은 별도로 요청하며, 강제 종료 시 최근 입력을 잃을 수 있습니다. [실측과 제한 사항](benchmarks/preview-v1.52.1.md)
 
-**v1.59.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.60.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 

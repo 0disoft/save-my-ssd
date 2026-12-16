@@ -12,7 +12,7 @@ export default defineConfig({
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
-      const { output } = await build({ input: 'core/auto.ts', platform: 'browser', write: false,
+      const { output } = await build({ input: 'core/auto.ts', transform:{define:{__GEMINI__:String(preview)}}, platform: 'browser', write: false,
         tsconfig: false, output: { format: 'iife', minify: true } });
       const [chunk] = output;
       if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length) throw Error('Invalid bootstrap');
