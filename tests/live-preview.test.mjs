@@ -184,7 +184,7 @@ test('ChatGPT binds success activity to the executing build',()=>{
  }
 });
 
-test('fast ChatGPT edits stay native through short pauses and re-arm only after idle',()=>{
+test('fast ChatGPT edits group only after consecutive rapid gaps, never across a short pause',()=>{
  const c=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0].contract;
  let now=0;
  const gate=pressure(()=>now,1300,timingTuple(c,true));
@@ -195,13 +195,16 @@ test('fast ChatGPT edits stay native through short pauses and re-arm only after 
    return gate.delay();
  }
  assert.equal(edit(0),1300);
- for(const gap of [150,160,323,150,380,1299]){
-   assert.equal(edit(gap),250);
+ for(const [gap,wait] of [[150,250],[160,500],[150,500],[150,500],[323,250],[150,250],[150,500],[380,250],[1299,250]]){
+   assert.equal(edit(gap),wait);
    assert.ok(gate.inBurst());
  }
  gate.completed(undefined,gate.revision);
  assert.equal(edit(1300),1300);
  assert.equal(gate.inBurst(),false);
+ gate.completed(undefined,gate.revision,600);
+ assert.equal(edit(150),250);
+ assert.equal(edit(150),250);
  gate.reset();
  assert.equal(edit(100),250);
  const gemini=pressure(()=>now,900,timingTuple(geminiContract));

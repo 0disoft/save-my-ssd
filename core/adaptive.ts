@@ -43,7 +43,11 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && burst) return native;
+      // Never restart a long throttle in a burst. Require consecutive
+      // rapid gaps and low commit latency before grouping again.
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && burst)
+        return rapid>=2 && latency<native && at-last<=100 && this.ready(at)
+          ? Math.max(native,Math.min(medium,limit,deadline-at)) : native;
       // A throttle already owns its latest value until it fires. Shortening
       // the timer to the next keystroke defeats grouping on this editor.
       if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300 &&

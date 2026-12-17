@@ -48,8 +48,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
     // Keep both reviewed ChatGPT callbacks in one task. When a fast burst
-    // starts, drain the outstanding pair at its native deadline. Later
-    // edits use the site's own timers until typing has actually stopped.
+    // starts, cap the outstanding pair at 500 ms from the first timer.
+    // Later edits must not slide this deadline forward.
     const paired=typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ && gate?.maximum===1300;
     let due=0, alarm=0;
     function input(event: Event) {
@@ -165,7 +165,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
             else apply(fn, window, []);
           } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
         };
-        if(paired && !pending.size)due=started+nativeMs;
+        if(paired && !pending.size)due=started+500;
         const id: number = apply(target, receiver, [paired?flush:run, wait]);
         pending.set(id, run);
         pilot.pending = pending.size;

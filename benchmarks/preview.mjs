@@ -95,7 +95,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     assert.equal((await snap()).pilot.pending,0);
     assert.equal(await page.evaluate(()=>readDraft()),'ab');
     // Unlike a debounce, the app retains a pending pair across edits.
-    // Both callbacks must run by the native deadline, without a second
+    // Both callbacks must run at the shorter burst deadline, without a second
     // replay at 1.3 s. Neither may be skipped in the final edit.
     await page.locator('div').focus();
     await page.evaluate(async()=>{
@@ -106,6 +106,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     await page.waitForTimeout(300);
     await page.keyboard.type('cd');
     await page.waitForFunction(()=>elapsed.length===2,null,{timeout:1100});
+    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=460 && ms<1100)));
     assert.equal((await snap()).pilot.pending,0);
     assert.equal((await snap()).pilot.adjusted,6);
     await page.evaluate(()=>saved);
