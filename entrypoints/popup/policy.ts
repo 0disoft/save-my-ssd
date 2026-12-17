@@ -14,7 +14,7 @@ const panel = id('automation') as HTMLDetailsElement;
 const title = id('policy-title') as HTMLElement;
 const origin = id('origin') as HTMLElement;
 
-export async function showPolicy(site: WebSite, refresh: () => Promise<void>, disableOnly = false) {
+export async function showPolicy(site: WebSite, refresh: () => Promise<void>, disableOnly = false, eligible = false) {
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
@@ -41,9 +41,13 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     risk.hidden = !choices.childElementCount;
     mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.disabled = disableOnly || risk.hidden;
     const quick = id('quick');
-    quick.hidden = !!paused || active !== 'off' || disableOnly || choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
+    const approved = selected().length > 0;
+    const adaptive = active === 'adaptive';
+    quick.hidden = !!paused || !eligible || approved || !(active === 'off' || adaptive) ||
+      choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
     quick.onclick = () => {
       if (quick.hidden || mode.disabled) return;
+      panel.open = false;
       mode.value = 'adaptive';
       mode.dispatchEvent(new Event('change'));
       choices.querySelector('input')!.checked = true;
@@ -51,14 +55,16 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       apply.click();
     };
 
-    if (!paused && active === 'adaptive' && !selected().length) title.textContent = labelText('unapproved');
+    if (!paused && adaptive && !approved) title.textContent = labelText('unapproved');
     for (const mode of ['revoke','mismatch']) {
       const button = id(mode) as HTMLButtonElement;
-      button.hidden = !selected().length;
+      button.hidden = !approved;
       button.onclick = async () => {
         button.disabled = true;
         try {
           if (!await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode })) throw Error();
+          panel.open = false;
+          feedback.textContent = '';
           await refresh();
         } catch { feedback.textContent = labelText('saveError'); }
         finally { button.disabled = false; }
@@ -94,6 +100,9 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
         if (!applied) apply.disabled = false;
       }
     };
+    const saved = eligible && adaptive && approved && !paused;
+    if (saved && feedback.textContent === labelText('nextVisit')) feedback.textContent = '';
+    return saved;
   } catch {
     panel.hidden = true;
   }

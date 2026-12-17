@@ -108,7 +108,18 @@ main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p
 }
 
 #message:empty {display:none}
-#pilot-status {font-size:14px; line-height:1.75; margin-block:14px; text-wrap:pretty}
+#pilot-status {font-size:13px; line-height:1.6; margin-top:12px; text-wrap:pretty}
+#pilot-counts {display:flex; padding:13px 0; border-block:1px solid var(--line)}
+#pilot-counts div {display:block; flex:1; min-width:0; text-align:center; padding:0 4px}
+#pilot-counts div + div {border-inline-start:1px solid var(--line)}
+#pilot-counts div:has(dd:empty) {display:none}
+#pilot-counts dt {color:var(--muted); text-wrap:balance}
+#pilot-counts dd {font-size:20px; font-weight:600; color:var(--ink); overflow-wrap:anywhere}
+#status[data-state=saved] {color:var(--accent)}
+main:has(#status[data-state=saved]) #message {margin-block:14px 0; text-wrap:pretty}
+main:has(#status[data-state=saved]) #revoke {margin:0; width:auto; padding:0; min-height:32px; color:var(--muted); border:0; text-decoration:underline; text-underline-offset:3px}
+main:has(#status[data-state=saved]) #experiment {padding-top:14px; border-top:1px solid var(--line)}
+main:has(#status[data-state=saved]) #toggle {background:var(--paper); color:var(--accent)}
 #status[data-state=running] {font-size:14px}
 #automation {border-top:1px solid var(--line); padding-top:12px}
 #automation summary {font-weight:600}

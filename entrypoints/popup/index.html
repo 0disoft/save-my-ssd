@@ -20,6 +20,11 @@
       <p id="source" hidden></p>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <p id="pilot-status" hidden></p>
+      <dl id="pilot-counts" hidden>
+        <div><dt data-en="Draft writes">대상 저장</dt><dd id="writes"></dd></div>
+        <div><dt data-en="Timers adjusted">예약 조정</dt><dd id="adjusted"></dd></div>
+        <div><dt data-en="Possible merges">병합 후보</dt><dd id="merges"></dd></div>
+      </dl>
       <p id="safety" role="alert" hidden></p>
 
       <button id="disable" type="button" data-en="Stop timing on this tab" hidden>이 탭 조정 끄기</button>
@@ -90,7 +95,7 @@
       </div>
     </section>
 
-    <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="Draft timing · Experimental">초안 저장 간격 조정 · 실험</b>
+    <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="Try draft timing once on this tab">이 탭에서만 초안 저장 간격 조정 실험</b>
       <span data-en="Extends matched draft timers up to 1 s. Use one tab. A crash could lose recent edits.">새 채팅의 초안 예약만 최대 1초로 늘립니다. 한 탭에서만 사용하세요. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
       <span id="review"></span>
     </label>
@@ -131,6 +136,7 @@
     </details>
   </main>
   <div hidden>
+    <div id="state-saved"><b data-en="Timing allowed">조정 허용됨</b><span data-en="Applies when a new chat loads. Copy your draft before reloading this tab.">다음 새 채팅부터 적용됩니다. 이 탭에 적용하려면 초안을 복사한 뒤 새로고침하세요.</span></div>
     <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring, then type as usual.">관측을 시작하고 평소처럼 입력하세요.</span></div>
     <div id="state-partial"><b data-en="Limited">일부 제한</b><span data-en="Browser settings may restrict some storage APIs.">브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.</span></div>
     <div id="state-blocked"><b data-en="Unavailable">확인 제한</b><span data-en="No storage APIs detected. Check site permissions.">저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.</span></div>
@@ -195,18 +201,18 @@
     <span id="text-inactive" data-ko="유휴 중 저장" data-en="Idle activity"></span>
     <span id="text-repeat" data-ko="반복 저장" data-en="Repeat writes"></span>
     <span id="text-none" data-ko="패턴 미검출" data-en="No pattern"></span>
-    <span id="text-unapproved" data-ko="경량 진단 · 조정 승인 없음 (설정에서 승인)" data-en="Light monitoring · Review timing in settings"></span>
-    <span id="text-adaptive" data-ko="기본 간격 · 반복 저장 확인 중" data-en="Default timing · Checking for repeated writes"></span>
+    <span id="text-unapproved" data-ko="경량 진단 · 조정 승인 없음" data-en="Light monitoring · Timing off"></span>
+    <span id="text-adaptive" data-ko="반복 저장이 감지되면 간격을 조정합니다." data-en="Timing changes when repeated writes are detected."></span>
     <span id="text-db-only" data-ko="대상 초안만 집계" data-en="Target drafts only"></span>
     <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing-disabled" data-ko="조정 중단" data-en="Timing disabled"></span>
     <span id="text-timing" data-ko="최적화 중" data-en="Adjusting"></span>
-    <span id="text-native" data-ko="기본 저장 중" data-en="No pending delay"></span>
-    <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Write confirmed after adjustment"></span>
-    <span id="text-waiting" data-ko="간격 조정 · 저장 미확인" data-en="Adjusted · write unconfirmed"></span>
+    <span id="text-adjusted" data-ko="조정 이력 있음" data-en="Timing adjusted"></span>
+    <span id="text-native" data-ko="기본 간격" data-en="Default timing"></span>
+    <span id="text-confirmed" data-ko="조정 후 저장 호출 완료" data-en="Write completed after adjustment"></span>
+    <span id="text-waiting" data-ko="조정한 예약의 저장 결과는 확인되지 않았습니다." data-en="Write outcome unconfirmed for adjusted timers."></span>
     <span id="text-verified" data-ko="대상 저장 확인 · 예약 경로 검증 대기" data-en="Write verified · Waiting for scheduler"></span>
     <span id="text-checking" data-ko="대상 저장 확인 중" data-en="Checking target writes"></span>
-    <span id="text-retryHint" data-ko=" 다시 적용하려면 관측을 중지한 뒤 실험을 선택하세요." data-en=" Stop monitoring and select the experiment to retry."></span>
     <span id="text-no-estimate" data-ko="산출 전" data-en="No estimate"></span>
     <span id="text-s-monitored" data-ko="초 관측 · " data-en="s monitored · "></span>
     <span id="text-minute" data-ko="1분 이상 표본이 필요합니다." data-en="At least one minute needed."></span>
@@ -241,9 +247,7 @@
     <span id="text-policy" data-ko="정책 " data-en="Policy "></span>
     <span id="text-detected" data-ko="확인됨" data-en="Detected"></span>
     <span id="text-paused" data-ko="일시 중지" data-en="Paused"></span>
-    <span id="text-pilotTotals" data-ko=" · 대상 저장 {0}회 · 예약 조정 {1}회" data-en=" · Target writes {0} · Adjusted {1}"></span>
-    <span id="text-merges" data-ko=" · 추가 병합 후보 {0}회" data-en=" · Possible extra merges {0}"></span>
-    <span id="text-waitingCount" data-ko=" · 조정 중 {0}건" data-en=" · Pending {0}"></span>
+    <span id="text-waitingCount" data-ko="대기 중인 저장 예약 {0}건" data-en="Pending timers · {0}"></span>
     <span id="text-measurements" data-ko="직접 계산 {0} · 추정 {1} · 미산출 {2}" data-en="Exact {0} · Estimated {1} · Unknown {2}"></span>
     <span id="text-candidateCount" data-ko="300 ms 가상 병합 시 감소 후보 {0}건" data-en="300 ms simulation · {0} calls"></span>
     <span id="text-repetitions" data-ko="30초 이상 유휴 중 {0}건 · 반복 {1}건" data-en="Idle ≥30s {0} · Repeats {1}"></span>

@@ -10,7 +10,7 @@ import { candidate, classify, nextStep, size } from '../../core/classifier';
 import { blockKey, grant, policyFor } from '../../core/registry';
 import { initializeLanguage, labelText } from '../../ui/i18n';
 
-type Status = 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
+type Status = 'saved' | 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
 
 const retry = id('retry') as HTMLButtonElement;
 const toggle = id('toggle') as HTMLButtonElement;
@@ -26,6 +26,19 @@ function status(state: Status) {
   id('status').dataset.state = state;
 }
 
+// A completed timer is not a receipt for the draft it scheduled.
+function timingLabel({running, automatic, pilot}: Snapshot) {
+  if (!running) return labelText('stopped');
+  if (pilot.state === 'off') return labelText('monitor-only');
+  if (pilot.state === 'paused') return labelText('timing-disabled');
+  if (pilot.pending) return labelText('waitingCount', pilot.pending);
+  if (pilot.confirmed) return labelText('confirmed');
+  if (pilot.adjusted) return labelText('waiting');
+  if (pilot.state === 'waiting') return labelText('checking');
+  return automatic && (id('mode') as HTMLSelectElement).value === 'adaptive'
+    ? labelText('adaptive') : labelText('verified');
+}
+
 function renderMetrics(stats: Snapshot, eligible: boolean) {
   if (stats.automatic && stats.running) {
     setText('source', stats.pilot.targetOnly ? labelText('db-only') : labelText('automatic'));
@@ -33,21 +46,16 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
-    const label = !stats.running ? labelText('stopped') : pilot.state === 'off' ? labelText('monitor-only') :
-      pilot.state === 'paused' ? labelText('timing-disabled') : !pilot.pending && pilot.confirmed ?
-        labelText('confirmed') : pilot.adjusted ?
-        labelText('waiting') : pilot.state === 'active' ?
-        labelText(stats.automatic && (id('mode') as HTMLSelectElement).value === 'adaptive' ? 'adaptive' : 'verified') :
-        labelText('checking');
-    setText('pilot-status', label + labelText('pilotTotals', pilot.writes, pilot.adjusted));
-    if (pilot.merges) id('pilot-status').append(labelText('merges', pilot.merges));
-    if (pilot.pending) id('pilot-status').append(labelText('waitingCount', pilot.pending));
+    setText('pilot-status', timingLabel(stats));
+    setText('writes', String(pilot.writes));
+    setText('adjusted', String(pilot.adjusted));
+    setText('merges', pilot.merges ? String(pilot.merges) : '');
+    id('pilot-counts').hidden = false;
     id('pilot-status').hidden = false;
   }
   disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
   if (pilot.reason) {
-    setText('safety', id('reason-' + pilot.reason).textContent +
-      (stats.running ? labelText('retryHint') : ''));
+    setText('safety', id('reason-' + pilot.reason).textContent);
     id('safety').hidden = false;
   }
   const info = classify(stats);
@@ -127,8 +135,8 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
-  if (stats.running && pilot.state === 'active')
-    setText('status', pilot.pending ? labelText('timing') : labelText('native'));
+  if (stats.running && stats.intact && pilot.state === 'active')
+    setText('status', pilot.pending ? labelText('timing') : pilot.adjusted ? labelText('adjusted') : labelText('native'));
 }
 
 const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
@@ -140,7 +148,7 @@ async function refresh(command: Command = 'read') {
   retry.disabled = toggle.disabled = true;
   id('source').hidden = id('automation').hidden = true;
   disable.hidden = id('safety').hidden = true;
-  id('pilot-status').hidden = id('experiment').hidden = true;
+  id('pilot-counts').hidden = id('pilot-status').hidden = id('experiment').hidden = true;
   toggle.hidden = id('options').hidden = id('metrics').hidden = id('apis').hidden = true;
   setText('site', labelText('current-tab'));
   setText('status', '…');
@@ -180,7 +188,7 @@ async function refresh(command: Command = 'read') {
       : (await browser.scripting.executeScript({
           target: { tabId: tab.id }, world: 'MAIN', func: control, args: [result.host, command, site.protocol],
         }))[0]?.result;
-    if (!tab.incognito) await showPolicy(site, () => refresh());
+    const saved = !tab.incognito && await showPolicy(site, () => refresh(), false, eligible);
     const current = await activeTab();
     if (current?.id !== tab.id || current.url !== tab.url) {
       id('automation').hidden = true;
@@ -190,11 +198,6 @@ async function refresh(command: Command = 'read') {
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
-    if (!eligible) {
-      id('pilot-status').hidden = false;
-      setText('pilot-status', locked ? id('reason-locked').textContent :
-        known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
-    }
     if (stats) renderMetrics(stats, eligible);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
@@ -202,7 +205,12 @@ async function refresh(command: Command = 'read') {
         id(api).dataset.ok = String(ok);
       }
       id('apis').hidden = false;
-      status(result.state);
+      status(saved ? 'saved' : result.state);
+    }
+    if (!eligible) {
+      id('pilot-status').hidden = false;
+      setText('pilot-status', locked ? id('reason-locked').textContent :
+        known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
     }
     toggle.hidden = !running && result.state === 'blocked';
     id('options').hidden = toggle.hidden || running;

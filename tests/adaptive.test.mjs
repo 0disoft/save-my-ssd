@@ -96,7 +96,12 @@ test('installed adaptive mode gates real timers without history and keeps monito
     document.querySelector('#quick').click();
     while (mode.disabled) await new Promise(r=>setTimeout(r,25));
   `);
-  assert.match(enabled,/사이트 설정 · 자동 최적화/);
+  assert.match(enabled,/조정 허용됨/);
+  assert.match(enabled,/초안을 복사한 뒤 새로고침/);
+  assert.doesNotMatch(enabled,/관측을 시작하고 평소처럼|최적화 중/);
+  assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
+  await evaluatePopup('document.querySelector("#automation").open=true');
+  assert.match(await evaluatePopup(''),/사이트 설정 · 자동 최적화/);
   const state = () => page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false));
   async function visit() {
     await setupDraftFixture(page);
@@ -229,6 +234,8 @@ test('installed adaptive mode gates real timers without history and keeps monito
     if (Object.keys(data).some(k=>k.startsWith('v1:daily:')||k==='v1:consent')) throw Error('history');
   `);
   assert.match(revoked,/조정 승인 없음/);
+  assert.match(revoked,/새 채팅 자동 조정 허용/);
+  assert.doesNotMatch(revoked,/조정 허용됨|관측을 중지한 뒤 실험/);
   await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.reason==='manual',null,{timeout:3000});
   assert.ok((await state()).running);
   assert.deepEqual(await page.evaluate(() => saves),['xe']);
@@ -238,6 +245,24 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await page.keyboard.insertText('f');
   assert.equal((await state()).pilot.state,'off');
   assert.ok(await page.evaluate(() => nativeTimers[0] === setTimeout));
+  await evaluatePopup(`
+    const quick=document.querySelector('#quick');
+    if(!quick.offsetWidth)throw Error('No reapproval action');
+    quick.click();
+    while(document.querySelector('#mode').disabled)await new Promise(r=>setTimeout(r,25));
+    const s=(await chrome.storage.local.get('auto:https://chatgpt.com'))['auto:https://chatgpt.com'];
+    if(s.monitoring!=='adaptive'||s.grants.length!==1)throw Error('Reapproval missing');
+  `);
+  await visit();
+  assert.ok((await state()).pilot.targetOnly);
+  const locked=await evaluatePopup(`
+    const button=document.querySelector('#mismatch');
+    button.click();
+    while(button.disabled)await new Promise(r=>setTimeout(r,25));
+    if(!document.querySelector('#quick').hidden)throw Error('Lock bypass');
+  `);
+  assert.match(locked,/조정이 잠겼습니다/);
+  assert.doesNotMatch(locked,/조정 허용됨|새 채팅 자동 조정 허용/);
 });
 
 test('installed Chrome rechecks approval across SPA navigation and respects manual stop', async t => {

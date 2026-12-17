@@ -34,11 +34,17 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
   const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},open,dir);
   await evaluatePopup('');
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
-  await evaluatePopup(`
+  const allowed=await evaluatePopup(`
     const quick=document.querySelector('#quick');
     if(!quick.offsetWidth) throw Error('No timing consent');
     quick.click();
     while(document.querySelector('#mode').disabled)await new Promise(r=>setTimeout(r,30));
+  `);
+  assert.match(allowed,/조정 허용됨/);
+  assert.doesNotMatch(allowed,/관측을 시작하고 평소처럼|최적화 중/);
+  await evaluatePopup(`
+    if(document.querySelector('#quick').offsetWidth ||
+       document.querySelector('#pilot-counts').offsetWidth) throw Error('Saved settings shown as live');
   `);
   await open(page);
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.targetOnly,null,{timeout:6000});
@@ -129,6 +135,13 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal((await snap()).pilot.state,'active');
     assert.equal(await page.evaluate(()=>elapsed.length),3);
     assert.equal((await snap()).pilot.confirmed,false);
+    const finished=await evaluatePopup("document.querySelector('#retry').click()");
+    assert.match(finished,/조정 이력 있음/);
+    assert.doesNotMatch(finished,/기본 간격|조정 후 저장 호출 완료|대기 중인 저장 예약/);
+    await evaluatePopup(`
+      if (document.querySelector('#adjusted').textContent!=='7' ||
+          document.body.scrollWidth>innerWidth) throw Error('Incorrect timing readout');
+    `);
     await page.evaluate(async()=>{
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
       window.busy=false;
@@ -143,6 +156,9 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal(await page.evaluate(()=>elapsed.length),3);
   }
   else {
+    const native=await evaluatePopup("document.querySelector('#retry').click()");
+    assert.match(native,/기본 간격/);
+    assert.doesNotMatch(native,/조정 이력 있음|최적화 중/);
     assert.equal((await snap()).pilot.writes,3);
     assert.equal((await snap()).localStorage.sets,3);
     await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_2','changed'));
@@ -229,7 +245,7 @@ test('Chromium saves the explicit grant after the toolbar popup closes',async t=
   };
   await writeFile(background,'('+hold+')();\n'+await readFile(background,'utf8'));
   let control;
-  const {ctx,url,clickQuick,evaluatePopup}=await openPopup({after:f=>close=f},async(page,ctx,options)=>{
+  const {ctx,url,clickQuick,evaluatePopup,reopen,page}=await openPopup({after:f=>close=f},async(page,ctx,options)=>{
     control=await ctx.newPage();
     await control.goto(options);
     await page.bringToFront();
@@ -261,4 +277,24 @@ test('Chromium saves the explicit grant after the toolbar popup closes',async t=
     return s?.monitoring==='adaptive' && s.grants.length===1 &&
       (await chrome.scripting.getRegisteredContentScripts()).length===1;
   },key));
+  // Reopening the toolbar after approval must show the persisted decision
+  // without claiming that the current, already loaded tab is optimizing.
+  await control.evaluate(()=>chrome.storage.local.set({language:'en'}));
+  await page.bringToFront();
+  const again=await reopen();
+  const view=await again.evaluatePopup('');
+  assert.match(view,/Timing allowed/);
+  assert.doesNotMatch(view,/Start monitoring, then type|Adjusting/);
+  const pause=paused=>control.evaluate(({origin,paused})=>
+    chrome.runtime.sendMessage({type:'pause',origin,paused}),{origin,paused});
+  assert.equal(await pause(true),true);
+  const disabled=await again.evaluatePopup(`
+    const revoke=document.querySelector('#revoke');
+    revoke.click();
+    while(revoke.disabled)await new Promise(r=>setTimeout(r,25));
+    if(!document.querySelector('#quick').hidden)throw Error('Paused shortcut');
+  `);
+  assert.doesNotMatch(disabled,/Timing allowed|Allow adaptive timing for new chats/);
+  assert.equal(await pause(false),true);
+  assert.match(await again.evaluatePopup("document.querySelector('#retry').click()"),/Allow adaptive timing for new chats/);
 });

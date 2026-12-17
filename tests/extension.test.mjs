@@ -18,6 +18,7 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
   assert.match(text, /Chrome 기본 새 채팅/);
+  assert.doesNotMatch(text,/새 채팅 자동 조정 허용|조정 허용됨/);
   assert.match(text, /API 확인됨/);
   assert.doesNotMatch(text, /IndexedDB/);
   assert.match(await evaluatePopup("document.querySelector('#advanced summary').click()"), /IndexedDB/);
@@ -80,7 +81,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.69.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.70.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -156,9 +157,13 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await page.locator('div').focus();
   await page.keyboard.insertText('test');
   const measured = await evaluatePopup("document.querySelector('#retry').click()");
-  assert.match(measured, /간격 조정 · 저장 미확인/);
-  assert.doesNotMatch(measured, /조정 후 저장 확인/);
-  assert.match(measured, /대상 저장 1회 · 예약 조정 1회/);
+  assert.match(measured, /대기 중인 저장 예약 1건|저장 결과는 확인되지 않았습니다/);
+  assert.doesNotMatch(measured, /조정 후 저장 호출 완료/);
+  await evaluatePopup(`
+    if (document.querySelector('#writes').textContent!=='1' ||
+        document.querySelector('#adjusted').textContent!=='1' ||
+        document.querySelector('#merges').offsetWidth) throw Error('Unexpected timing counters');
+  `);
   const disabled = await evaluatePopup("document.querySelector('#disable').click()");
   assert.match(disabled, /안전 모드/);
   assert.match(disabled, /직접 간격 조정을 해제/);
