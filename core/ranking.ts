@@ -15,6 +15,7 @@ export function entry(key: string, value: unknown, origins: Map<string, string>)
 export class HistoryIndex {
   buckets = new Map<string, Map<string, Entry>>();
   cache = new Map<string, { rows: Entry[]; value: number | null }>();
+  #details: { rows?: Entry[] } = {};
   #range = '';
   #search = '';
   #chart = new Map<string, number>();
@@ -62,6 +63,7 @@ export class HistoryIndex {
       this.#calls = this.#bytes = this.#failures = 0;
       this.#chart = new Map(days.map(d => [d, 0]));
       this.#sorted = [];
+      this.#details = {};
       this.#changed = new Set(this.buckets.keys());
       for (const bucket of this.buckets.values()) for (const row of bucket.values()) this.#count(row, 1);
     }
@@ -80,16 +82,18 @@ export class HistoryIndex {
         if (summary.rows.length) ranking.push({ host, value: summary.value });
       }
       this.#changed.clear();
+      this.#details = {};
       this.#sorted = ranking.sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.host.localeCompare(b.host));
     }
 
     // Detail rows are needed only for an expanded report.
-    const ranking = this.#sorted;
+    const ranking = this.#sorted, details = this.#details;
     const groups = ranking.map(r => this.cache.get(r.host)!.rows);
     return { ranking, values: [...this.#chart.values()], calls: this.#calls, bytes: this.#bytes, failures: this.#failures,
       get rows() {
-        const rows = groups.flat();
-        return rows.sort((a, b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
+        // Reuse the ordering across pages, keeping each caller's array independent.
+        details.rows ??= groups.flat().sort((a, b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
+        return details.rows.slice();
       },
     };
   }

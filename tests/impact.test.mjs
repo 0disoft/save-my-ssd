@@ -148,6 +148,28 @@ test('10k rows, incremental ranking equals rebuilt results after edits, deletion
   t.diagnostic('10k index p95 ms filter ' + p95(filters) + ', update ' + p95(updates));
 });
 
+test('daily pagination reuses sorted rows until the selection or records change', () => {
+  const index = new HistoryIndex(), date = day();
+  let reads = 0;
+  for (let i = 0; i < 50; i++) {
+    const host = 'site' + String(i).padStart(2, '0');
+    index.update(host, date, { host, get date() { reads++; return date; },
+      item: { detail: { dbCompletedBytes: i } } });
+  }
+  const select = (query = '') => index.select([date], query, 'bytes');
+  const snapshot = select();
+  const rows = snapshot.rows;
+  assert.ok(reads > 0);
+  reads = 0;
+  rows.reverse();
+  assert.equal(select().rows.slice(25)[0].host, 'site25');
+  assert.equal(reads, 0);
+  assert.equal(select('site2').rows.length, 10);
+  index.update('site25', date);
+  assert.equal(select('site2').rows.length, 9);
+  assert.equal(snapshot.rows[25].host, 'site25');
+});
+
 test('an updated day changes only its totals and ranking, including deletes and filter boundaries', () => {
   const index = new HistoryIndex();
   const dates = [day(-1), day()];
