@@ -52,5 +52,7 @@ v1.63에서 단일 타이머 전략을 명시하고 통계 집계를 분리해 �
 
 v1.64에서 편집 세대와 트랜잭션 완료 판정을 변경해 코드 해시를 갱신했습니다. 실제 계정에서의 재검증은 남아 있습니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 47f2142b97667788f3a257b23de1aa1c90aabae6a114e07723c79ab46ce90efd
-    runtime-v1 c3d3072269ec663b029d01865336147d59fed40b921d66362f4dc369eb0955c5
+2026-12-18에는 IndexedDB와 localStorage의 저장 완료 판정을 settleRun으로 통합했습니다. 두 호출 지점에 함수를 다시 펼치고 comparable 메서드를 원래 위치에 놓아 d797434와 구문 트리를 대조했습니다. 위치 정보를 제외한 두 트리가 일치했습니다. 승인 키, 호출 서명, 간격, 기존 실측일은 유지합니다. 시험판 ChatGPT 4개와 Gemini 3개 서명은 같은 검토 범위에서 실행기 지문만 다시 연결했습니다. 이번 검토에는 실계정 재측정이나 신규 승인이 포함되지 않습니다.
+
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 9e4961ee37d19d6ca62927080b3d15b75e396d57c0d98637c7b194971677e1bd
+    runtime-v1 ef4d02b8e98ad9a05d218a5af3d4dcbeedb2b70b7037cbd27c9107486378f110

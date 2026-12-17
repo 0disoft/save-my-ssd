@@ -28,6 +28,9 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   // completion may drain the watchdog, but must never revive a stale edit.
   let lastRun = 0, executing = 0, currentEdit = false, edit = 0;
   const watchdog = confirmation(() => pause('timeout'));
+  const settleRun = (run: number) => {
+    if (watchdog.settle(run)) pilot.confirmed = currentEdit && !pilot.pending && watchdog.idle();
+  };
   let schemaKnown = true;
 
 
@@ -217,8 +220,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       if (batch?.total !== 1) return;
       const receipt=links?.take(request);
       if(receipt?.observed)watchdog.cancel();
-      else if(watchdog.settle(links ? receipt?.run ?? 0 : current))
-        pilot.confirmed = currentEdit && !pilot.pending && watchdog.idle();
+      else settleRun(links ? receipt?.run ?? 0 : current);
       lock.ready();
     }, { once: true });
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
@@ -235,15 +237,16 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (location.href !== route) pause('navigation');
     if (!navigator.onLine) pause('offline');
   }
-  function comparable() {
-    return schemaKnown && (pilot.state === 'off' ||
-      (pilot.state === 'active' && !pilot.pending && (pilot.confirmed || !!gate && !pilot.adjusted) && watchdog.idle()));
-  }
   return { webKey, webCommit:typeof __IDB_ONLY__!=='undefined' && __IDB_ONLY__ ? undefined : webKey ? (bytes?:number)=>{
     pilot.writes++;
     gate?.completed(bytes,gate.revision);
     if (gate?.settled(pilot.adjusted)) pause('ineffective');
-    if(watchdog.settle(executing)) pilot.confirmed=currentEdit && !pilot.pending && watchdog.idle();
+    settleRun(executing);
     lock.ready();
-  } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget:database?.isTarget, onRequest, storageError, comparable };
+  } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget:database?.isTarget, onRequest, storageError,
+    comparable() {
+      return schemaKnown && (pilot.state === 'off' ||
+        (pilot.state === 'active' && !pilot.pending && (pilot.confirmed || !!gate && !pilot.adjusted) && watchdog.idle()));
+    },
+  };
 }
