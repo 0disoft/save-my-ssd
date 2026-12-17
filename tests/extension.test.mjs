@@ -592,6 +592,8 @@ test('settings defers daily reads and narrow activity views render details on de
     ...Object.fromEntries(fields.map(k => [k, 0])), calls: 2, indexedDB: 2, completed: 2,
     dbCompletedBytes: 512, dbBytes: 512, bytes: 512,
   }, true);
+  const date = new Date(2028, 1, 28, 12);
+  await page.clock.setFixedTime(date);
   await page.addInitScript(data => {
     window.dailyReads = 0;
     window.browser = {
@@ -603,10 +605,10 @@ test('settings defers daily reads and narrow activity views render details on de
           if (selected.some(k => k.startsWith('v1:daily:'))) window.dailyReads++;
           return Object.fromEntries(selected.map(k => [k, data[k]]));
         },
-      }, onChanged: { addListener() {} } },
+      }, onChanged: { addListener(fn) { window.update = fn; } } },
     };
   }, { language: 'en', 'v1:consent': crypto.randomUUID(), 'v1:origin:https://example.org': origin,
-    ['v1:daily:' + day() + ':' + origin]: row });
+    ['v1:daily:' + day(0,date) + ':' + origin]: row });
   await page.goto('https://fixture.example/options.html#settings');
   await page.locator('#settings').waitFor();
   assert.equal(await page.evaluate(() => window.dailyReads), 0);
@@ -620,6 +622,27 @@ test('settings defers daily reads and narrow activity views render details on de
   await page.locator('#daily summary').click();
   await page.waitForFunction(() => !document.querySelector('#rows tr'));
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
+
+  // A new day's first write should enter the default range without a reload.
+  const end = page.locator('#until');
+  await page.clock.setFixedTime(new Date(2028, 1, 29, 12));
+  await page.evaluate(change => window.update(change,'local'), {
+    ['v1:daily:' + day(1,date) + ':' + origin]: {newValue:row},
+  });
+  assert.equal(await end.inputValue(), '2028-02-29');
+  assert.equal(await end.getAttribute('max'), '2028-02-29');
+  assert.equal(await end.getAttribute('min'), day(-28,date));
+  assert.equal(await page.locator('#calls').innerText(), '4');
+  await page.locator('#refine').click();
+  await end.fill('2028-02-28');
+  await page.clock.setFixedTime(new Date(2028, 2, 1, 12));
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await end.inputValue(), '2028-02-28');
+  assert.equal(await page.locator('#calls').innerText(), '2');
+  await page.locator('#reset').click();
+  assert.equal(await end.inputValue(), '2028-03-01');
+  assert.ok(await end.evaluate(el=>el.validity.valid));
+  assert.equal(await page.locator('#calls').innerText(), '4');
 });
 
 test('installed popup labels costly writes without granting an unreviewed site', async t => {

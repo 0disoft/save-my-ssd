@@ -188,9 +188,16 @@ export function renderHistory() {
   id('history').hidden = id('tools').hidden = !active && !entries.size;
   id('clear').hidden = !active && !origins.size && id('legacy').hidden;
   if (id('activity').hidden || document.hidden) return;
-  id('refine').classList.toggle('filtered', !!filter.value || until.value !== day());
+  const today = day(), oldest = day(-29);
+  if (until.max !== today) {
+    // The default follows today. Keep a historical end date within retention.
+    if (until.value === until.max || until.value > today) until.value = today;
+    else if (until.value && until.value < oldest) until.value = oldest;
+    until.min = oldest;
+    until.max = today;
+  }
+  id('refine').classList.toggle('filtered', !!filter.value || until.value !== today);
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
-  const oldest = day(-29);
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
     .filter(d => d >= oldest);
   const mode = sort.value as Sort;
@@ -318,9 +325,6 @@ export function initHistory() {
   number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format;
   const refresh = () => { pages.rank = pages.daily = 0; renderHistory(); };
   document.addEventListener('visibilitychange', renderHistory);
-  until.max = day();
-  until.min = day(-29);
-  until.value = day();
   id('refine').onclick = () => {
     const filters = id('filters');
     filters.hidden = !filters.hidden;
