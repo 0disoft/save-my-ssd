@@ -15,7 +15,7 @@ export function confirmation(timeout: () => void) {
   const schedule = window.setTimeout.bind(window);
   const pending = new Map<number,number>();
   return {
-    arm(run:number) { pending.set(run,schedule(timeout,5000)); },
+    arm(run:number) { pending.set(run,schedule(()=>{if(pending.delete(run))timeout()},5000)); },
     settle(run:number) {
       const timer=pending.get(run);
       if (timer === undefined) return false;

@@ -19,6 +19,7 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
   scripts.set(url(draftRule.scheduler), script([
     [draftRule.scheduler, 'function schedule(e,o){return ', 'setTimeout(' + draftRule.callback + ',250)'],
     [draftRule.update, 'function update(){return ', 'schedule(1,2)'],
+    ...(patch.writer ? [[patch.writer,'function dispatchWrite(store,value,key){return store.','put(value,key)']] : []),
   ]));
   scripts.set(url(draftRule.draft), script([
     [draftRule.callers[0], 'function caller(){return ', 'setDraft()'],
@@ -62,7 +63,10 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
       if (mode === 'mixed') store.put('other', 'unrelated');
       if (mode === 'range') store.delete(IDBKeyRange.bound('a','z'));
       else if (mode === 'reset') store.delete('codex.browser.persistedAtomState');
-      else store.put(value, 'codex.browser.persistedAtomState');
+      else if(mode==='async'){
+        const key='codex.browser.persistedAtomState';
+        store.get(key).onsuccess=()=>dispatchWrite(store,value,key);
+      } else store.put(value, 'codex.browser.persistedAtomState');
       if (mode === 'abort') tx.abort();
     });
   });

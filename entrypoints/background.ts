@@ -21,8 +21,7 @@ async function reconcile(removed: string[] = []) {
   const settings = await policies();
   for (const site of entries(settings)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
-      await local.remove(keyFor(site));
-      if (settings[pauseKey(site)]) await local.remove(pauseKey(site));
+      await local.remove([keyFor(site),pauseKey(site)]);
       continue;
     }
     if (settings[pauseKey(site)]) continue;
@@ -52,8 +51,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   }
   if (modeFor(value) !== value) return false;
   if (value === 'off') {
-    await local.remove(key);
-    await local.remove(pauseKey(site));
+    await local.remove([key,pauseKey(site)]);
     await reconcile();
     if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site)) {
       await permissions.remove({ origins: [site.pattern] });
@@ -108,14 +106,18 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
-  let limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : pilot && pilot.ceiling || 1000;
+  const adaptive=mode==='adaptive';
+  let limit = pilot && pilot.ceiling || 1000;
   // Hold out one session in five. Draw in the worker, never the page.
-  if (summary && pilot && mode === 'adaptive' && limit > 0 && Math.random() < .2) limit = -1;
+  if (summary && pilot && adaptive) {
+    limit = await limitFor(site.origin, pilot);
+    if (limit > 0 && Math.random() < .2) limit = -1;
+  }
   const token = await stage(scripting, tabId, site.origin);
   if (!current()) return false;
   await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, mode === 'adaptive', limit],
+    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, adaptive, limit],
   });
   return true;
 }

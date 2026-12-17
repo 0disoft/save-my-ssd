@@ -1,11 +1,11 @@
 import type { PauseReason } from '../core/safety.ts';
 
-export function watchEditor(options: AddEventListenerOptions, input: (e:Event)=>void, leave: ()=>void,
+export function watchEditor(options: AddEventListenerOptions, input: (e:InputEvent)=>void, leave: ()=>void,
   enter: (e:KeyboardEvent)=>void, pause:(reason:PauseReason)=>void) {
   window.addEventListener('beforeinput', input, options);
-  window.addEventListener('input', input, options);
+  window.addEventListener('input', input as EventListener, options);
   window.addEventListener('keydown', enter, options);
-  for (const name of ['beforeunload', 'blur', 'visibilitychange', 'pointerdown', 'popstate', 'hashchange']) {
+  for (const name of ['beforeunload', 'blur', 'visibilitychange', 'pointerdown', 'submit', 'popstate', 'hashchange']) {
     window.addEventListener(name, leave, options);
   }
   window.addEventListener('offline', () => pause('offline'), options);

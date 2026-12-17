@@ -16,7 +16,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   options: {route:string; matchTimer:Timer; nativeMs:number; delayMs:number} & (
     {webKey:NonNullable<import('../core/registry').PolicyHandle['webKey']>; database?:never} |
     {webKey?:never; database:{isTarget:Match;validRecord:(store:IDBObjectStore,value:unknown)=>boolean;
-      resets:Match;links?:ReturnType<typeof import("./receipts").receipts>}}
+      resets:Match;links?:import('./receipts').Links}}
   )) {
   const {route,matchTimer,nativeMs,delayMs,webKey,database}=options;
   const links=typeof __HAS_PAIRS__==='undefined' || __HAS_PAIRS__ ? database?.links : undefined;
@@ -24,16 +24,22 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   const pilot = stats.pilot;
   let release = () => {};
   const lock = coordination(stats, pause);
-  let lastRun = 0, executing = 0;
+  // An edit can invalidate a run without scheduling a replacement. Reverse
+  // completion may drain the watchdog, but must never revive a stale edit.
+  let lastRun = 0, executing = 0, currentEdit = false, edit = 0;
   const watchdog = confirmation(() => pause('timeout'));
   let schemaKnown = true;
 
 
+  function releaseLock() {
+    try { release(); } finally { lock.release(); }
+  }
   function pause(reason: PauseReason) {
     if (pilot.state === 'off' || pilot.state === 'paused') return;
     pilot.state = 'paused';
     pilot.reason = reason;
-    try { release(); } finally { lock.release(); }
+    pilot.confirmed = false;
+    releaseLock();
   }
 
   function activate() {
@@ -42,38 +48,51 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         (gate && (nativeMs !== gate.native || delayMs !== gate.maximum))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();
-    const clear = window.clearTimeout, set = window.setTimeout;
+    const {clearTimeout:clear,setTimeout:set}=window;
     const cancel = clear.bind(window);
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
     let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
     // Only two synchronous ChatGPT lanes may share the extended window.
-    let alarm=0;
+    let alarm=0, epoch=0, firstAt=0;
     // An unmatched lane gets 250 ms. A pair gets 500 ms of quiet time.
     // The original timer IDs enforce the hard cap, even under constant input.
     function arm() {
       if(alarm)cancel(alarm);
-      alarm=pending.size && apply(set,window,[flush,nativeMs*pending.size]);
+      const token=++epoch;
+      // Losing a lane never buys another full native interval.
+      alarm=pending.size && apply(set,window,[()=>{if(epoch===token)flush()},
+        pending.size===1 ? Math.max(0,firstAt+nativeMs-now()) : nativeMs*2]);
     }
-    function input(event: Event) {
+    function input(event: InputEvent) {
       if (!event.isTrusted) return;
-      if (event.target instanceof HTMLTextAreaElement && event.target.id === 'mobile-composer-prompt') return pause('editor');
-      if (event.target instanceof HTMLElement &&
-          event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') {
-        editor = event.target;
-        inputAt = now();
+      const box=event.target;
+      if (!(box instanceof HTMLElement))return;
+      if (box.id === 'mobile-composer-prompt') return pause('editor');
+      if (box.isContentEditable && box.getAttribute('role') === 'textbox') {
+        if(editor && editor!==box)return pause('editor');
+        editor = box;
+        if(event.type==='beforeinput')edit++;
+        currentEdit=false;
+        pilot.confirmed=false;
+        // Gecko may deliver a committed input after a composing beforeinput.
+        // The manual mode must still track the site's final edit for SPA flush.
+        // Never flush pre-edit text on deletion. A debounce can cancel itself,
+        // while a retained throttle pair must read the post-edit value.
+        if(paired && event.type==='input' && event.inputType!=='insertText')return leave();
+        inputAt = event.isComposing ? -Infinity : now();
         if(paired && pending.size===2 && event.type==='input')arm();
         if (gate) sync();
       }
     }
     function flush() {
-      if (paired && alarm) { cancel(alarm);alarm=0; }
+      if (paired && alarm) { cancel(alarm);alarm=0;epoch++; }
       for (const [id, run] of [...pending]) {
         cancel(id);
         // A site delete/clear supersedes the previous draft. Replaying
         // that callback after reset could restore a different account's text.
-        if (pilot.reason === 'reset') {
+        if (pilot.reason === 'reset' || pilot.reason==='editor') {
           pending.delete(id);
           pilot.pending = pending.size;
           continue;
@@ -129,10 +148,9 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         if (wait <= nativeMs) return original();
         let match = false;
         try {
-          if (location.href !== route) pause('navigation');
-          else if (!navigator.onLine) pause('offline');
-          else if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
-          else if (lock.held() && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
+          checkPage();
+          if (!stats.intact || !hooks.every(h => h.intact())) pause('changed');
+          else if (pilot.state==='active' && now() - inputAt <= 100 && document.visibilityState === 'visible' &&
               document.activeElement === editor) {
             const result = matchTimer(new Error().stack ?? '', Function.prototype.toString.call(fn));
             if (result === true) match = true;
@@ -141,10 +159,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
         } catch { pause('scheduler'); }
         if (!match || pilot.state !== 'active') return original();
         if (pending.size >= 2) { pause('scheduler'); return original(); }
-        const owner = editor;
+        const owner = editor, generation=edit;
         const started = now();
         const run = (cancelled = false) => {
-          if (!pending.delete(id)) return;
+          if (pending.get(id)!==run) return;
+          pending.delete(id);
           pilot.pending = pending.size;
           // Only cancellations in the extra delay window could have avoided
           // a native callback. Never count flushes or overdue timers.
@@ -161,6 +180,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           if (location.href !== route) return pause('navigation');
           if (!owner?.isConnected || editor !== owner) return pause('editor');
           executing = ++lastRun;
+          currentEdit = generation===edit;
           pilot.confirmed = false;
           if (stats.running && pilot.state === 'active') watchdog.arm(lastRun);
           try {
@@ -168,7 +188,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
             else apply(fn, window, []);
           } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
         };
-        const id: number = apply(target, receiver, [paired?flush:run, wait]);
+        if(paired && !pending.size)firstAt=started;
+        const id: number = apply(target, receiver, [paired?()=>{if(pending.get(id)===run)flush()}:run, wait]);
         pending.set(id, run);
         if(paired)arm();
         pilot.pending = pending.size;
@@ -184,24 +205,22 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       pause('schema');
     }
     links?.observe(request);
-    const current = executing;
+    const current = executing, tx=store.transaction;
     let failed = false;
     request.addEventListener('error', () => {
       failed = true;
       pause(storageError(request.error));
     }, { once: true });
-    store.transaction.addEventListener('complete', () => {
+    tx.addEventListener('complete', () => {
       if (failed || !stats.running) return;
       pilot.writes++;
-      const receipt=links?.take(request);
-      const generation=links ? receipt?.run : current;
       if (batch?.total !== 1) return;
-      // A post-callback write is liveness only, never proof of causation.
-      if (generation && watchdog.settle(generation) && !receipt?.observed && pilot.state === 'active')
-        pilot.confirmed = watchdog.idle();
+      const receipt=links?.take(request);
+      if(receipt?.observed)watchdog.cancel();
+      else if(watchdog.settle(links ? receipt?.run ?? 0 : current))
+        pilot.confirmed = currentEdit && !pilot.pending && watchdog.idle();
       lock.ready();
     }, { once: true });
-    const tx = store.transaction;
     tx.addEventListener('abort', () => pause(storageError(tx.error, 'aborted')), { once: true });
   }
   function onRequest(target: boolean, method: Method, store: IDBObjectStore, args: unknown[], request: IDBRequest, batch?: { total: number }) {
@@ -209,7 +228,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     if (database?.resets(method, store, args)) pause('reset');
   }
   function stop() {
-    try { release(); } finally { lock.release(); }
+    releaseLock();
     lock.close();
   }
   function checkPage() {
@@ -218,13 +237,13 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
   function comparable() {
     return schemaKnown && (pilot.state === 'off' ||
-      (pilot.state === 'active' && !pilot.pending && (lastRun > 0 || !!gate && !pilot.adjusted) && watchdog.idle()));
+      (pilot.state === 'active' && !pilot.pending && (pilot.confirmed || !!gate && !pilot.adjusted) && watchdog.idle()));
   }
   return { webKey, webCommit:typeof __IDB_ONLY__!=='undefined' && __IDB_ONLY__ ? undefined : webKey ? (bytes?:number)=>{
     pilot.writes++;
     gate?.completed(bytes,gate.revision);
     if (gate?.settled(pilot.adjusted)) pause('ineffective');
-    if(watchdog.settle(executing)) pilot.confirmed=watchdog.idle();
+    if(watchdog.settle(executing)) pilot.confirmed=currentEdit && !pilot.pending && watchdog.idle();
     lock.ready();
   } : undefined, stop, checkPage, coordinate: lock.coordinate, pause, activate, isTarget:database?.isTarget, onRequest, storageError, comparable };
 }

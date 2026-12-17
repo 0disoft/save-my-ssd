@@ -65,7 +65,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
       window.k=()=>{
         elapsed.push(performance.now()-window.started);
         if(elapsed.length%2===0)window.busy=false;
-        window.saved=write('save',document.querySelector('div').textContent);
+        window.saved=write('async',document.querySelector('div').textContent);
       };
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
     });
@@ -121,7 +121,23 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     assert.ok(await page.evaluate(()=>elapsed[2]>=220 && elapsed[2]<1000));
     await page.evaluate(()=>saved);
     assert.equal(await page.evaluate(()=>readDraft()),'abcdefghi');
-    await page.waitForTimeout(1200);
+    // Outlive the last watchdog. The synthetic writer must satisfy liveness,
+    // while a successful read-modify-write cannot prove a particular run.
+    await page.waitForTimeout(5200);
+    assert.equal((await snap()).pilot.state,'active');
+    assert.equal(await page.evaluate(()=>elapsed.length),3);
+    assert.equal((await snap()).pilot.confirmed,false);
+    await page.evaluate(async()=>{
+      for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
+      window.busy=false;
+      window.single=false;
+    });
+    await page.keyboard.type('j');
+    assert.equal((await snap()).pilot.pending,2);
+    await page.evaluate(()=>write('reset'));
+    assert.equal((await snap()).pilot.reason,'reset');
+    await page.waitForTimeout(1400);
+    assert.equal(await page.evaluate(()=>readDraft()),null);
     assert.equal(await page.evaluate(()=>elapsed.length),3);
   }
   else {

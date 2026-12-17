@@ -31,6 +31,6 @@ export function coordination(stats: Snapshot, pause: (reason: PauseReason) => vo
       }).catch(() => pause('coordination'));
     } catch { pause('coordination'); }
   }
-  return { coordinate, held: () => ownsLock, ready() { ready = true; activate(); },
+  return { coordinate, ready() { ready = true; activate(); },
     release() { ownsLock = false; unlock(); }, close: () => channel?.close() };
 }

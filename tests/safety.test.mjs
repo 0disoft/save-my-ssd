@@ -233,3 +233,50 @@ test('long Korean IME input is confirmed only after the adjusted transaction com
   assert.equal(await page.evaluate(() => readDraft()), '한' + tail);
   await command(page, 'stop');
 });
+
+test('editing invalidates a previous confirmation and a submit flushes only once',async t=>{
+  const page=await fixture(t);
+  await arm(page);
+  await page.locator('div').focus();
+  await page.evaluate(()=>{
+    window.P=()=>{
+      const text=document.querySelector('div').textContent;
+      saves.push(text);
+      window.saved=write('save',text);
+    };
+  });
+  await page.keyboard.insertText('a');
+  await page.evaluate(()=>{dispatchEvent(new Event('submit'));return saved});
+  assert.equal((await command(page,'read')).pilot.confirmed,true);
+  await page.keyboard.insertText('b');
+  const pending=(await command(page,'read')).pilot;
+  assert.deepEqual([pending.confirmed,pending.pending],[false,1]);
+  await page.evaluate(()=>{clearTimeout(timer);dispatchEvent(new Event('submit'))});
+  assert.equal((await command(page,'read')).pilot.pending,0);
+  assert.deepEqual(await page.evaluate(()=>saves),['a']);
+  assert.equal(await page.evaluate(()=>readDraft()),'a');
+  assert.equal((await command(page,'stop')).pilot.confirmed,false);
+});
+
+test('composition bypass the adjusted window and editor replacement stops it',async t=>{
+  const page=await fixture(t);
+  await arm(page);
+  await page.locator('div').focus();
+  await page.keyboard.insertText('a');
+  await page.evaluate(()=>dispatchEvent(new Event('blur')));
+  assert.equal((await command(page,'read')).pilot.pending,0);
+  const client=await page.context().newCDPSession(page);
+  const before=(await command(page,'read')).pilot.adjusted;
+  await client.send('Input.imeSetComposition',{text:'하',selectionStart:1,selectionEnd:1});
+  assert.equal((await command(page,'read')).pilot.adjusted,before);
+  await client.send('Input.insertText',{text:'한'});
+  await page.evaluate(()=>{
+    const box=document.querySelector('div');
+    const next=box.cloneNode(false);
+    box.replaceWith(next);
+    next.focus();
+  });
+  await page.keyboard.insertText('x');
+  await paused(page,'editor');
+  await command(page,'stop');
+});

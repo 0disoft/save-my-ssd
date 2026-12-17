@@ -50,5 +50,7 @@ v1.20에서 예약 지연 계산을 공통 실행기에 통합했습니다. 간�
 
 v1.63에서 단일 타이머 전략을 명시하고 통계 집계를 분리해 아래 코드 해시를 갱신했습니다. 기존 승인 범위와 실측 날짜는 유지합니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 737076bdacbc65166c57a310c4f853329db6d2e102a4759af33fd85c8d3f2c53 optimizers/scheduler.ts 59232f8a4674e332719fea9f9c4f21ab815884d5a96e00ea31f1091614f398f8
-    runtime-v1 bec8642aa055681244f9fe6dc17493645a8801eb8bc34385a6adac168d121643
+v1.64에서 편집 세대와 트랜잭션 완료 판정을 변경해 코드 해시를 갱신했습니다. 실제 계정에서의 재검증은 남아 있습니다.
+
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 47f2142b97667788f3a257b23de1aa1c90aabae6a114e07723c79ab46ce90efd
+    runtime-v1 419cb689bdb3a452832ff50190af918fe7cd531290b89cb4b694d62d096911a1

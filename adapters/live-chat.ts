@@ -51,23 +51,33 @@ export function draftLanes(rules=liveRules) {
 // This build performs asynchronous read-modify-write. Only the matching
 // success handler can satisfy liveness. Do not classify it as a direct receipt.
 export function activity(writer:()=>string) {
-  const queue:number[]=[];
-  const observed=new WeakMap<IDBRequest,number>();
+  // Only a fully drained group satisfies liveness. No FIFO attribution.
+  let outstanding=0, reserved=0;
+  const observed=new WeakSet<IDBRequest>();
+  const transactions=new WeakSet<IDBTransaction>();
   return {
     invoke(call:()=>unknown,run:number,fail:()=>void) {
-      if(queue.length>=16){fail();call();return;}
-      queue.push(run);
+      if(outstanding>=16){fail();call();return;}
+      outstanding++;
       call();
     },
     observe(request:IDBRequest) {
-      if(!queue.length)return;
+      const tx=request.transaction;
+      if(reserved>=outstanding || !tx || transactions.has(tx))return;
       const event=window.event;
       if(event?.isTrusted && event.type==='success' && event.target instanceof IDBRequest &&
-        event.target.transaction===request.transaction &&
-        new Error().stack?.includes(writer()))
-        observed.set(request,queue.shift()!);
+        event.target.transaction===tx &&
+        new Error().stack?.includes(writer())){
+        transactions.add(tx);
+        observed.add(request);
+        reserved++;
+      }
     },
-    take(request:IDBRequest) {const run=observed.get(request);observed.delete(request);return run ? {run,observed:true} : undefined;}
+    take(request:IDBRequest) {
+      if(!observed.delete(request))return;
+      reserved--;
+      if(!--outstanding)return {observed:true as const};
+    }
   };
 }
 
