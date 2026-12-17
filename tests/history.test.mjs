@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { regression } from '../core/impact.ts';
 import { draftPolicy } from '../adapters/chatgpt.ts';
 import { grant, cycleKey } from '../core/registry.ts';
 import { adaptiveLimit, changeHost, consent, day, recent, persistBatch, persist, saveError, saveSummary, setHistory, pruneHistory } from '../core/history.ts';
@@ -229,6 +230,36 @@ test('only repeated paired days lock the grant, revoking timing but retaining mo
   assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
   await setHistory('clear');
   assert.equal(data[lock], 'target');
+});
+
+test('a second regression day locks timing even when later receipts dilute the same batch', async t => {
+  const approval = 'draft-pilot/2/new-chat/delay-draft', identity = approval + '@';
+  const origin = 'https://chatgpt.com', auto = 'auto:' + origin, lock = 'v1:block:' + approval;
+  const data = { [auto]: { monitoring: 'detailed', grants: [approval] } };
+  fixture(t, data);
+  await setHistory('enable');
+  const now = new Date();
+  function receipt(timing, failures) {
+    return { id: crypto.randomUUID(),
+      totals: { ...current, calls: 28, indexedDB: 20, failures, completed: 28 - failures,
+        pilotSessions: +timing, adjusted: +timing },
+      extra: { inputs: 0, writes: 20 - failures, idle: 0, requests: 20, failed: failures,
+        targetBytes: 10, missing: 0 } };
+  }
+  async function send(offset, reports) {
+    const date = day(offset, now);
+    assert.ok(await persistBatch(origin + '/', data[consent] + '//', date, true, 'chrome', 1, identity, reports));
+    for (const report of reports) assert.equal(report.accepted, true);
+    return data['v1:daily:' + date + ':' + data['v1:origin:' + origin]].insight;
+  }
+  const pair = () => [receipt(false, 0), receipt(true, 2)];
+  assert.equal(regression(await send(-1, pair()), identity), true);
+  assert.equal(data[lock], undefined);
+  // The same pair crosses the threshold, then both groups finish at 10% failures.
+  const final = await send(0, [...pair(), receipt(false, 4)]);
+  assert.equal(regression(final, identity), false);
+  assert.equal(data[lock], 'target');
+  assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
 });
 
 test('checkpoint metadata is bounded, independent of v3 counters and safe across session restart', async t => {
