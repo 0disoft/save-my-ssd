@@ -212,6 +212,25 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await page.keyboard.insertText('after replacement');
   assert.equal((await state()).pilot.reason,'changed');
   assert.ok(await page.evaluate(()=>setTimeout === replacement && clearTimeout === nativeTimers[1]));
+  // Target-only observation omits unrelated writes from counters, but they
+  // still disqualify the transaction as pressure evidence in either order.
+  for (const mode of ['mixed', 'mixedAfter']) {
+    await visit();
+    assert.ok((await state()).pilot.targetOnly);
+    assert.ok(await large());
+    assert.ok(await page.evaluate(m => write(m, 'x'.repeat(80000)), mode));
+    const snapshot = await state();
+    assert.equal(snapshot.indexedDB.succeeded, 2, mode);
+    assert.equal(snapshot.pilot.state, 'active', mode);
+    await page.keyboard.insertText('a');
+    await page.keyboard.insertText('b');
+    assert.ok(await native(), mode);
+    assert.equal((await state()).pilot.adjusted, 0, mode);
+    assert.ok(await large());
+    await page.keyboard.insertText('c');
+    assert.equal(await native(), false, mode);
+    assert.equal((await state()).pilot.adjusted, 1, mode);
+  }
   await visit();
   await large();
   await page.evaluate(() => write('abort','x'.repeat(80000)));

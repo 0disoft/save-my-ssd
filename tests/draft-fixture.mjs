@@ -67,6 +67,7 @@ export async function setupDraftFixture(page, patch = {}, path = '/') {
         const key='codex.browser.persistedAtomState';
         store.get(key).onsuccess=()=>dispatchWrite(store,value,key);
       } else store.put(value, 'codex.browser.persistedAtomState');
+      if (mode === 'mixedAfter') store.put('other', 'unrelated');
       if (mode === 'abort') tx.abort();
     });
   });
