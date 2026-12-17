@@ -1,4 +1,4 @@
-// Exact v1.65 preview signatures, retained without production clearance.
+// Preview only. The final Gemini pin was observed in v1.67.
 export const previewPins=[
   {
     "signature": "42aacc76aa7e18fc008c3cc51fa9e5eab29d8ba05cf9dcc4d53ec6bd1ca703b5",
@@ -38,6 +38,13 @@ export const previewPins=[
   {
     "signature": "a6e8de6092ba85b35d7c65c884645d201af6a552d49206295b969cd9551a147e",
     "build": "21d9c8a157795319c5261c7744dc8a19bcd59e2e9c8ee66463a773701599cc7c",
+    "date": "2026-12-17",
+    "expires": null,
+    "status": "preview"
+  },
+  {
+    "signature": "91afa2b27d71452643f761aa56614ea437a1e781b7bfbb2568d1a59671cb258e",
+    "build": "2c96ad6f739e65b060b643eb72d235d39b3bb7aa4d5472ea45a17e03d6790ad0",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"

@@ -14,4 +14,7 @@ export const geminiRule={
 export const geminiRules=[geminiRule,{
   ...geminiRule,scheduler:'exf:4743:233',update:'oxf:4751:77',
   draft:'Object.next:4753:202',callers:['2389257588'],callback:'()=>{a.oa=void 0;$wf(a)}'
+},{
+  ...geminiRule,scheduler:'Dxf:4759:233',update:'Nxf:4767:77',
+  draft:'Object.next:4769:202',callers:['2528655412'],callback:'()=>{a.oa=void 0;yxf(a)}'
 }];

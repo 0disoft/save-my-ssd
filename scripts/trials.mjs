@@ -34,6 +34,11 @@ export function gaps(binding) {
     if(!rows.every(verifiedCost))out.push('paired-cost');
     if(!rows.every(r=>installedTrial(r,binding.review)))out.push('installed-provenance');
   }
+  if(binding.contract?.strategy==='debounce'){
+    const checks=Array.isArray(rows)&&rows.length?rows:[null];
+    for(const issue of new Set(checks.flatMap(r=>debounceGaps(r,binding.review,binding.contract.nativeDelayMs))))
+      out.push(issue);
+  }
   return out;
 }
 
@@ -65,6 +70,7 @@ function metric(r,gaps) {
     cpuMs:Number.isFinite(r.cpuSeconds)?Math.round(r.cpuSeconds*1000):null,
     processBytes:r.osWriteTransferBytes??null,profileGrowth:r.profileGrowth??null,
     inputP95Ms:r.inputP95Ms??null,starts:Array.isArray(r.starts)?r.starts.slice():null,driftMs:drift(r.starts,gaps),
+    firstMatch:r.firstMatch===true,lateMatch:r.lateMatch===true,
     startedAt:r.startedAt??null
   };
 }
@@ -149,4 +155,26 @@ export function installedTrial(row,review){
     row.pairs.every((p,i)=>p?.id===i && p.first===ordered(p) &&
       p.first===(i%2?'active':'control') && (!i || Math.min(p.control.startedAt,p.active.startedAt)>
         Math.max(row.pairs[i-1].control.startedAt,row.pairs[i-1].active.startedAt)));
+}
+
+// A debounce has two separate acceptance cases. Only mixed pauses contribute
+// to cost savings. Rapid edits must leave an already optimal native save alone.
+export function debounceGaps(row,review,delay){
+  const missing=[];
+  const rapid=row?.rapid;
+  const sameBuild=sample=>!!sample && /^[a-f0-9]{64}$/.test(row.signature) && /^[a-f0-9]{64}$/.test(row.build) &&
+    sample.build===row.build && sample.signature===row.signature &&
+    sample.lifecycle?.build===row.build && installedTrial(sample,review);
+  const checked=(sample,accept)=>sameBuild(sample) && sample.pairs.every(p=>
+    validTiming(p) && [p.control,p.active].every(s=>
+      Array.isArray(s.starts) && count(s.driftMs) && s.inputs===p.gaps.length+1 &&
+      s.firstMatch===true && s.lateMatch===true &&
+      accept(s.starts.slice(1).map((t,i)=>t-s.starts[i]))));
+  if(!verifiedCost(row)||!checked(row,ms=>ms.some(n=>n<delay)&&ms.some(n=>n>delay)))
+    missing.push('mixed-saves');
+  if(rapid?.decision!=='native-sufficient'||rapid.execution!=='isolated'||
+    !rapid.browserVersion||rapid.browserVersion!==row.browserVersion||!checked(rapid,ms=>ms.every(n=>n<delay))||
+    !rapid.pairs.every(p=>classify(p)==='native-sufficient'))
+    missing.push('rapid-native');
+  return missing;
 }

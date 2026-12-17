@@ -91,3 +91,32 @@ test('reordering timestamps and changing archive lifecycle proof block approval'
   data.pairs[2].active.startedAt=data.pairs[2].control.startedAt;
   assert.ok(!installedTrial(data,review));
 });
+
+import {debounceGaps} from '../scripts/trials.mjs';
+test('Gemini requires separate native and mixed pairs with two exact reads on the same build',()=>{
+  const review={archive:'a'.repeat(64),version:live.version,fingerprint:'b'.repeat(64)};
+  const build='c'.repeat(64);
+  const run={...live,...review,build,signature:'d'.repeat(64),install:'unmodified',idle:{trials:1,adjusted:0},
+    lifecycle:{...review,build,source:'live',consent:true,activation:true,revoke:true,restore:true}};
+  const samples=rapid=>batch().map(pair=>{
+    for(const s of [pair.off,pair.adaptive]){
+      Object.assign(s,{firstMatch:true,lateMatch:true});
+      if(rapid)Object.assign(s,{interval:150,starts:[0,150,300,450,600,750],commits:1,adjusted:0});
+    }
+    return pair;
+  });
+  const row={...report(samples(false),run),rapid:report(samples(true),run)};
+  const check=r=>debounceGaps(r,review,300);
+  assert.deepEqual(check(row),[]);
+  assert.deepEqual(check(null),['mixed-saves','rapid-native']);
+  for(const change of [r=>r.rapid.build='x',r=>r.rapid.lifecycle.build='x',r=>r.rapid.pairs[0].active.adjusted=1,
+    r=>r.rapid.pairs[0].control.lateMatch=false,r=>r.rapid.pairs[0].control.inputs=5,
+    r=>r.pairs[2].active.firstMatch=false,r=>r.pairs[0].active.starts[2]=10,
+    r=>{r.rapid.pairs[0].active.starts=null;r.rapid.pairs[0].active.driftMs=null},
+    r=>r.rapid.lifecycle.source='fixture',r=>r.rapid.pairs[3].control.commits=3]){
+    const copy=structuredClone(row);
+    change(copy);
+    assert.ok(check(copy).length);
+  }
+  assert.ok(gaps({contract:{strategy:'debounce',nativeDelayMs:300},signatures:[{}]}).includes('rapid-native'));
+});

@@ -51,7 +51,7 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 ## Firefox 서명 준비와 업데이트
 
-1. npm run verify 성공 후 .output/verified/save-my-ssd-1.66.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
+1. npm run verify 성공 후 .output/verified/save-my-ssd-1.67.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
 2. 기존 검증 폴더에 v1.42.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
 3. 별도 출시 시 기존 확장 ID save-my-ssd@save-my-ssd.local을 유지하고 버전을 높입니다. Firefox ZIP을 제출 대상으로, 소스 ZIP과 BUILD.txt를 검토 자료로 사용합니다. 검증 명령은 외부 제출이나 서명을 수행하지 않습니다.
 4. 서명본은 전용 프로필에서 기존 서명본 위에 설치하고 재시작 후 버전, 사이트 권한, 설정과 자동 실행을 다시 확인합니다. 문제 발생 시 사이트 자동 실행을 끄고 이전 검증 코드로 더 높은 버전을 빌드해 재서명합니다.
@@ -62,7 +62,7 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 
 - v1.65에서 `npm run build:preview` 후 `npm run test:archive`를 실행하면 원본 ZIP의 SHA-256, 버전과 압축 해제한 파일을 확인하고 임시 Chromium의 두 모의 사이트에서 직접 접근 승인을 요청합니다. `npm run verify -- --archive`도 이 대화형 단계를 포함합니다. 실제 계정은 필요하지 않습니다. 브라우저에서 사이트별로 승인해야 합니다.
 - 일반 verify는 매니페스트에 시험 권한을 추가한 별도 복사본에서 팝업 승인, 타이머 활성화, 철회, 새로고침 복원을 검사합니다. 두 경로는 각각 unmodified.json, modified-fixture.json에 기록하며 모두 합성 시험입니다. Gemini 모의 페이지에서는 승인된 빌드와 일치하지 않는 타이머의 무개입을 확인합니다.
-- npm run installed:net은 임시 Chromium에서 확장 끔과 자동 최적화를 번갈아 5쌍 실행합니다. 결과는 .output/save-my-ssd-1.66.0-net.json에 저장합니다. SMS_ROUNDS=10으로 10쌍도 가능합니다.
+- npm run installed:net은 임시 Chromium에서 확장 끔과 자동 최적화를 번갈아 5쌍 실행합니다. 결과는 .output/save-my-ssd-1.67.0-net.json에 저장합니다. SMS_ROUNDS=10으로 10쌍도 가능합니다.
 - 빌드에서 리터럴 labelText 호출을 각 화면의 labels 템플릿 순번으로 변환합니다. 동적 키는 기존 ID로 조회합니다. scripts/engine.mjs에서 승인 키를 빌드 시 계산하며 정책 서명과 잠금 키의 의미는 유지합니다.
 
 
