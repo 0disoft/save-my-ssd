@@ -4,7 +4,8 @@ import { prefix, pausePrefix, keyFor } from './site-keys.ts';
 export { prefix, pausePrefix, keyFor, pauseKey } from './site-keys.ts';
 
 export type Mode = 'off' | 'diagnose' | 'detailed' | 'adaptive';
-export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[] };
+export const adaptiveTimingVersion = 2;
+export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[]; timing?: number };
 export function modeFor(value: unknown): Mode {
   return value === 'diagnose' || value === 'detailed' || value === 'adaptive' ? value : 'off';
 }
@@ -19,8 +20,8 @@ export function savedMode(site: WebSite, value: unknown): Mode {
 export function approvals(site: WebSite, value: unknown, browser: string) {
   // The adapter grant covers the reviewed 250→1000 ms replacement.
   // Its adaptive limits have independent consent, never inherited from v1.13.
-  const settings = value as (Settings & { timing?: number }) | undefined;
-  if (settings?.monitoring === 'adaptive' && settings.timing !== 2) return [];
+  const settings = value as Settings | undefined;
+  if (settings?.monitoring === 'adaptive' && settings.timing !== adaptiveTimingVersion) return [];
   const list = settings?.grants;
   if (!Array.isArray(list) || savedMode(site, value) === 'off') return [];
   return available(site.origin, browser).map(grant).filter(g => list.includes(g));

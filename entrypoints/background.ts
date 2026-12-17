@@ -2,7 +2,7 @@ import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
-import { type Settings, approvals, entries, readSiteSettings, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
+import { type Settings, adaptiveTimingVersion, approvals, entries, readSiteSettings, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
 import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
@@ -53,8 +53,9 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
     await local.set(changes);
     return true;
   }
-  if (modeFor(value) !== value) return false;
-  if (value === 'off') {
+  const mode = modeFor(value);
+  if (mode !== value) return false;
+  if (mode === 'off') {
     await local.remove([key,pauseKey(site)]);
     // Registration cleanup can fail independently of returning the host grant.
     let released;
@@ -64,7 +65,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   }
   if (!await allowed(site)) return false;
   const previous = await read(key);
-  const stored = { grants, monitoring: value, ...value === 'adaptive' && { timing: 2 } };
+  const stored: Settings = { grants, monitoring: mode, ...mode === 'adaptive' && { timing: adaptiveTimingVersion } };
   const encode = JSON.stringify;
   if (encode(approvals(site, stored, engine)) !== encode(grants)) return false;
   if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
@@ -76,7 +77,7 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
     }
     await reconcile();
     const result = await read(key);
-    return savedMode(site, result) === value && encode(approvals(site, result, engine)) === encode(grants);
+    return savedMode(site, result) === mode && encode(approvals(site, result, engine)) === encode(grants);
   } catch {
     if (previous === undefined) {
       if (written) await local.remove(key);
