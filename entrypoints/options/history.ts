@@ -4,7 +4,7 @@ import { readDaily, sessionId, tracked } from '../../core/daily';
 import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
-import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
+import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent, retentionDays } from '../../core/history-schema';
 import { size } from '../../core/classifier';
 import { language, labelText } from '../../ui/i18n';
 
@@ -188,7 +188,7 @@ export function renderHistory() {
   id('history').hidden = id('tools').hidden = !active && !entries.size;
   id('clear').hidden = !active && !origins.size && id('legacy').hidden;
   if (id('activity').hidden || document.hidden) return;
-  const today = day(), oldest = day(-29);
+  const today = day(), oldest = day(1 - retentionDays);
   if (until.max !== today) {
     // The default follows today. Keep a historical end date within retention.
     if (until.value === until.max || until.value > today) until.value = today;

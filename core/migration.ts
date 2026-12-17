@@ -1,6 +1,7 @@
 import { readSiteSettings, entries, keyFor, savedMode } from './policies.ts';
 
-export const consent = 'v1:consent';
+import { consent } from './history-schema.ts';
+export { consent };
 const marker = 'v1:migration';
 
 // Idempotent in-place conversion. No second copy of history, permissions or deleted data.

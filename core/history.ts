@@ -3,14 +3,9 @@ import { approvals, keyFor, savedMode } from './policies.ts';
 import { cycleKey, type OptimizationPolicy, grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, markCheckpoint, type Daily, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
-import { consent } from './migration.ts';
-export { consent };
+import { consent, dailyPrefix, day, dayKeys, excludePrefix, legacyPrefix, originPrefix, recent, saveError } from './history-schema.ts';
+export { consent, dailyPrefix, day, excludePrefix, legacyPrefix, originPrefix, recent, saveError };
 
-export const excludePrefix = 'exclude:';
-export const originPrefix = 'v1:origin:';
-export const dailyPrefix = 'v1:daily:';
-export const legacyPrefix = 'daily:';
-export const saveError = 'v1:saveError';
 const epoch = (scope: string) => 'epoch:' + scope;
 
 async function access(origin: string, policy?: OptimizationPolicy, ...keys: string[]) {
@@ -26,17 +21,6 @@ async function access(origin: string, policy?: OptimizationPolicy, ...keys: stri
   const cycle = sessionId(value) ? value : '';
   return { local: settings, token: [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/'), cycle,
     identity: policy && cohort(policy, cycle) };
-}
-
-export function day(offset = 0, now = new Date()) {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-}
-
-export function recent(key: string, now = new Date()) {
-  const prefix = key.startsWith(dailyPrefix) ? dailyPrefix : legacyPrefix;
-  const date = key.slice(prefix.length, prefix.length + 10);
-  return key.startsWith(prefix) && date >= day(-29, now) && date <= day(0, now);
 }
 
 // Each segment gets a fresh isolated-world receipt ID. MAIN never sees the consent token.
@@ -143,8 +127,6 @@ export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, 
   }
   return compare(rows, policy, sessionId(version) ? version : '', false, true).limit;
 }
-
-const dayKeys = (id: string) => Array.from({ length: 30 }, (_, i) => dailyPrefix + day(-i) + ':' + id);
 
 export async function prepareSummary(tabId: number, origin: string, policy?: OptimizationPolicy) {
   try {

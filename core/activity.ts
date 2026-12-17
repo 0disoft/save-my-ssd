@@ -1,6 +1,6 @@
 import { patterns as detect, largeBytes } from './patterns.ts';
 import type { Entry } from './ranking.ts';
-import { day } from './history.ts';
+import { day, retentionDays } from './history-schema.ts';
 
 const amount = (r: Entry) => r.item.detail!.dbCompletedBytes + r.item.detail!.localCompletedBytes;
 const usable = ({ item: i }: Entry) => i.version === 3 && i.detail && !i.partial && !i.detail.limited &&
@@ -18,7 +18,7 @@ export function activity(all: Iterable<Entry>, host: string, dates: string[]) {
   const hostname = new URL(host).hostname;
   const first = new Date(dates[0] + 'T12:00:00');
   const start = day(-dates.length, first);
-  const retained = start >= day(-29);
+  const retained = start >= day(1 - retentionDays);
   for (const r of all) {
     if (r.item.version !== 3) continue;
     if (dates.includes(r.date)) {

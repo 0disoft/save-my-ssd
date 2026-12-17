@@ -1,5 +1,5 @@
 import { id, element, setText } from '../../ui/dom';
-import { consent, dailyPrefix, saveError } from '../../core/history';
+import { consent, dailyPrefix, saveError } from '../../core/history-schema';
 import { size } from '../../core/classifier';
 import { blockPrefix, blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';

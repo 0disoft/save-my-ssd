@@ -1,5 +1,5 @@
 import { readDaily, type Daily } from './daily.ts';
-import { dailyPrefix, day } from './history.ts';
+import { dailyPrefix, day, retentionDays } from './history-schema.ts';
 
 export type Entry = { key: string; host: string; date: string; item: Daily };
 export type Sort = 'bytes' | 'hour' | 'repeat' | 'idle';
@@ -119,5 +119,5 @@ function score(rows: Entry[], sort: Sort) {
 export function rank(entries: Iterable<Entry>, days: string[], query: string, sort: Sort) {
   const index = new HistoryIndex();
   for (const row of entries) index.update(row.host, row.date, row);
-  return index.select([...new Set(days)].sort().filter(d => d >= day(-29)), query, sort);
+  return index.select([...new Set(days)].sort().filter(d => d >= day(1 - retentionDays)), query, sort);
 }
