@@ -92,7 +92,7 @@ test('reordering timestamps and changing archive lifecycle proof block approval'
   assert.ok(!installedTrial(data,review));
 });
 
-import {debounceGaps} from '../scripts/trials.mjs';
+import {debounceGaps,cadenceGaps} from '../scripts/trials.mjs';
 test('Gemini requires separate native and mixed pairs with two exact reads on the same build',()=>{
   const review={archive:'a'.repeat(64),version:live.version,fingerprint:'b'.repeat(64)};
   const build='c'.repeat(64);
@@ -119,4 +119,38 @@ test('Gemini requires separate native and mixed pairs with two exact reads on th
     assert.ok(check(copy).length);
   }
   assert.ok(gaps({contract:{strategy:'debounce',nativeDelayMs:300},signatures:[{}]}).includes('rapid-native'));
+});
+
+test('ChatGPT requires two-lane trials and includes writes after the first read',()=>{
+  const review={archive:'a'.repeat(64),version:live.version,fingerprint:'b'.repeat(64)};
+  const build='c'.repeat(64);
+  const run={...live,...review,build,signature:'d'.repeat(64),lanes:2,install:'unmodified',idle:{trials:1,adjusted:0},
+    lifecycle:{...review,build,source:'live',consent:true,activation:true,revoke:true,restore:true}};
+  const series=rapid=>report(batch().map(pair=>{
+    for(const s of [pair.off,pair.adaptive]){
+      Object.assign(s,{firstMatch:true,lateMatch:true,firstCommits:s.commits-1,lateCommits:s.commits,
+        pending:0,lateDelayMs:3000});
+      if(rapid)Object.assign(s,{interval:150,starts:[0,150,300,450,600,750]});
+    }
+    return pair;
+  }),run);
+  const row={...series(false),rapid:series(true)};
+  const check=r=>cadenceGaps(r,review,250,'paired-throttle');
+  assert.deepEqual(check(row),[]);
+  assert.deepEqual(check(null),['mixed-saves','rapid-saves']);
+  for(const patch of [{lateDelayMs:2999},{lateMatch:false},{pending:1},{firstCommits:3},{lateCommits:3},
+    {adjusted:0},{starts:[0,150,300,450,600,900]}]){
+    const copy=structuredClone(row);
+    Object.assign(copy.rapid.pairs[0].active,patch);
+    assert.deepEqual(check(copy),['rapid-saves']);
+  }
+  const regression=structuredClone(row);
+  const last=regression.rapid.pairs.at(-1).active;
+  last.commits=last.lateCommits=15;
+  regression.rapid.after=23;
+  assert.ok(verifiedCost(regression.rapid));
+  assert.deepEqual(check(regression),['rapid-saves']);
+  assert.deepEqual(check({...row,lanes:1}),['mixed-saves']);
+  assert.deepEqual(check({...row,rapid:series(false)}),['rapid-saves']);
+  assert.deepEqual(check({...row,rapid:{...row.rapid,build:'x'}}),['rapid-saves']);
 });

@@ -10,8 +10,8 @@ const gemini=process.argv.includes('--gemini');
 const root=gemini?'https://gemini.google.com/app':'https://chatgpt.com/';
 if(gemini && process.argv.includes('--compare'))throw Error('Gemini thread storage ownership unverified');
 const isolation=process.argv.includes('--new-chat');
-if(isolation && (!gemini || engine!=='chrome' || process.argv.includes('--send')))
-  throw Error('Use chrome --gemini --new-chat without sending');
+if(isolation && (engine!=='chrome' || process.argv.includes('--send') || !gemini && !process.argv.includes('--compare')))
+  throw Error('Use chrome --new-chat with --gemini or --compare, without sending');
 const browser=await (engine==='chrome'?chromium:firefox).launch({headless:false,...(engine==='chrome'?{channel:'chrome'}:{})});
 const control=createInterface({input:process.stdin,output:process.stdout});
 const result={engine,service:gemini?'gemini':'chatgpt',source:'manual-baseline',eligible:false};
@@ -23,7 +23,20 @@ try {
   }
   if(isolation){
     result.scope='new-chat';
-    Object.assign(result,await geminiIsolation(page,confirm));
+    if(gemini)Object.assign(result,await geminiIsolation(page,confirm));
+    else{
+      const {chatSample}=await import('./chat-sample.mjs');
+      await confirm('Open a blank ChatGPT new chat in a test account. Compare temporary drafts without sending?');
+      result.source='direct-preview';
+      result.runs=[];
+      for(const interval of [150,[380,380,150,150,323,150,380,380,150,150,323]]){
+        for(const active of Array.isArray(interval)?[true,false]:[false,true]){
+          const sample=await chatSample(page,active,interval,12);
+          result.runs.push(sample);
+          if(sample.mismatches || sample.pending!==0 || sample.failures)throw Error('Unsafe result');
+        }
+      }
+    }
   }else{
     const box=page.locator('textarea:visible,[contenteditable=true]:visible');
     async function exact(text) {

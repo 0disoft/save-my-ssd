@@ -23,7 +23,7 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
   manifest.host_permissions=[origin+'/*'];
   await writeFile(path,JSON.stringify(manifest));
   const chat=origin==='https://chatgpt.com';
-  const rule=items[0].signatures.find(r=>r.nested)??items[0].signatures[0];
+  const rule=items[0].signatures.findLast(r=>r.nested)??items[0].signatures[0];
   const open=async p=>{
     if(chat)await setupDraftFixture(p,{...rule,nestedCaller:true});
     else {
@@ -163,4 +163,34 @@ test('unaltered archive has no automatic access before consent',async t=>{
   await evaluatePopup('');
   await evaluatePopup(`if((await chrome.permissions.getAll()).origins.length)throw Error('Unexpected grant')`);
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
+});
+
+test('new chat comparison refuses existing drafts and cleans up its own text',async t=>{
+  const {chromium}=await import('playwright');
+  const {chatSample}=await import('./chat-sample.mjs');
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await setupDraftFixture(page);
+  await page.evaluate(()=>{
+    const el=document.querySelector('div');
+    el.className='ProseMirror';
+    el.textContent='existing';
+    el.oninput=()=>{window.saved=write('save',el.textContent)};
+    window.before=IDBObjectStore.prototype.put;
+  });
+  await assert.rejects(chatSample(page,false,150,3),/nonempty/);
+  const box=page.locator('div');
+  assert.equal(await box.innerText(),'existing');
+  await box.fill('');
+  for(const active of [false,true]){
+    const result=await chatSample(page,active,150,3);
+    assert.equal(result.mismatches,0);
+    assert.equal(result.commits,3);
+    assert.equal(result.adjusted,0);
+    assert.equal(result.pending,0);
+    assert.equal(await box.textContent(),'');
+    assert.ok(await page.evaluate(()=>before===IDBObjectStore.prototype.put &&
+      !window[Symbol.for('save-my-ssd.observer.v7')]));
+  }
 });

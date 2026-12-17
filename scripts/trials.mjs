@@ -34,9 +34,10 @@ export function gaps(binding) {
     if(!rows.every(verifiedCost))out.push('paired-cost');
     if(!rows.every(r=>installedTrial(r,binding.review)))out.push('installed-provenance');
   }
-  if(binding.contract?.strategy==='debounce'){
+  const strategy=binding.contract?.strategy;
+  if(strategy==='debounce'||strategy==='paired-throttle'){
     const checks=Array.isArray(rows)&&rows.length?rows:[null];
-    for(const issue of new Set(checks.flatMap(r=>debounceGaps(r,binding.review,binding.contract.nativeDelayMs))))
+    for(const issue of new Set(checks.flatMap(r=>cadenceGaps(r,binding.review,binding.contract.nativeDelayMs,strategy))))
       out.push(issue);
   }
   return out;
@@ -71,6 +72,8 @@ function metric(r,gaps) {
     processBytes:r.osWriteTransferBytes??null,profileGrowth:r.profileGrowth??null,
     inputP95Ms:r.inputP95Ms??null,starts:Array.isArray(r.starts)?r.starts.slice():null,driftMs:drift(r.starts,gaps),
     firstMatch:r.firstMatch===true,lateMatch:r.lateMatch===true,
+    firstCommits:r.firstCommits??null,lateCommits:r.lateCommits??null,
+    pending:r.pending??null,lateDelayMs:r.lateDelayMs??null,
     startedAt:r.startedAt??null
   };
 }
@@ -157,9 +160,16 @@ export function installedTrial(row,review){
         Math.max(row.pairs[i-1].control.startedAt,row.pairs[i-1].active.startedAt)));
 }
 
-// A debounce has two separate acceptance cases. Only mixed pauses contribute
-// to cost savings. Rapid edits must leave an already optimal native save alone.
+// Preserve the v1.67 developer API.
 export function debounceGaps(row,review,delay){
+  return cadenceGaps(row,review,delay,'debounce');
+}
+
+// Never pool fast edits and mixed pauses. For paired timers a completed
+// transaction can arrive even after a matching first read. Reconcile the
+// later count and require the second sample to have drained both lanes.
+export function cadenceGaps(row,review,delay,strategy){
+  const throttle=strategy==='paired-throttle';
   const missing=[];
   const rapid=row?.rapid;
   const sameBuild=sample=>!!sample && /^[a-f0-9]{64}$/.test(row.signature) && /^[a-f0-9]{64}$/.test(row.build) &&
@@ -169,10 +179,16 @@ export function debounceGaps(row,review,delay){
     validTiming(p) && [p.control,p.active].every(s=>
       Array.isArray(s.starts) && count(s.driftMs) && s.inputs===p.gaps.length+1 &&
       s.firstMatch===true && s.lateMatch===true &&
+      (!throttle || (sample.lanes===2 && count(s.firstCommits) && s.firstCommits>0 &&
+        s.firstCommits<=s.lateCommits && s.lateCommits===s.commits &&
+        count(s.lateDelayMs) && s.lateDelayMs>=3000 && s.pending===0)) &&
       accept(s.starts.slice(1).map((t,i)=>t-s.starts[i]))));
   if(!verifiedCost(row)||!checked(row,ms=>ms.some(n=>n<delay)&&ms.some(n=>n>delay)))
     missing.push('mixed-saves');
-  if(rapid?.decision!=='native-sufficient'||rapid.execution!=='isolated'||
+  if(throttle){
+    if(!verifiedCost(rapid)||rapid.after*5>rapid.before*4||!rapid.browserVersion||rapid.browserVersion!==row.browserVersion||
+      !checked(rapid,ms=>ms.every(n=>n<delay)))missing.push('rapid-saves');
+  }else if(rapid?.decision!=='native-sufficient'||rapid.execution!=='isolated'||
     !rapid.browserVersion||rapid.browserVersion!==row.browserVersion||!checked(rapid,ms=>ms.every(n=>n<delay))||
     !rapid.pairs.every(p=>classify(p)==='native-sufficient'))
     missing.push('rapid-native');
