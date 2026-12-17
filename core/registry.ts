@@ -52,5 +52,7 @@ export function available(origin: string, browser: string, catalog: Catalog = po
 
 export { grant } from './catalog.ts';
 
-export const cycleKey = (approval: string) => 'v1:cycle:' + approval;
-export const blockKey = (approval: string) => 'v1:block:' + approval;
+export const cyclePrefix = 'v1:cycle:';
+export const blockPrefix = 'v1:block:';
+export const cycleKey = (approval: string) => cyclePrefix + approval;
+export const blockKey = (approval: string) => blockPrefix + approval;

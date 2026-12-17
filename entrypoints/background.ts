@@ -2,23 +2,18 @@ import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
-import { type Settings, approvals, entries, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
+import { type Settings, approvals, entries, readSiteSettings, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
 import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
 const allowed = (site: WebSite) => permissions.contains({ origins: [site.pattern] });
-async function policies() {
-  if (!local.getKeys) return local.get(null);
-  const keys = (await local.getKeys()).filter(k => k.startsWith('auto:') || k.startsWith('paused:'));
-  return local.get(keys);
-}
 const read = async (key: string) => (await local.get(key))[key];
 
 async function reconcile(removed: string[] = []) {
   const wanted = new Map<string, ReturnType<typeof registration>>();
-  const settings = await policies();
+  const settings = await readSiteSettings();
   for (const site of entries(settings)) {
     if (removed.includes(site.pattern) || !await allowed(site)) {
       await local.remove([keyFor(site),pauseKey(site)]);
@@ -42,7 +37,7 @@ function exactSite(origin: string) {
   return site?.origin === origin ? site : undefined;
 }
 async function release(site: WebSite) {
-  return entries(await policies()).some(other => other.pattern === site.pattern) ||
+  return entries(await readSiteSettings()).some(other => other.pattern === site.pattern) ||
     !await allowed(site) || permissions.remove({ origins: [site.pattern] });
 }
 

@@ -1,7 +1,7 @@
 import { webSite, type WebSite } from '../adapters/generic.ts';
 import { available, grant } from './registry.ts';
-import { prefix, keyFor } from './site-keys.ts';
-export { prefix, keyFor, pauseKey } from './site-keys.ts';
+import { prefix, pausePrefix, keyFor } from './site-keys.ts';
+export { prefix, pausePrefix, keyFor, pauseKey } from './site-keys.ts';
 
 export type Mode = 'off' | 'diagnose' | 'detailed' | 'adaptive';
 export type Settings = { monitoring: Exclude<Mode, 'off'>; grants: string[] };
@@ -24,6 +24,13 @@ export function approvals(site: WebSite, value: unknown, browser: string) {
   const list = settings?.grants;
   if (!Array.isArray(list) || savedMode(site, value) === 'off') return [];
   return available(site.origin, browser).map(grant).filter(g => list.includes(g));
+}
+
+export async function readSiteSettings(includePaused = true) {
+  const local = browser.storage.local;
+  return local.get(local.getKeys
+    ? (await local.getKeys()).filter(key => key.startsWith(prefix) || (includePaused && key.startsWith(pausePrefix)))
+    : null);
 }
 
 export function entries(settings: Record<string, unknown>) {

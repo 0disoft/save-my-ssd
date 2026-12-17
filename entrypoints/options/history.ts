@@ -1,7 +1,7 @@
 import { id, element, setText } from '../../ui/dom';
 import { activity } from '../../core/activity';
 import { readDaily, sessionId, tracked } from '../../core/daily';
-import { available, cycleKey, grant } from '../../core/registry';
+import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent } from '../../core/history';
@@ -117,7 +117,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       if (row) index.update(row.host, row.date, item ?? undefined);
       if (item) entries.set(key, item);
       else entries.delete(key);
-    } else if (key === consent || key.startsWith('v1:cycle:')) dirty = true;
+    } else if (key === consent || key.startsWith(cyclePrefix)) dirty = true;
   }
   if (changed) renderExcluded();
   if (dirty) renderHistory();

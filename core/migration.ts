@@ -1,4 +1,4 @@
-import { entries, keyFor, savedMode } from './policies.ts';
+import { readSiteSettings, entries, keyFor, savedMode } from './policies.ts';
 
 export const consent = 'v1:consent';
 const marker = 'v1:migration';
@@ -10,7 +10,7 @@ export async function migrate(recover = false) {
   const meta = await local.get([marker, 'historyConsent']);
   if (!recover && meta[marker] === 'committed' && !meta.historyConsent) return;
   const rollback = recover || meta[marker] === 'recovering';
-  const data = local.getKeys ? await local.get((await local.getKeys()).filter(k => k.startsWith('auto:'))) : await local.get(null);
+  const data = await readSiteSettings(false);
   const changes: Record<string, unknown> = {};
   for (const site of entries(data)) {
     const key = keyFor(site);

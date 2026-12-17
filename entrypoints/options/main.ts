@@ -1,10 +1,10 @@
 import { id, element, setText } from '../../ui/dom';
 import { consent, dailyPrefix, saveError } from '../../core/history';
 import { size } from '../../core/classifier';
-import { blockKey, grant, policies } from '../../core/registry';
+import { blockPrefix, blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, labelText } from '../../ui/i18n';
-import { entries, keyFor, savedMode, pauseKey } from '../../core/policies';
+import { entries, prefix, pausePrefix, keyFor, savedMode, pauseKey } from '../../core/policies';
 import { initHistory, updateHistory, renderHistory } from './history';
 
 const enabled = id('enabled') as HTMLInputElement;
@@ -182,7 +182,7 @@ async function init() {
       if (change.newValue === undefined) delete data[key];
       else data[key] = change.newValue;
     }
-    if (Object.keys(changes).some(key => key.startsWith('auto:') || key.startsWith('paused:') || key.startsWith('v1:block:'))) renderSites();
+    if (Object.keys(changes).some(key => key.startsWith(prefix) || key.startsWith(pausePrefix) || key.startsWith(blockPrefix))) renderSites();
     updateHistory(data, Object.keys(changes));
   });
 }
