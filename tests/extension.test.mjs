@@ -643,6 +643,29 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await end.inputValue(), '2028-03-01');
   assert.ok(await end.evaluate(el=>el.validity.valid));
   assert.equal(await page.locator('#calls').innerText(), '4');
+
+  // Start again in Settings and fail just the first full read.
+  await page.locator('nav a[href="#settings"]').click();
+  await page.reload();
+  await page.locator('#settings').waitFor();
+  await page.evaluate(() => {
+    const local = window.browser.storage.local;
+    const read = local.get;
+    local.get = async keys => {
+      if (keys !== null) return read(keys);
+      local.get = read;
+      throw Error('temporary read failure');
+    };
+  });
+  await page.locator('nav a[href="#activity"]').click();
+  await page.waitForFunction(() => document.querySelector('#notice').textContent.length > 0);
+  assert.equal(await page.evaluate(() => window.dailyReads), 0);
+  await page.locator('nav a[href="#settings"]').click();
+  await page.locator('#settings').waitFor();
+  await page.locator('nav a[href="#activity"]').click();
+  await page.locator('#ranking strong').waitFor();
+  assert.equal(await page.evaluate(() => window.dailyReads), 1);
+  assert.equal(await page.locator('#bytes').innerText(), '512 B');
 });
 
 test('installed popup labels costly writes without granting an unreviewed site', async t => {

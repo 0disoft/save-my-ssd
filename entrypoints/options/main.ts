@@ -110,8 +110,9 @@ let deferred = false;
 async function load(all = false) {
   const local = browser.storage.local;
   const keys = !all && location.hash !== '#activity' && local.getKeys ? await local.getKeys() : null;
-  deferred = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
-  data = await local.get(deferred ? keys!.filter(k => !k.startsWith(dailyPrefix)) : null);
+  const partial = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
+  data = await local.get(partial ? keys.filter(k => !k.startsWith(dailyPrefix)) : null);
+  deferred = partial;
   renderSites();
   updateHistory(data);
   if (browser.storage.session) id('saveFailure').hidden = !(await browser.storage.session.get(saveError).catch(() => null))?.[saveError];
