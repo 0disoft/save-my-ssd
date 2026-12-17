@@ -1,4 +1,4 @@
-import {report} from '../scripts/trials.mjs';
+import {cadence,report} from '../scripts/trials.mjs';
 import { changes, positiveGrowth, growthByArea } from './profile.mjs';
 import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { pairedSummary, sequence } from './paired.mjs';
-import { base } from '../scripts/sources.mjs';
+import { base, pkg } from '../scripts/sources.mjs';
 import { openFirefox } from '../tests/firefox.mjs';
 import { setupDraftFixture } from '../tests/draft-fixture.mjs';
 
@@ -18,12 +18,15 @@ const compareTiming = process.argv.includes('--timing');
 const cost = process.argv.includes('--cost');
 const net = cost || process.argv.includes('--net');
 const paired = net || compareTiming || process.argv.includes('--paired');
-const interval = Number(process.env.SMS_INTERVAL ?? (net || compareTiming ? 350 : 500));
-const fixed = paired ? Number(process.env.SMS_INPUTS ?? (net ? 8 : compareTiming ? 12 : 4)) : 0;
+const requested=process.env.SMS_GAPS;
+const interval=requested===undefined ? Number(process.env.SMS_INTERVAL ?? (net || compareTiming ? 350 : 500)) : JSON.parse(requested);
+if(requested!==undefined)assert.ok(net && Array.isArray(interval) && process.env.SMS_INTERVAL===undefined,'Use SMS_GAPS only with net or cost');
+const fixed = paired ? Number(process.env.SMS_INPUTS ?? (Array.isArray(interval)?interval.length+1:net ? 8 : compareTiming ? 12 : 4)) : 0;
 const rounds = Number(process.env.SMS_ROUNDS ?? (cost ? 10 : 5));
+const gaps=paired ? cadence(interval,fixed) : [];
 if (paired) {
   assert.ok(!process.argv.includes('--matrix') && !process.env.SMS_MODE && !process.env.SMS_SECONDS);
-  assert.ok([100,250,350,500,1000].includes(interval) && [5,10].includes(rounds));
+  assert.ok(gaps.every(ms=>ms>=50&&ms<=2000) && [5,10].includes(rounds));
   assert.ok(Number.isInteger(fixed) && fixed >= 3 && fixed <= 50);
 }
 const seconds = Number(process.env.SMS_SECONDS || 4);
@@ -165,13 +168,14 @@ async function chrome(t, mode) {
         const saved=await readDraft();
         return saved?.length===bytes.length && bytes.every((v,i)=>saved[i]===v);
       };
+      // Update the expected marker on input, not on save. A missed final
+      // callback must fail the byte comparison even if all prior commits succeeded.
       window.P = () => {
-        bytes[0]++;
         window.waits.push(performance.now()-window.typed);
         window.requests++;
         window.saved = write('save', bytes).then(ok => { if (ok) window.count++; });
       };
-      document.querySelector('div').oninput = () => { window.typed=performance.now(); clearTimeout(window.timer); window.timer = caller(); };
+      document.querySelector('div').oninput = () => { bytes[0]++; window.typed=performance.now(); clearTimeout(window.timer); window.timer = caller(); };
       if (!await write()) throw Error("Warmup failed");
     }, kib);
     await p.locator('div').focus();
@@ -228,6 +232,7 @@ async function mozilla(t, mode) {
 async function measure(engine, mode) {
   const cleanup = [];
   let version;
+  const startedAt=Date.now();
   const launched = performance.now();
   try {
     const { workers, root, cpu, history, profile } = await engine({ after: f => cleanup.unshift(f), diagnostic: v => { version = v; } }, mode);
@@ -265,7 +270,7 @@ async function measure(engine, mode) {
       if (!paired) await delay(seconds > 60 && inputs % 3 === 0 ? 9300 : 350);
       await sample();
       const elapsed = performance.now() - start;
-      if (paired && inputs < fixed) await delay(Math.max(0, interval - (performance.now() - start - starts.at(-1))));
+      if (paired && inputs < fixed) await delay(Math.max(0, gaps[inputs-1] - (performance.now() - start - starts.at(-1))));
       if (elapsed - last >= 60000) {
         last = elapsed;
         const next = await processSample();
@@ -329,7 +334,7 @@ async function measure(engine, mode) {
     if (history && cost) daily=await history(commits+tabs);
     const mismatches=net ? +(await workers[0].read('verifyDraft()')!==true) : null;
     if(net)assert.equal(mismatches,0,'Final synthetic draft differs');
-    const result = { mismatches, setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
+    const result = { startedAt, mismatches, setupMs, control, ...notifications, ...(initial && { profileGrowth, areas }),
       ...(waits.length && {callbackP95Ms:waits.sort((a,b)=>a-b)[Math.ceil(waits.length*.95)-1]}),
       version, mode, tabs, kib, daily, workingSets, trend, osWriteTransferBytes, elapsedMs,
       ...(paired && { interval, starts, failures:requests-commits, inputP95Ms:latencies.sort((a,b)=>a-b)[Math.ceil(latencies.length*.95)-1] }), inputs: inputs * tabs, requests, commits, adjusted, events, sampledFileGrowthBytes: growth, cpuSeconds };
@@ -356,7 +361,7 @@ if (net) {
     samples.push(row);
   }
   const summary = pairedSummary(samples,true);
-  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary,trial:report(samples,{source:'fixture',execution:process.env.SMS_ISOLATED==='1'?'isolated':'uncontrolled',engine:'chrome'})},null,2)+'\n');
+  await writeFile('.output/'+base+(cost?'-cost.json':'-net.json'),JSON.stringify({samples,summary,trial:report(samples,{source:'fixture',version:pkg.version,install:'modified-fixture',execution:process.env.SMS_ISOLATED==='1'?'isolated':'uncontrolled',engine:'chrome'})},null,2)+'\n');
 } else if (compareTiming) {
   assert.ok(tabs === 1 && process.env.SMS_ENGINE !== 'mozilla');
   const runs = {};

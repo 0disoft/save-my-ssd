@@ -16,8 +16,8 @@ test('paired evidence reconciles totals, repeated benefit, overhead and restorat
 
 import {report,verifiedCost} from '../scripts/trials.mjs';
 test('cost normalization retains unknown recovery and separates synthetic evidence',()=>{
- const a={version:'test',interval:350,starts:Array.from({length:10},(_,i)=>350*i),inputs:10,commits:10,adjusted:0,cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0};
- const b={...a,commits:6,adjusted:5,osWriteTransferBytes:200};
+ const a={startedAt:100,profileGrowth:100,version:'test',interval:350,starts:Array.from({length:10},(_,i)=>350*i),inputs:10,commits:10,adjusted:0,cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0};
+ const b={...a,startedAt:200,commits:6,adjusted:5,osWriteTransferBytes:200};
  const run=(patch={},source='live')=>report(Array.from({length:5},()=>({off:a,adaptive:{...b,...patch}})),{execution:'isolated',source});
  assert.ok(verifiedCost(run()));
  assert.ok(!verifiedCost(run({},'fixture')));
@@ -32,9 +32,62 @@ test('cost normalization retains unknown recovery and separates synthetic eviden
 import {installedTrial} from '../scripts/trials.mjs';
 test('isolated cost rows require unchanged installed archive, alternating runs and idle evidence',()=>{
  const review={archive:'a'.repeat(64),version:'1.56.0',fingerprint:'b'.repeat(64)};
- const sample={...review,source:'live',install:'unmodified',idle:{trials:1,adjusted:0},
-   pairs:pairs.map(p=>({...p,first:p.id%2?'active':'control'}))};
+ const sample={...review,schema:2,lifecycle:{...review,source:'live',consent:true,activation:true,revoke:true,restore:true},source:'live',install:'unmodified',idle:{trials:1,adjusted:0},
+   pairs:pairs.map(p=>({...p,control:{...control,startedAt:100+p.id*10+p.id%2},active:{...active,startedAt:101+p.id*10-p.id%2},first:p.id%2?'active':'control'}))};
  assert.ok(installedTrial(sample,review));
  for(const patch of [{archive:'different'},{source:'fixture'},{install:'injected'},{pairs},{idle:null},{version:'1'}])
    assert.ok(!installedTrial({...sample,...patch},review));
+});
+
+import {cadence} from '../scripts/trials.mjs';
+const gapsMs=[150,475,110,350,220];
+const starts=[0,150,625,735,1085,1305];
+function batch(patch={}){
+  return Array.from({length:5},(_,i)=>{
+    const off={...control,adjusted:0,inputs:6,commits:4,version:'Browser/1',tabs:1,kib:250,
+      startedAt:1000+10*i+i%2,starts,interval:gapsMs,cpuSeconds:0.1,osWriteTransferBytes:2000,
+      inputP95Ms:7,profileGrowth:200};
+    const adaptive={...off,startedAt:1001+10*i-i%2,interval:[...gapsMs],commits:2,adjusted:3,osWriteTransferBytes:1600,...patch};
+    return {adaptive,off};
+  });
+}
+const live={execution:'isolated',source:'live',version:'1.65.0'};
+test('mixed cadence checks every start and ignores object key insertion order',()=>{
+  const result=report(batch(),live);
+  assert.equal(result.decision,'pass');
+  assert.equal(result.browserVersion,'Browser/1');
+  assert.equal(result.version,live.version);
+  assert.ok(verifiedCost(result));
+  assert.deepEqual(result.pairs.map(p=>p.first),['control','active','control','active','control']);
+  result.pairs[2].active.starts[2]+=101;
+  assert.ok(!verifiedCost(result));
+  for(const changes of [{starts:[0,1,2,3,4,5]},{starts:[0,0,625,735,1085,1305]},
+    {starts:undefined},{startedAt:undefined},{profileGrowth:undefined},{inputP95Ms:null}]){
+    assert.equal(report(batch(changes),live).decision,'incomplete');
+  }
+  assert.throws(()=>report(batch({interval:250}),live));
+  for(const bad of [[150],[1,2,0,3,4],[1,2,3,4,Infinity],-1])assert.throws(()=>cadence(bad,6));
+});
+test('one native save is useful non-intervention evidence, never a reduction',()=>{
+  const samples=batch({commits:1,adjusted:0});
+  for(const row of samples)row.off.commits=1;
+  const result=report(samples,live);
+  assert.equal(result.nativeTrials,5);
+  assert.equal(result.decision,'native-sufficient');
+  assert.ok(!paired(result));
+  assert.ok(!verifiedCost({...result,decision:'pass'}));
+  samples[2].adaptive.mismatches=1;
+  assert.equal(report(samples,live).decision,'reject');
+  assert.equal(report(batch({adjusted:0}),live).decision,'reject');
+  assert.equal(report(batch({inputP95Ms:18}),live).decision,'reject');
+});
+test('reordering timestamps and changing archive lifecycle proof block approval',()=>{
+  const review={archive:'a'.repeat(64),version:'1.65.0',fingerprint:'b'.repeat(64)};
+  const lifecycle={...review,source:'live',consent:true,activation:true,revoke:true,restore:true};
+  const data=report(batch(),{...live,...review,install:'unmodified',idle:{trials:1,adjusted:0},lifecycle});
+  assert.ok(installedTrial(data,review));
+  for(const patch of [{archive:'x'},{source:'fixture'},{version:'1'},{fingerprint:'x'},{activation:false},{revoke:false},{restore:false},{consent:false}])
+    assert.ok(!installedTrial({...data,lifecycle:{...lifecycle,...patch}},review));
+  data.pairs[2].active.startedAt=data.pairs[2].control.startedAt;
+  assert.ok(!installedTrial(data,review));
 });

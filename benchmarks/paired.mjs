@@ -27,7 +27,7 @@ export function pairedSummary(samples, net = false) {
     if (mode === 'adaptiveControl') assert.ok(rows.every(r=>r.adjusted===0 && r.inputs===r.commits));
     const deltas = rows.map((r,i) => {
       assert.equal(Object.keys(samples[i]).length, modes.length);
-      assert.ok(r && r.mode === mode && r.requests === r.commits && r.commits > 0 && r.interval === baseline.interval && r.inputs === baseline.inputs &&
+      assert.ok(r && r.mode === mode && r.requests === r.commits && r.commits > 0 && JSON.stringify(r.interval) === JSON.stringify(baseline.interval) && r.inputs === baseline.inputs &&
         compareRuns(baseline,r), 'Mismatched trial');
       return compareRuns(samples[i].off,r);
     });
@@ -37,6 +37,7 @@ export function pairedSummary(samples, net = false) {
     const distribution = differences => Object.fromEntries(Object.keys(differences[0])
       .map(k => [k, stats(differences.map(d => d[k]))]));
     summary[mode] = {
+      inputP95Ms:stats(rows.map(r=>r.inputP95Ms)),
       controls:rows.filter(r=>r.control).length,
       setup:stats(rows.map(r=>r.setupMs)),teardown:stats(rows.map(r=>r.teardownMs)),
       requests: perInput(r => r.requests), commits: perInput(r => r.commits),

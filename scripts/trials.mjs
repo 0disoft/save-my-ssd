@@ -38,54 +38,115 @@ export function gaps(binding) {
 }
 
 
-// A synthetic report cannot authorize a live binding. Keep missing evidence null.
+// Record the requested gaps and the actual input starts. A rapid native
+// debounce can already make one save. That is a separate safety observation.
+export function cadence(interval, inputs) {
+  if (!count(inputs) || inputs<2 || inputs>10000) throw Error('Invalid input count');
+  const gaps=Array.isArray(interval)?Array.from(interval):Array(inputs-1).fill(interval);
+  if(gaps.length!==inputs-1 || gaps.some(ms=>!count(ms)||ms<1||ms>60000))
+    throw Error('Invalid cadence');
+  return gaps;
+}
+
+function drift(starts,gaps) {
+  if(!Array.isArray(starts)||starts.length!==gaps.length+1 || !count(starts[0]))return null;
+  let worst=0;
+  for(let i=0;i<gaps.length;i++){
+    const actual=starts[i+1]-starts[i];
+    if(!count(starts[i+1]) || actual<=0)return null;
+    worst=Math.max(worst,Math.abs(actual-gaps[i]));
+  }
+  return worst;
+}
+function metric(r,gaps) {
+  return {
+    inputs:r.inputs,commits:r.commits,adjusted:r.adjusted,
+    failures:r.failures??null,mismatches:r.mismatches??null,
+    cpuMs:Number.isFinite(r.cpuSeconds)?Math.round(r.cpuSeconds*1000):null,
+    processBytes:r.osWriteTransferBytes??null,profileGrowth:r.profileGrowth??null,
+    inputP95Ms:r.inputP95Ms??null,starts:Array.isArray(r.starts)?r.starts.slice():null,driftMs:drift(r.starts,gaps),
+    startedAt:r.startedAt??null
+  };
+}
+
+function ordered({control:a,active:b}) {
+  if(!count(a?.startedAt)||!count(b?.startedAt)||a.startedAt===b.startedAt)return null;
+  return a.startedAt<b.startedAt?'control':'active';
+}
+function complete(p) {
+  const {control:a,active:b}=p;
+  return !!p.first && p.first===ordered(p) && a.inputs===b.inputs && a.adjusted===0 &&
+    [a,b].every(s=>count(s.commits)&&s.commits>0&&count(s.adjusted)&&count(s.failures)&&
+      count(s.mismatches)&&count(s.cpuMs)&&s.cpuMs>0&&count(s.processBytes)&&s.processBytes>0&&
+      count(s.profileGrowth)&&count(s.inputP95Ms)&&count(s.driftMs)&&s.driftMs<=100);
+}
+
+function classify(pair) {
+  const {control:a,active:b}=pair;
+  if([a,b].some(s=>s.failures>0||s.mismatches>0))return 'unsafe';
+  if(!complete(pair))return 'incomplete';
+  if(b.inputP95Ms>a.inputP95Ms+10)
+    return 'unsafe';
+  if(!b.adjusted)return a.commits===1 && b.commits===1?'native-sufficient':'no-adjustment';
+  return 'adjusted';
+}
+
 export function report(samples, run) {
-  const metric = (r) => ({
-    inputs:r.inputs, commits:r.commits, adjusted:r.adjusted,
-    failures:r.failures ?? null, mismatches:r.mismatches ?? null,
-    cpuMs:Number.isFinite(r.cpuSeconds)? Math.round(r.cpuSeconds*1000):null,
-    processBytes:r.osWriteTransferBytes ?? null,
-    inputP95Ms:r.inputP95Ms ?? null,
-    driftMs:Array.isArray(r.starts)&&r.starts.length===r.inputs&&r.interval>0?
-      Math.ceil(r.starts.slice(1).reduce((v,x,i)=>Math.max(v,Math.abs(x-r.starts[i]-r.interval)),0)):null
-  });
+  if(!Array.isArray(samples)||!samples.length)throw Error('Missing pairs');
+  const baseline=samples[0].off;
   const pairs=samples.map(({off,adaptive},id)=>{
-    if (!off || !adaptive || off.version!==adaptive.version || off.interval!==adaptive.interval ||
-      off.tabs!==adaptive.tabs || off.kib!==adaptive.kib || off.version!==samples[0].off.version)
-      throw Error('Unmatched runs');
-    return {id,first:Object.keys(samples[id]).indexOf('off')<Object.keys(samples[id]).indexOf('adaptive')?'control':'active',control:metric(off),active:metric(adaptive)};
+    if(!off||!adaptive||off.version!==adaptive.version||off.version!==baseline.version||
+        off.tabs!==adaptive.tabs||off.kib!==adaptive.kib||off.inputs!==adaptive.inputs||
+        off.tabs!==baseline.tabs||off.kib!==baseline.kib)throw Error('Unmatched runs');
+    const gaps=cadence(off.interval,off.inputs);
+    if(cadence(adaptive.interval,adaptive.inputs).some((v,i)=>v!==gaps[i]))throw Error('Unmatched cadence');
+    const pair={id,gaps,control:metric(off,gaps),active:metric(adaptive,gaps)};
+    pair.first=ordered(pair);
+    return {...pair,outcome:classify(pair)};
   });
   const sum=(side,key)=>pairs.reduce((n,p)=>n+p[side][key],0);
-  const result={schema:1,...run,version:samples[0]?.off.version,pairs,
+  const result={...run,schema:2,version:run.version??baseline.version,browserVersion:baseline.version,pairs,
     before:sum('control','commits'),after:sum('active','commits'),
-    failureDelta: pairs.every(p=>count(p.control.failures)&&count(p.active.failures)) ?
+    failureDelta:pairs.every(p=>count(p.control.failures)&&count(p.active.failures))?
       sum('active','failures')-sum('control','failures'):null};
   const deltas=pairs.map(p=>p.active.cpuMs-p.control.cpuMs).sort((a,b)=>a-b);
   const cpu=sum('control','cpuMs');
-  return {...result,cpuMedianDeltaMs:deltas[Math.floor(deltas.length/2)]??null,
-    decision:run.execution!=='isolated'||!cpu||pairs.some(p=>[p.control,p.active].some(m=>
-      !count(m.driftMs)||m.driftMs>100||!count(m.cpuMs)||!count(m.mismatches)||!count(m.failures)||!count(m.processBytes)))?'incomplete':
-      sum('active','cpuMs')>cpu && sum('active','cpuMs')<=cpu*1.02?'repeat':
-      paired(result)?'pass':'reject'};
+  const nativeTrials=pairs.filter(p=>p.outcome==='native-sufficient').length;
+  const decision=pairs.some(p=>p.outcome==='unsafe')?'reject':
+    pairs.some(p=>p.outcome==='incomplete')?'incomplete':
+    nativeTrials===pairs.length?'native-sufficient':
+    run.execution!=='isolated'?'incomplete':
+    pairs.some(p=>p.outcome!=='adjusted')?'reject':
+    sum('active','cpuMs')>cpu && sum('active','cpuMs')<=cpu*1.02?'repeat':
+    paired(result)?'pass':'reject';
+  return {...result,nativeTrials,decision,
+    cpuMedianDeltaMs:pairs.every(p=>count(p.control.cpuMs)&&count(p.active.cpuMs))?deltas[Math.floor(deltas.length/2)]:null};
 }
 
+function validTiming(pair) {
+  try {
+    const gaps=cadence(pair.gaps,pair.control.inputs);
+    return Array.isArray(pair.gaps) && [pair.control,pair.active].every(s=>drift(s.starts,gaps)===s.driftMs);
+  } catch { return false; }
+}
 export function verifiedCost(row) {
-  return row?.schema===1 && row.execution==='isolated' && row.source==='live' &&
+  return row?.schema===2 && row.execution==='isolated' && row.source==='live' &&
     row.decision==='pass' && typeof row.version==='string' && !!row.version &&
-    paired(row) && row.pairs.every(({control:a,active:b})=>a.adjusted===0 && a.cpuMs>0 && b.cpuMs>0 &&
-      count(a.driftMs) && a.driftMs<=100 && count(b.driftMs) && b.driftMs<=100 &&
-      count(a.inputP95Ms) && count(b.inputP95Ms) && b.inputP95Ms<=a.inputP95Ms+10);
+    paired(row) && row.pairs.every(p=>validTiming(p)&&classify(p)==='adjusted');
 }
 
-
-// Bind all safety and cost rows to one unchanged installed archive.
-// Alternating order reduces warm-up bias. A retry needs a fresh complete run.
+// A smoke test or a modified fixture cannot qualify a live build.
 export function installedTrial(row,review){
-  return row?.source==='live' && row.install==='unmodified' &&
+  return row?.schema===2 && row.source==='live' && row.install==='unmodified' &&
     typeof review?.archive==='string' && /^[a-f0-9]{64}$/.test(review.archive) &&
     row.archive===review.archive && row.version===review.version && !!row.version &&
     row.fingerprint===review.fingerprint && !!row.fingerprint &&
+    row.lifecycle?.archive===row.archive && row.lifecycle.source==='live' &&
+    row.lifecycle.fingerprint===row.fingerprint && row.lifecycle.version===row.version &&
+    ['consent','activation','revoke','restore'].every(k=>row.lifecycle[k]===true) &&
     row.idle?.trials>0 && count(row.idle.trials) && row.idle.adjusted===0 &&
     Array.isArray(row.pairs) && row.pairs.length>=5 &&
-    row.pairs.every((pair,i)=>pair?.id===i && pair.first===(i%2?'active':'control'));
+    row.pairs.every((p,i)=>p?.id===i && p.first===ordered(p) &&
+      p.first===(i%2?'active':'control') && (!i || Math.min(p.control.startedAt,p.active.startedAt)>
+        Math.max(row.pairs[i-1].control.startedAt,row.pairs[i-1].active.startedAt)));
 }

@@ -1,10 +1,11 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "1.64.0",
+  "version": "1.65.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
+    "test:archive": "node benchmarks/archive-trial.mjs",
     "test:preview": "npm run build:preview && node --experimental-strip-types --test benchmarks/preview.mjs",
     "build:preview": "node scripts/preview.mjs",
     "build": "node scripts/engine.mjs && wxt zip && wxt zip -b firefox --mv3 && node scripts/archive.mjs",

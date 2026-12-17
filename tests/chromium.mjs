@@ -3,9 +3,9 @@ import { chromium } from 'playwright';
 import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
 
-export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'), profile = '') {
+export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'), profile = '', headless = true) {
   const ctx = await chromium.launchPersistentContext(profile, {
-    channel: 'chromium', headless: true,
+    channel: 'chromium', headless,
     args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + dir],
   });
   t.after(() => ctx.close());
@@ -13,6 +13,10 @@ export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'),
   const { id } = await session.send('Extensions.loadUnpacked', { path: dir });
   const page = ctx.pages()[0];
   await prepare(page, ctx, 'chrome-extension://' + id + '/options.html');
+  return openAction(page,ctx,session,id);
+}
+
+async function openAction(page,ctx,session,id) {
   const { targetInfos } = await session.send('Target.getTargets', {filter:[{type:'tab'}]});
   const { targetId } = targetInfos.find(t => t.url === page.url());
   await session.send('Extensions.triggerAction', { id, targetId });
@@ -26,12 +30,17 @@ export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'),
   }
   assert.ok(popup, 'toolbar popup did not open');
   const { sessionId } = await session.send('Target.attachToTarget', { targetId: popup.targetId });
-  async function evaluatePopup(expression) {
+  async function evaluatePopup(expression, timeout = 30000) {
     const response = new Promise((resolve, reject) => {
+      const timer=setTimeout(()=>{
+        session.off('Target.receivedMessageFromTarget',receive);
+        reject(Error('Popup did not respond'));
+      },timeout);
       const receive = event => {
         const message = JSON.parse(event.message);
         if (event.sessionId !== sessionId || message.id !== 1) return;
         session.off('Target.receivedMessageFromTarget', receive);
+        clearTimeout(timer);
         if (message.error || message.result.exceptionDetails) reject(Error(event.message));
         else resolve(message.result.result.value);
       };
@@ -52,5 +61,10 @@ export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'),
     }) });
     return response;
   }
-  return { evaluatePopup, page, ctx, url };
+  // A native permission prompt can destroy the popup before Runtime.evaluate
+  // returns. Send the click once and check the resulting grant independently.
+  const clickQuick=()=>session.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({
+    id:2,method:'Runtime.evaluate',params:{userGesture:true,expression:"document.querySelector('#quick').click()"}
+  })});
+  return { evaluatePopup, clickQuick, page, ctx, url, reopen:()=>openAction(page,ctx,session,id) };
 }

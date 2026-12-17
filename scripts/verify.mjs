@@ -21,6 +21,9 @@ try {
   npm('test'); // pretest builds both packages from this clean directory
   npm('run', 'audit:packages');
   npm('run','test:preview');
+  execFileSync(process.execPath,['benchmarks/archive-trial.mjs','--fixture'],{cwd,stdio:'inherit',windowsHide:true});
+  const attended=process.argv.includes('--archive');
+  if(attended)npm('run','test:archive');
   execFileSync(process.execPath, ['benchmarks/startup.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   npm('run', 'bench');
   execFileSync(process.execPath, ['--experimental-strip-types', 'benchmarks/history.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
@@ -30,7 +33,7 @@ try {
   if (paired) npm('run', 'installed:paired');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });
-  for (const suffix of ['draft-preview.zip','preview.json','chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
+  for (const suffix of ['draft-preview.zip','preview.json','modified-fixture.json',...(attended?['unmodified.json']:[]),'chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
     const name = base + '-' + suffix;
     cpSync(join(cwd, '.output', name), join(target, name));
   }

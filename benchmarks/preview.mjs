@@ -1,9 +1,8 @@
 // Packaged extension smoke checks on intercepted pages, no live account.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {base,hash} from '../scripts/sources.mjs';
-import {unzipSync} from 'fflate';
-import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {unpackPreview as unpack} from './preview-package.mjs';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openPopup} from '../tests/chromium.mjs';
@@ -148,18 +147,6 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   }
 });
 
-
-async function unpack(dir){
-  const meta=JSON.parse(await readFile('.output/'+base+'-preview.json','utf8'));
-  const archive=await readFile('.output/'+base+'-draft-preview.zip');
-  assert.equal(hash(archive),meta.sha256);
-  for(const [path,data] of Object.entries(unzipSync(archive))){
-    assert.match(path,/^[\w.-]+(?:\/[\w.-]+)*$/);
-    assert.ok(!path.split('/').includes('..'));
-    await mkdir(join(dir,path,'..'),{recursive:true});
-    await writeFile(join(dir,path),data);
-  }
-}
 
 test('unaltered archive has no automatic access before consent',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sms-unmodified-'));
