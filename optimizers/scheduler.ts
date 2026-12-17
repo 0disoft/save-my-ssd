@@ -47,11 +47,15 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     const options = { capture: true, signal: listeners.signal };
     let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
-    // Keep both reviewed ChatGPT callbacks in one task. When a fast burst
-    // starts, cap the outstanding pair at 500 ms from the first timer.
-    // Later edits must not slide this deadline forward.
+    // Only two synchronous ChatGPT lanes may share the extended window.
     const paired=typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ && gate?.maximum===1300;
-    let due=0, alarm=0;
+    let alarm=0;
+    // An unmatched lane gets 250 ms. A pair gets 500 ms of quiet time.
+    // The original timer IDs enforce the hard cap, even under constant input.
+    function arm() {
+      if(alarm)cancel(alarm);
+      alarm=pending.size && apply(set,window,[flush,nativeMs*pending.size]);
+    }
     function input(event: Event) {
       if (!event.isTrusted) return;
       if (event.target instanceof HTMLTextAreaElement && event.target.id === 'mobile-composer-prompt') return pause('editor');
@@ -59,8 +63,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') {
         editor = event.target;
         inputAt = now();
-        if (paired && pending.size && !alarm && gate.inBurst?.())
-          alarm=apply(set,window,[flush,Math.max(0,due-now())]);
+        if(paired && pending.size===2 && event.type==='input')arm();
         if (gate) sync();
       }
     }
@@ -146,7 +149,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           // Only cancellations in the extra delay window could have avoided
           // a native callback. Never count flushes or overdue timers.
           if (cancelled) {
-            if(paired && !pending.size && alarm){cancel(alarm);alarm=0;}
+            if(paired)arm();
             const elapsed = now() - started;
             if (elapsed >= nativeMs && elapsed < wait && location.href === route) {
               pilot.merges = (pilot.merges ?? 0) + 1;
@@ -165,9 +168,9 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
             else apply(fn, window, []);
           } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
         };
-        if(paired && !pending.size)due=started+500;
         const id: number = apply(target, receiver, [paired?flush:run, wait]);
         pending.set(id, run);
+        if(paired)arm();
         pilot.pending = pending.size;
         pilot.adjusted++;
         return id;

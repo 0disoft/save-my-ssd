@@ -2,9 +2,9 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-**두 서비스 자동 조정 시험판** · `npm run test:preview`로 Chrome용 Draft Preview를 빌드합니다. 확장 관리 화면에서 `.output/preview/chrome-mv3`를 로드하고, ChatGPT와 Gemini의 새 채팅에서 각각 팝업의 **새 채팅 자동 조정 허용**을 누른 뒤 새로고침하세요. 기존 Save My SSD와 동시에 실행하지 마세요. 사이트별 권한은 별도로 요청하며, 강제 종료 시 최근 입력을 잃을 수 있습니다. ChatGPT는 반복 저장이 감지되면 자동 모드에서 예약 시간을 최대 1.3초로 늘립니다. 250ms보다 빠른 입력에서는 최대 500ms까지만 조정하며, 1.3초 이상 쉬면 긴 간격을 다시 검토합니다. [빠른 입력 시험](benchmarks/ego-llm-v1.62.2.md) Gemini의 최대 예약 시간은 0.9초입니다. 이전 시험판에서 업데이트하면 ChatGPT의 초안 간격 조정을 다시 허용하세요. [v1.62.0 ChatGPT 재측정](benchmarks/ego-llm-v1.62.0.md) · [v1.61 검증 범위](benchmarks/preview-v1.61.md) · [v1.52.1 당시 실측과 제한 사항](benchmarks/preview-v1.52.1.md)
+**두 서비스 자동 조정 시험판** · `npm run test:preview`로 Chrome용 Draft Preview를 빌드합니다. 확장 관리 화면에서 `.output/preview/chrome-mv3`를 로드하고, ChatGPT와 Gemini의 새 채팅에서 각각 팝업의 **새 채팅 자동 조정 허용**을 누른 뒤 새로고침하세요. 기존 Save My SSD와 동시에 실행하지 마세요. 사이트별 권한은 별도로 요청하며, 강제 종료 시 최근 입력을 잃을 수 있습니다. ChatGPT는 반복 저장이 감지되면 자동 모드에서 예약 시간을 최대 1.3초로 늘립니다. 두 예약이 함께 잡히면 빠른 입력이나 간격이 불규칙한 입력도 첫 예약 기준으로 묶습니다. [빠른 입력 시험](benchmarks/ego-llm-v1.62.3.md) Gemini의 최대 예약 시간은 0.9초입니다. 이전 시험판에서 업데이트하면 ChatGPT의 초안 간격 조정을 다시 허용하세요. [v1.62.0 ChatGPT 재측정](benchmarks/ego-llm-v1.62.0.md) · [v1.61 검증 범위](benchmarks/preview-v1.61.md) · [v1.52.1 당시 실측과 제한 사항](benchmarks/preview-v1.52.1.md)
 
-**v1.62.2** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.62.3** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 

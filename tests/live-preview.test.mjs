@@ -184,7 +184,7 @@ test('ChatGPT binds success activity to the executing build',()=>{
  }
 });
 
-test('fast ChatGPT edits group only after consecutive rapid gaps, never across a short pause',()=>{
+test('paired ChatGPT timers keep their ceiling through rapid and irregular edits and respect the deadline',()=>{
  const c=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0].contract;
  let now=0;
  const gate=pressure(()=>now,1300,timingTuple(c,true));
@@ -195,13 +195,11 @@ test('fast ChatGPT edits group only after consecutive rapid gaps, never across a
    return gate.delay();
  }
  assert.equal(edit(0),1300);
- for(const [gap,wait] of [[150,250],[160,500],[150,500],[150,500],[323,250],[150,250],[150,500],[380,250],[1299,250]]){
-   assert.equal(edit(gap),wait);
-   assert.ok(gate.inBurst());
+ for(const gap of [150,160,150,150,323,150,150,380,1299]){
+   assert.equal(edit(gap),Math.max(250,Math.min(1300,3000-now)));
  }
  gate.completed(undefined,gate.revision);
  assert.equal(edit(1300),1300);
- assert.equal(gate.inBurst(),false);
  gate.completed(undefined,gate.revision,600);
  assert.equal(edit(150),250);
  assert.equal(edit(150),250);

@@ -6,13 +6,11 @@ export type Timing = readonly [native:number, medium:number, maximum:number, dea
 export function pressure(now: () => number, limit = 1000,
   [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000]: Timing = [250,500,1000,3000,65536]) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
-  let burst=false;
   let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let cadence = 0, latency = 0;
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
-      burst=false;
       floor = ++this.revision;
       cadence = latency = single = 0;
       start = last = large = -Infinity;
@@ -20,7 +18,6 @@ export function pressure(now: () => number, limit = 1000,
       rapid = streak = until = unknown = 0;
     },
     native, maximum, revision: 0,
-    ...(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__ ? {inBurst:()=>burst} : {}),
     input(e: InputEvent) {
       this.revision++;
       const at = now();
@@ -31,8 +28,6 @@ export function pressure(now: () => number, limit = 1000,
         return;
       }
       gap = at - last;
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300)
-        burst=gap<native || (burst && gap<maximum);
       // During a sustained burst the native timer already coalesces writes.
       rapid = gap < native ? rapid + 1 : 0;
       streak = gap <= maximum * .8 ? streak + 1 : 1;
@@ -43,16 +38,11 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
-      // Never restart a long throttle in a burst. Require consecutive
-      // rapid gaps and low commit latency before grouping again.
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && burst)
-        return rapid>=2 && latency<native && at-last<=100 && this.ready(at)
-          ? Math.max(native,Math.min(medium,limit,deadline-at)) : native;
-      // A throttle already owns its latest value until it fires. Shortening
-      // the timer to the next keystroke defeats grouping on this editor.
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300 &&
-          streak && rapid<4 && latency<native && at-last<=100 && this.ready(at))
-        return Math.max(native,Math.min(maximum,limit,deadline-at));
+      // The paired throttle owns the latest edit. Its deadline is fixed by
+      // the first timer, independent of changes in the typing cadence.
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300)
+        return streak && latency<native && at-last<=100 && this.ready(at)
+          ? Math.max(native,Math.min(maximum,limit,deadline-at)) : native;
       if (latency >= medium || rapid >= 4 || streak < 2 || at - last > 100 || !this.ready(at)) return native;
       // After sustained predictable typing use the lowest tier that still covers the next key.
       const enough = streak >= 6 && cadence >= native && cadence < medium * .85 && gap < medium * .85;

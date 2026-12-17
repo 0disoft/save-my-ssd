@@ -59,7 +59,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
         window.started=performance.now();
         clearTimeout(window.first);
         window.first=caller();
-        editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
+        if(!window.single)editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
       },true);
       window.elapsed=[];
       window.k=()=>{
@@ -82,7 +82,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     const {adjusted,pending}= (await snap()).pilot;
     assert.deepEqual([adjusted,pending],[2,2]);
     await page.waitForFunction(()=>elapsed.length===2);
-    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=1250)));
+    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=460 && ms<1100)));
     // The tiny fixture write clears pressure. Rebuild it before testing blur.
     await page.evaluate(async()=>{
       await saved;
@@ -95,8 +95,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     assert.equal((await snap()).pilot.pending,0);
     assert.equal(await page.evaluate(()=>readDraft()),'ab');
     // Unlike a debounce, the app retains a pending pair across edits.
-    // Both callbacks must run at the shorter burst deadline, without a second
-    // replay at 1.3 s. Neither may be skipped in the final edit.
+    // Later edits re-arm the quiet timer but cannot extend the hard deadline.
     await page.locator('div').focus();
     await page.evaluate(async()=>{
       window.throttle=true;
@@ -104,15 +103,26 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
     });
     await page.waitForTimeout(300);
-    await page.keyboard.type('cd');
-    await page.waitForFunction(()=>elapsed.length===2,null,{timeout:1100});
-    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=460 && ms<1100)));
+    await page.keyboard.type('cdefgh',{delay:180});
+    await page.waitForFunction(()=>elapsed.length===2,null,{timeout:1800});
+    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=1250 && ms<1800)));
     assert.equal((await snap()).pilot.pending,0);
     assert.equal((await snap()).pilot.adjusted,6);
     await page.evaluate(()=>saved);
-    assert.equal(await page.evaluate(()=>readDraft()),'abcd');
+    assert.equal(await page.evaluate(()=>readDraft()),'abcdefgh');
+    // A partial pair must fall back to the original 250 ms deadline.
+    await page.evaluate(async()=>{
+      window.single=true;
+      for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
+    });
+    await page.keyboard.type('i');
+    await page.waitForFunction(()=>elapsed.length===3,null,{timeout:1100});
+    assert.equal((await snap()).pilot.adjusted,7);
+    assert.ok(await page.evaluate(()=>elapsed[2]>=220 && elapsed[2]<1000));
+    await page.evaluate(()=>saved);
+    assert.equal(await page.evaluate(()=>readDraft()),'abcdefghi');
     await page.waitForTimeout(1200);
-    assert.equal(await page.evaluate(()=>elapsed.length),2);
+    assert.equal(await page.evaluate(()=>elapsed.length),3);
   }
   else {
     assert.equal((await snap()).pilot.writes,3);
