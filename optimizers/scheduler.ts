@@ -47,6 +47,11 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     const options = { capture: true, signal: listeners.signal };
     let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
+    // Keep both reviewed ChatGPT callbacks in one task. When a fast burst
+    // starts, drain the outstanding pair at its native deadline. Later
+    // edits use the site's own timers until typing has actually stopped.
+    const paired=typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ && gate?.maximum===1300;
+    let due=0, alarm=0;
     function input(event: Event) {
       if (!event.isTrusted) return;
       if (event.target instanceof HTMLTextAreaElement && event.target.id === 'mobile-composer-prompt') return pause('editor');
@@ -54,10 +59,13 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           event.target.isContentEditable && event.target.getAttribute('role') === 'textbox') {
         editor = event.target;
         inputAt = now();
+        if (paired && pending.size && !alarm && gate.inBurst?.())
+          alarm=apply(set,window,[flush,Math.max(0,due-now())]);
         if (gate) sync();
       }
     }
     function flush() {
+      if (paired && alarm) { cancel(alarm);alarm=0; }
       for (const [id, run] of [...pending]) {
         cancel(id);
         // A site delete/clear supersedes the previous draft. Replaying
@@ -138,6 +146,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
           // Only cancellations in the extra delay window could have avoided
           // a native callback. Never count flushes or overdue timers.
           if (cancelled) {
+            if(paired && !pending.size && alarm){cancel(alarm);alarm=0;}
             const elapsed = now() - started;
             if (elapsed >= nativeMs && elapsed < wait && location.href === route) {
               pilot.merges = (pilot.merges ?? 0) + 1;
@@ -156,7 +165,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
             else apply(fn, window, []);
           } catch (error) { pause('callback'); throw error; } finally { executing = 0; }
         };
-        const id: number = apply(target, receiver, [run, wait]);
+        if(paired && !pending.size)due=started+nativeMs;
+        const id: number = apply(target, receiver, [paired?flush:run, wait]);
         pending.set(id, run);
         pilot.pending = pending.size;
         pilot.adjusted++;

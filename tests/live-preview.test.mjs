@@ -180,6 +180,34 @@ test('ChatGPT binds success activity to the executing build',()=>{
    const match=draftLanes();
    const stack=['Error',r.scheduler,r.update,r.draft,r.callers[0]].map(x=>'at k ('+x+')').join('\n');
    assert.equal(match(stack,r.callback,{type:'input',isTrusted:true}),true);
-   assert.equal(match.writer(),r.scheduler.split('.js:')[0]+'.js:24:8683');
+   assert.equal(match.writer(),r.scheduler.split('.js:')[0]+(r.scheduler.includes('595cbd76de')?'.js:21:8683':'.js:24:8683'));
  }
+});
+
+test('fast ChatGPT edits stay native through short pauses and re-arm only after idle',()=>{
+ const c=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0].contract;
+ let now=0;
+ const gate=pressure(()=>now,1300,timingTuple(c,true));
+ for(let i=0;i<4;i++)gate.completed();
+ function edit(ms){
+   now+=ms;
+   gate.input({inputType:'insertText'});
+   return gate.delay();
+ }
+ assert.equal(edit(0),1300);
+ for(const gap of [150,160,323,150,380,1299]){
+   assert.equal(edit(gap),250);
+   assert.ok(gate.inBurst());
+ }
+ gate.completed(undefined,gate.revision);
+ assert.equal(edit(1300),1300);
+ assert.equal(gate.inBurst(),false);
+ gate.reset();
+ assert.equal(edit(100),250);
+ const gemini=pressure(()=>now,900,timingTuple(geminiContract));
+ gemini.completed(8192);gemini.completed(8192);
+ gemini.input({inputType:'insertText'});
+ now+=150;
+ gemini.input({inputType:'insertText'});
+ assert.equal(gemini.delay(),600);
 });

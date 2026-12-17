@@ -6,11 +6,13 @@ export type Timing = readonly [native:number, medium:number, maximum:number, dea
 export function pressure(now: () => number, limit = 1000,
   [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000]: Timing = [250,500,1000,3000,65536]) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
+  let burst=false;
   let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let cadence = 0, latency = 0;
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
+      burst=false;
       floor = ++this.revision;
       cadence = latency = single = 0;
       start = last = large = -Infinity;
@@ -18,6 +20,7 @@ export function pressure(now: () => number, limit = 1000,
       rapid = streak = until = unknown = 0;
     },
     native, maximum, revision: 0,
+    ...(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__ ? {inBurst:()=>burst} : {}),
     input(e: InputEvent) {
       this.revision++;
       const at = now();
@@ -28,6 +31,8 @@ export function pressure(now: () => number, limit = 1000,
         return;
       }
       gap = at - last;
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300)
+        burst=gap<native || (burst && gap<maximum);
       // During a sustained burst the native timer already coalesces writes.
       rapid = gap < native ? rapid + 1 : 0;
       streak = gap <= maximum * .8 ? streak + 1 : 1;
@@ -38,6 +43,7 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && burst) return native;
       // A throttle already owns its latest value until it fires. Shortening
       // the timer to the next keystroke defeats grouping on this editor.
       if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300 &&

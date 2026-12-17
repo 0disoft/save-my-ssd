@@ -3,17 +3,19 @@ import {draftUrl,matchDraft} from './chatgpt.ts';
 import type {Factory} from '../core/registry.ts';
 
 const base='https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/';
-function rule(timer:string,draft:string,col:number,first:number,other:string,nested:boolean) {
+function rule(timer:string,draft:string,col:number,first:number,other:string,nested:boolean,
+  scheduler=':349:37366',update=':349:37181',writer=':24:8683') {
   const script=base+'878089.'+timer+'.js';
   const source=base+'264022.'+draft+'.js:13:';
-  return {assetBase:base,scheduler:script+':349:37366',update:script+':349:37181',
+  return {assetBase:base,scheduler:script+scheduler,update:script+update,
     draft:source+col,callers:[source+first,base+'405789.'+other],
-    callback:'()=>{k(e,o)}',writer:script+':24:8683',nested};
+    callback:'()=>{k(e,o)}',writer:script+writer,nested};
 }
 export const currentDraft=rule('1e32d88eec','ad2cfe04b9',234849,88072,'ccc43a98df.js:6:60211',false);
 export const liveRules=[currentDraft,
   rule('1e32d88eec','809bd22e0a',235182,88405,'882e292ae8.js:6:60211',true),
-  rule('e29f8cac30','3e6264009c',234535,86752,'62ca61f6de.js:6:60018',true)
+  rule('e29f8cac30','3e6264009c',234535,86752,'62ca61f6de.js:6:60018',true),
+  rule('595cbd76de','a242c2b791',239403,88227,'33aff8c175.js:6:59940',true,':346:37342',':346:37157',':21:8683')
 ];
 
 // A document can only run one reviewed build. Each caller may schedule once

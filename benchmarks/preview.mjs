@@ -26,7 +26,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await writeFile(path,JSON.stringify(manifest));
   const chat=origin==='https://chatgpt.com';
   const open=async p=>{
-    if(chat)await setupDraftFixture(p,{...liveRules[2],nestedCaller:true});
+    if(chat)await setupDraftFixture(p,{...liveRules[3],nestedCaller:true});
     else {
       await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
       await p.goto(origin+'/app?hl=ko');
@@ -54,6 +54,8 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
         window.second=nestedCaller();
       });
       document.addEventListener('input',()=>{
+        if(window.throttle && window.busy)return;
+        window.busy=true;
         window.started=performance.now();
         clearTimeout(window.first);
         window.first=caller();
@@ -62,6 +64,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
       window.elapsed=[];
       window.k=()=>{
         elapsed.push(performance.now()-window.started);
+        if(elapsed.length%2===0)window.busy=false;
         window.saved=write('save',document.querySelector('div').textContent);
       };
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
@@ -91,6 +94,24 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
     await page.evaluate(()=>saved);
     assert.equal((await snap()).pilot.pending,0);
     assert.equal(await page.evaluate(()=>readDraft()),'ab');
+    // Unlike a debounce, the app retains a pending pair across edits.
+    // Both callbacks must run by the native deadline, without a second
+    // replay at 1.3 s. Neither may be skipped in the final edit.
+    await page.locator('div').focus();
+    await page.evaluate(async()=>{
+      window.throttle=true;
+      window.elapsed=[];
+      for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
+    });
+    await page.waitForTimeout(300);
+    await page.keyboard.type('cd');
+    await page.waitForFunction(()=>elapsed.length===2,null,{timeout:1100});
+    assert.equal((await snap()).pilot.pending,0);
+    assert.equal((await snap()).pilot.adjusted,6);
+    await page.evaluate(()=>saved);
+    assert.equal(await page.evaluate(()=>readDraft()),'abcd');
+    await page.waitForTimeout(1200);
+    assert.equal(await page.evaluate(()=>elapsed.length),2);
   }
   else {
     assert.equal((await snap()).pilot.writes,3);
