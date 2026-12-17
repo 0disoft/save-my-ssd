@@ -49,8 +49,7 @@ export function installDatabase(stats: Snapshot, { hook }: Hooks, { measure, rec
             t.failures += part.total - success;
             t.dbCompletedBytes += size;
             if (committed) t.completedUnknown += part.unknown;
-            t.repeats += area.repeats - repeats;
-            t.candidateBytes += area.candidateBytes - candidateBytes;
+            s.recordPair(area, repeats, candidateBytes);
             const d = s.target, p = part.target;
             if (d && p) {
               const ok = committed ? p.total - p.errors : 0;

@@ -8,6 +8,56 @@ import { setupDraftFixture } from './draft-fixture.mjs';
 import { grant, policies } from '../core/registry.ts';
 
 for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' excludes cross-midnight pairs from daily totals only', async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ timezoneId: 'Asia/Seoul' });
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await page.goto('https://notes.example/');
+    await page.evaluate(() => {
+      window.reports = [];
+      window.addEventListener('test', e => reports.push(e.detail));
+      window.clock = 0;
+      Date.now = () => new Date(2026, 11, 14, 23, 59, 59, 900).getTime() + clock;
+      Object.defineProperty(performance, 'now', { value: () => clock });
+    });
+    await page.evaluate('(' + observe.toString() + ')("notes.example","start",null,"https:",false,"test")');
+    const { stats, reports } = await page.evaluate(async () => {
+      const db = await new Promise(resolve => {
+        const open = indexedDB.open('test');
+        open.onupgradeneeded = () => open.result.createObjectStore('records');
+        open.onsuccess = () => resolve(open.result);
+      });
+      async function save(text) {
+        localStorage.setItem('draft', text);
+        sessionStorage.setItem('draft', text);
+        const tx = db.transaction('records','readwrite');
+        tx.objectStore('records').put(text, 'draft');
+        await new Promise(resolve => { tx.oncomplete = resolve; });
+      }
+      const delayed = save('123456789');
+      clock = 150;
+      window.dispatchEvent(new Event('beforeunload'));
+      await delayed;
+      await save('a');
+      clock = 200;
+      await save('bc');
+      db.close();
+      return { stats:window[Symbol.for('save-my-ssd.observer.v7')](true), reports:window.reports };
+    });
+    assert.ok(isSnapshot(stats));
+    for (const area of Object.values(stats.traffic))
+      assert.deepEqual([area.repeats, area.candidateBytes], [2, 10]);
+    const finals = reports.filter(s => s.startsWith('F'));
+    assert.equal(finals.length, 2);
+    for (const message of finals) {
+      const {date, segment, sequence, inputs, idle, writes, ...totals} = JSON.parse(message.slice(1));
+      assert.ok(validTotals(totals));
+      assert.deepEqual([totals.calls, totals.bytes, totals.repeats, totals.candidateBytes],
+        date === '2026-12-14' ? [3, 27, 0, 0] : [6, 9, 3, 3]);
+    }
+  });
+
   test(engine.name() + ' attributes delayed commits to the local request day, preserves compare and session boundaries', async t => {
     const browser = await engine.launch();
     t.after(() => browser.close());

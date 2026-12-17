@@ -69,8 +69,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
               } else t.sessionBytes += bytes ?? 0;
               if (equal) t.unchanged++;
               if (equal === undefined) t.equalityUnknown++;
-              t.repeats += area.repeats - repeats;
-              t.candidateBytes += area.candidateBytes - candidateBytes;
+              segment.recordPair(area, repeats, candidateBytes);
               segment.idle += area.idle - idle;
             }
           } else record(area);

@@ -1,8 +1,9 @@
 import type { Totals } from './daily.ts';
-import type { Snapshot } from './observer.ts';
+import type { Snapshot, Traffic } from './observer.ts';
 
 export type Target = { requests: number; writes: number; failed: number; targetBytes: number; missing: number };
 export type Segment = { target?: Target; totals: Totals; idle: number; date: string; index: number;
+  recordPair(area: Traffic, repeats: number, candidateBytes: number): void;
   start: number; end: number; previous: string; sequence: number; adjusted: number };
 export type Journal = ReturnType<typeof journal>;
 
@@ -12,6 +13,16 @@ export function journal(stats: Snapshot, event: string | null | undefined, now: 
   let midnight = 0, next = 0, offset = 0;
   let wall = Date.now(), clock = started;
   const pending = new Set<Segment>();
+  // A candidate is the previous write. Both requests must belong to this
+  // segment, even when an IndexedDB completion arrives after rotation.
+  const previous = new Map<Traffic, number>();
+  function recordPair(this: Segment, area: Traffic, repeats: number, candidateBytes: number) {
+    if (previous.get(area) === this.index) {
+      this.totals.repeats += area.repeats - repeats;
+      this.totals.candidateBytes += area.candidateBytes - candidateBytes;
+    }
+    previous.set(area, this.index);
+  }
   function emit(payload: string) {
     window.dispatchEvent(new CustomEvent(event!, { detail: payload }));
   }
@@ -57,7 +68,7 @@ export function journal(stats: Snapshot, event: string | null | undefined, now: 
     midnight = local.setHours(0, 0, 0, 0);
     next = local.setDate(local.getDate() + 1);
     const d = new Date(midnight - new Date(midnight).getTimezoneOffset() * 60000);
-    current = { target: targeted ? { requests: 0, writes: 0, failed: 0, targetBytes: 0, missing: 0 } : undefined,
+    current = { recordPair, target: targeted ? { requests: 0, writes: 0, failed: 0, targetBytes: 0, missing: 0 } : undefined,
       date: d.toISOString().slice(0, 10), index, sequence: 0, idle: 0, end: 0, previous: '',
       start: Math.max(index ? (jump ? elapsed : 0) : started, elapsed - (stamp - midnight)),
       adjusted: index ? stats.pilot.adjusted : 0,

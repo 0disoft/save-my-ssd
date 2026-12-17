@@ -53,4 +53,4 @@ v1.63에서 단일 타이머 전략을 명시하고 통계 집계를 분리해 �
 v1.64에서 편집 세대와 트랜잭션 완료 판정을 변경해 코드 해시를 갱신했습니다. 실제 계정에서의 재검증은 남아 있습니다.
 
     draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 47f2142b97667788f3a257b23de1aa1c90aabae6a114e07723c79ab46ce90efd
-    runtime-v1 419cb689bdb3a452832ff50190af918fe7cd531290b89cb4b694d62d096911a1
+    runtime-v1 c3d3072269ec663b029d01865336147d59fed40b921d66362f4dc369eb0955c5
