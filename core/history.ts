@@ -328,9 +328,9 @@ export async function changeHost(scope: string, action: 'delete' | 'exclude' | '
     await local.remove(key);
     return true;
   }
+  const { all, mappings } = await inventory();
   await browser.storage.session.set({ [epoch(scope)]: crypto.randomUUID() });
   if (action === 'exclude') await local.set({ [key]: true });
-  const { all, mappings } = await inventory();
   const remove: string[] = [];
   const ids = new Set<string>();
   for (const [k, id] of Object.entries(mappings)) {

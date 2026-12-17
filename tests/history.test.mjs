@@ -94,6 +94,26 @@ function fixture(t, data) {
   return epochs;
 }
 
+test('failed host inventory preserves the active observation and exclusion state', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const token = data[consent] + '//';
+  const local = browser.storage.local;
+  const read = local.get;
+  for (const action of ['delete', 'exclude']) {
+    local.get = async keys => {
+      if (keys !== null) throw Error('mapping read failed');
+      return read(keys);
+    };
+    await assert.rejects(changeHost('example.org', action), /mapping read failed/);
+    local.get = read;
+    assert.equal(session['epoch:example.org'], undefined);
+    assert.equal(data['exclude:example.org'], undefined);
+  }
+  assert.ok(await save('https://example.org', token, current));
+});
+
 test('origin totals are isolated and late reports cannot undo exact or host deletion', async t => {
   const data = { language: 'en' };
   const epochs = fixture(t, data);
