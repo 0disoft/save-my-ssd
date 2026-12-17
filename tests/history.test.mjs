@@ -395,6 +395,32 @@ test('failed checkpoints leave no tab mapping and a session quota failure keeps 
   assert.equal(row.insight, undefined);
 });
 
+test('a failed second tab checkpoint restores the first tab and retry counts each once', async t => {
+  const data = {}, session = fixture(t, data);
+  await setHistory('enable');
+  const date = day(), token = data[consent] + '//';
+  const checkpoint = (id, tab) => persist('https://notes.example/', token, current,
+    id, date, false, false, undefined, 'chrome', tab);
+  assert.ok(await checkpoint(first, 41));
+  const key = Object.keys(data).find(k => k.startsWith('v1:daily:'));
+  const before = structuredClone(data);
+  const local = browser.storage.local, write = local.set;
+  let staged;
+  local.set = async () => {
+    staged = structuredClone(session[key]);
+    throw Error('quota');
+  };
+  assert.equal(await checkpoint(second, 42), false);
+  local.set = write;
+  assert.deepEqual(staged, { [first]: 41, [second]: 42 });
+  assert.deepEqual(session[key], { [first]: 41 });
+  assert.deepEqual(data, before);
+  assert.ok(await checkpoint(second, 42));
+  assert.deepEqual(session[key], { [first]: 41, [second]: 42 });
+  assert.deepEqual(tracked(data[key]), [first, second]);
+  assert.equal(data[key].calls, current.calls * 2);
+});
+
 test('a failed final batch retries as one write and retires only the accepted checkpoints', async t => {
   const data = {}, session = fixture(t, data);
   await setHistory('enable');
