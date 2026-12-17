@@ -1,5 +1,6 @@
 import { bindings, grant, passiveRoutes } from '../core/catalog.ts';
 import { entry, plan } from './policies.mjs';
+import {buildData} from './build-selection.mjs';
 import {compact} from './compact.mjs';
 import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,6 +22,9 @@ async function bundle(input, name, {items=all, minify=false, staged=false}={}) {
       __NO_POLICY__: String(!items.length),
       __IDB_ONLY__: String((staged || adapter) && items.every(i=>i.contract.storage==='indexedDB')),
     } },
+    plugins:adapter?[{name:'selected-builds',load(id){
+      if(id.replaceAll('\\','/').endsWith('/adapters/build-data.ts'))return buildData(items);
+    }}]:[],
     input, write: false, platform: 'browser', tsconfig: false,
     output: { format:'iife', comments:false, minify:minify || staged ? {mangleProps:{include:privateKeys}} : false, name, exports: 'default' },
   });
@@ -34,6 +38,7 @@ await mkdir('.generated', { recursive: true });
 const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
 const prefix=trialBuild?'preview-':'';
 const groups = trialBuild?(await import('./preview-catalog.mjs')).previewGroups:plan(bindings);
+if(trialBuild&&!groups.length)throw Error('No eligible preview builds. Run review:policies.');
 const all=groups.flatMap(g=>g.items);
 const common = await bundle('core/engine.ts', 'common');
 const stages = [], dispatch = [], fixtures = [];
@@ -63,7 +68,7 @@ for (const [i, group] of bundles.entries()) {
   const adapter = await bundle(src, 'adapter',{items:group.items});
   const name = 'stage' + i;
   const origins = JSON.stringify(group.origins);
-  const matches = group.origins.length===1 ? 'origin==='+JSON.stringify(group.origin) : origins+'.includes(origin)';
+  const matches = group.origins.length===1 ? 'origin==='+JSON.stringify(group.origins[0]) : origins+'.includes(origin)';
   stages.push('export function ' + name + '(token) {' + adapter + ' return adapter(token); }');
   const filename='policies/'+i+'.js';
   const packed=await bundle(src,'adapter',{items:group.items,minify:true});

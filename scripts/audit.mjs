@@ -1,4 +1,5 @@
 import {injectionSizes} from './worker.mjs';
+import {auditRules} from './rule-audit.mjs';
 import { bindings } from '../core/catalog.ts';
 import { plan } from './policies.mjs';
 import { worker } from './worker.mjs';
@@ -53,9 +54,9 @@ for (const engine of ['chrome', 'firefox']) {
   const read = name => Buffer.from(files[name]).toString('utf8');
   for (const {name} of scripts) {
     assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
-    assert.doesNotMatch(read(name),/chat-preview|gemini-preview|gemini_chat_drafts_|878089\.1e32d88eec/, 'Preview leaked into '+name);
   }
   const included = groups.filter(g => g.browser === engine).flatMap(g => g.items);
+  auditRules(files,included);
   const markers = items => new Set(items.flatMap(({ policy, signatures }) =>
     [policy.evidence, ...signatures.map(s => s.assetBase)].filter(Boolean)));
   const allowed = markers(included);

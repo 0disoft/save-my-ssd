@@ -1,4 +1,7 @@
 // Fresh guest contexts only. No Enter, upload, sign-in or saved user profile.
+import {inventory,frameProbe} from './assets.mjs';
+import {previewCatalog} from '../core/catalog.ts';
+import {signatureId} from '../scripts/build-selection.mjs';
 import {chromium,firefox} from 'playwright';
 import {observePage} from '../.generated/observer.js';
 const targets = [
@@ -13,6 +16,7 @@ for (const [engine,type] of [['chrome',chromium],['firefox',firefox]]) {
     for (const [host,path,selector] of targets) {
       const page=await browser.newPage();
       const result={host,engine,version:browser.version(),status:'editor-unavailable'};
+      let probe;
       try {
         await page.goto('https://'+host+path,{waitUntil:'domcontentloaded',timeout:20000});
         const editor=page.locator(selector).filter({visible:true});
@@ -20,6 +24,11 @@ for (const [engine,type] of [['chrome',chromium],['firefox',firefox]]) {
         const same=()=>new URL(page.url()).origin==='https://'+host;
         if (!same() || await editor.count()!==1 ||
           !await editor.evaluate(e=>!(e.value??e.innerText).trim()) || !await editor.isEditable()) continue;
+        const target=previewCatalog.bindings.find(b=>b.policy.browser===engine && new URL(b.policy.url).hostname===host);
+        if(target){
+          result.assets=(await inventory(page,target.signatures)).map((a,i)=>({...a,signature:signatureId(target.signatures[i])}));
+          probe=await page.evaluateHandle(frameProbe,{rules:target.signatures,nativeDelayMs:target.contract.nativeDelayMs});
+        }
         await editor.click({timeout:3000});
         const sample=async (type,task)=>{
           if (!same()) throw Error();
@@ -51,7 +60,10 @@ for (const [engine,type] of [['chrome',chromium],['firefox',firefox]]) {
         }
         result.status='measured';
       } catch(e) { result.status=e.name==='TimeoutError'?'timeout':'incomplete'; }
-      finally {console.log(JSON.stringify(result));await page.close();}
+      finally {
+        if(probe)result.frames=await probe.evaluate(stop=>stop()).catch(()=>null);
+        console.log(JSON.stringify(result));await page.close();
+      }
     }
   } finally {await browser.close();}
 }

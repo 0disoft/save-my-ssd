@@ -1,5 +1,6 @@
 // The opt-in artifact is verified separately and cannot enter release planning.
-import {signatures} from '../adapters/chatgpt.ts';
+import {auditRules} from './rule-audit.mjs';
+import {previewGroups} from './preview-catalog.mjs';
 import {auditManifest} from './manifest.mjs';
 import {base,hash,pkg} from './sources.mjs';
 import assert from 'node:assert/strict';
@@ -28,8 +29,7 @@ assert.equal(manifest.name,'Save My SSD · Draft Preview');
 auditManifest({...manifest,name:'Save My SSD'},'chrome',pkg.version);
 const total=Object.entries(files).reduce((sum,[path,data])=>sum+(path.endsWith('.js')?data.length:0),0);
 const policy=files['policies/0.js'].length;
-for(const rule of signatures)
-  assert.ok(!files['policies/0.js'].includes(rule.scheduler.slice(rule.assetBase.length)), 'Legacy scheduler in preview');
+auditRules(files,previewGroups.flatMap(g=>g.items));
 assert.ok(policy<=10500 && total<=79500,'Preview exceeds its independent script budget');
 const name=base+'-draft-preview.zip';
 const archive=zipSync(files);

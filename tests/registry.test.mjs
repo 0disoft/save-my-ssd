@@ -1,3 +1,4 @@
+import {buildId} from '../scripts/build-selection.mjs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -188,9 +189,11 @@ test('build evidence cannot cross browsers, revisions, asset builds or fixture b
       loggedIn:true, allBuildChecks:true, before:100, after:80, failureDelta:0, netBenefit:true,
       ime:pass,paste:pass,delete:pass,offline:pass,tabs:pass,unsupportedAdjustments:0, background:pass, restore:pass, reload:pass, close:pass, send:pass,
       conversation:pass, account:pass };
-    const review = {fingerprint:fingerprint(binding),builds:[row]};
+    const runtime=fingerprint(binding);
+    Object.assign(row,{status:'approved',expires:null,build:buildId(runtime,row.signature)});
+    const review = {fingerprint:runtime,builds:[row]};
     assert.ok(reviewedBuilds({...binding,review}));
-    for (const patch of [{accounts:1},{source:'fixture'},{loggedIn:false},{signature:'other'},
+    for (const patch of [{status:'retired'},{build:'stale'},{expires:'2000-01-01'},{accounts:1},{source:'fixture'},{loggedIn:false},{signature:'other'},
       {scope:'other'},{engine:'other'},{date:'2000-01-01'},{send:null},{ime:null},{offline:{trials:1,mismatches:1}},{after:81}]) {
       assert.ok(!reviewedBuilds({...binding,review:{...review,builds:[{...row,...patch}]}}));
     }

@@ -1,5 +1,5 @@
-import {inventory} from './assets.mjs';
-import {bindings,grant} from '../core/catalog.ts';
+import {inventory,frameProbe} from './assets.mjs';
+import {bindings,grant,previewCatalog} from '../core/catalog.ts';
 import {hash} from '../scripts/sources.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
 import {observe} from '../.generated/observer.js';
@@ -27,6 +27,9 @@ export async function checkBuild(page,engine,authenticated=false) {
   const rules=binding.signatures.filter(r=>!r.assetBase.includes('/test-fixture/'));
   let expected='';
   await box.click();
+  const trial=previewCatalog.bindings.find(b=>b.policy.browser===engine&&b.policy.url===page.url());
+  const probe=trial && await page.evaluateHandle(frameProbe,{rules:trial.signatures,nativeDelayMs:trial.contract.nativeDelayMs});
+  let drift;
   try {
     for(const kind of ['idle','short','paste','typing']){
       if(!same() || !await exact(expected)) throw Error('Changed composer before '+kind);
@@ -46,9 +49,12 @@ export async function checkBuild(page,engine,authenticated=false) {
       phases.push({kind,...result});
     }
     const assets=(await inventory(page,rules)).map((a,i)=>({...a,signature:hash(JSON.stringify(rules[i]))}));
-    const row={engine,approval:grant(binding.policy),fingerprint:fingerprint(binding),editor,phases,assets,authenticated};
+    if(probe)drift={assets:(await inventory(page,trial.signatures)).map((a,i)=>({...a,signature:hash(JSON.stringify(trial.signatures[i]))})),
+      frames:await probe.evaluate(stop=>stop())};
+    const row={engine,drift,approval:grant(binding.policy),fingerprint:fingerprint(binding),editor,phases,assets,authenticated};
     return {...row,...assess(row)};
   } finally {
+    if(probe&&!drift)await probe.evaluate(stop=>stop()).catch(()=>{});
     if(same()) {
       await page.evaluate(()=>{window[Symbol.for('save-my-ssd.observer.v7')]?.(true)});
       if(expected && await exact(expected)) await box.fill('');

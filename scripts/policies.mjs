@@ -1,3 +1,4 @@
+import {buildState,signatureId} from './build-selection.mjs';
 import { gaps } from './trials.mjs';
 import {services} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ export function geckoReady(review) {
 
 // A review applies to one engine, route, code path and exact asset builds.
 // Include shared matchers even when only a thin route factory is registered.
-export function fingerprint({policy:p,runtime,factory,signatures,contract}) {
+export function fingerprint({policy:p,runtime,factory,signatures,contract},legacy=false) {
   const files = new Set([runtime,...contract.dependencies,
     'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts','optimizers/receipts.ts',
     'optimizers/lifecycle.ts','core/engine.ts','core/lifecycle.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
@@ -32,19 +33,27 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract}) {
     files.add('adapters/conversation-runtime.ts');
     files.add('adapters/conversation.ts');
   }
+  if(!legacy){
+    for(const path of ['core/runtime.ts','core/journal.ts','observers/estimator.ts','observers/web-storage.ts',
+      'scripts/engine.mjs','scripts/compact.mjs','scripts/policies.mjs','scripts/build-selection.mjs'])files.add(path);
+    if(p.channel==='preview')files.add('adapters/preview-route.ts');
+  }
   const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
-  return hash(JSON.stringify([grant(p),p.reviewed,factory,contract,signatures,code]));
+  // The old single-route proof still pins its original file and signature list.
+  if(legacy)return hash(JSON.stringify([grant(p),p.reviewed,factory,contract,signatures,code]));
+  return hash(JSON.stringify(['runtime-v2',grant(p),p.browser,p.url,factory,contract,code]));
 }
 
 export function reviewedBuilds(binding) {
   const {policy:p,signatures,review} = binding;
-  const ids = signatures.map(rule => hash(JSON.stringify(rule)));
+  const ids = signatures.map(signatureId);
   const rows = review?.builds;
   if (!ids.length || !Array.isArray(rows) || rows.length !== ids.length ||
+      !rows.some(r=>r?.date===p.reviewed) ||
       new Set(ids).size !== ids.length || review.fingerprint !== fingerprint(binding)) return false;
   return ids.every(id => rows.some(r =>
-    r?.signature === id && (r.lanes===undefined || r.lanes===1 ||
-      (r.lanes===2 && binding.factory==='createLiveChat' && signatures.find(s=>hash(JSON.stringify(s))===id)?.callers.length===2)) && r.engine === p.browser && r.scope === p.scope && r.date === p.reviewed &&
+    r?.signature === id && buildState(review.fingerprint,id,r)==='approved' && (r.lanes===undefined || r.lanes===1 ||
+      (r.lanes===2 && binding.factory==='createLiveChat' && signatures.find(s=>hash(JSON.stringify(s))===id)?.callers.length===2)) && r.engine === p.browser && r.scope === p.scope && r.date <= p.reviewed &&
     r.source === 'live' && r.accounts >= 2 && Number.isSafeInteger(r.accounts) &&
     r.unsupportedAdjustments === 0 && r.send?.mismatches === 0 &&
     Number.isSafeInteger(r.send.trials) && r.send.trials > 0 &&
@@ -95,7 +104,7 @@ export function plan(bindings) {
       if (runtime !== 'adapters/chatgpt-runtime.ts' || factory !== 'createDraftRuntime' ||
           p.reviewed !== '2026-12-14' || p.evidence !== 'benchmarks/chatgpt-v0.4.md' ||
           hash(JSON.stringify(signatures)) !== 'f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915' ||
-          !lines.includes('runtime-v1 ' + fingerprint(binding))) throw Error('Invalid legacy evidence ' + key);
+          !lines.includes('runtime-v1 ' + fingerprint(binding,true))) throw Error('Invalid legacy evidence ' + key);
     } else if (!reviewedBuilds(binding) || gaps(binding).length || !lines.includes(approval + ' ' + hash(JSON.stringify(review)))) {
       throw Error('Unqualified policy ' + key);
     }

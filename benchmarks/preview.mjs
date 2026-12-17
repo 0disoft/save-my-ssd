@@ -7,10 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openPopup} from '../tests/chromium.mjs';
 import {setupDraftFixture} from '../tests/draft-fixture.mjs';
-import {liveRules} from '../adapters/live-chat.ts';
 import {previewGroups} from '../scripts/preview-catalog.mjs';
 
-for (const {origin} of previewGroups) test('opt-in preview registration at '+origin,async t=>{
+for (const {origin,items} of previewGroups) test('opt-in preview registration at '+origin,async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sms-preview-'));
   let close;
   t.after(async()=>{try{await close?.();}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
@@ -24,8 +23,9 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   manifest.host_permissions=[origin+'/*'];
   await writeFile(path,JSON.stringify(manifest));
   const chat=origin==='https://chatgpt.com';
+  const rule=items[0].signatures.find(r=>r.nested)??items[0].signatures[0];
   const open=async p=>{
-    if(chat)await setupDraftFixture(p,{...liveRules[3],nestedCaller:true});
+    if(chat)await setupDraftFixture(p,{...rule,nestedCaller:true});
     else {
       await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
       await p.goto(origin+'/app?hl=ko');
@@ -44,7 +44,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.targetOnly,null,{timeout:6000});
   await page.locator('div').focus();
   if(chat){
-    await page.evaluate(async()=>{
+    await page.evaluate(async nested=>{
       // Reproduce the reviewed editor's synchronous nested dispatch.
       document.querySelector('div').oninput=null;
       const editor=new EventTarget();
@@ -58,7 +58,10 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
         window.started=performance.now();
         clearTimeout(window.first);
         window.first=caller();
-        if(!window.single)editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
+        if(!window.single){
+          if(nested)editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
+          else {clearTimeout(window.second);window.second=nestedCaller()}
+        }
       },true);
       window.elapsed=[];
       window.k=()=>{
@@ -67,7 +70,7 @@ for (const {origin} of previewGroups) test('opt-in preview registration at '+ori
         window.saved=write('async',document.querySelector('div').textContent);
       };
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
-    });
+    },rule.nested);
   }else{
     await page.evaluate(()=>{
       localStorage.setItem('other','unchanged');

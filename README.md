@@ -6,7 +6,9 @@ Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사�
 
 처음 사이트 접근을 허용하면 브라우저가 확장 팝업을 닫을 수 있습니다. 이때 팝업을 다시 열어 **사이트 설정 · 자동 최적화**가 표시되는지 확인하세요. 설정이 꺼져 있으면 **새 채팅 자동 조정 허용**을 다시 누른 뒤 새로고침하세요.
 
-**v1.65.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+2026-12-18 Ego Lite의 로그인된 새 채팅 탭에서 현재 로드된 자산과 등록된 ChatGPT·Gemini 빌드가 일치하지 않았습니다. 해당 환경에서 자동 조정이 작동하는지는 추가 확인이 필요합니다. [빌드 점검 결과](benchmarks/builds-v1.66.md)
+
+**v1.66.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 

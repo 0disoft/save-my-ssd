@@ -80,7 +80,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.65.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.66.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -229,19 +229,36 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
     // This persistent context is a fresh test-only profile. The next document
     // must wake a new worker and honor the persisted mode without onStartup.
-    const cdp = await ctx.newCDPSession(page);
-    const worker = ctx.serviceWorkers().find(w => w.url().startsWith('chrome-extension://'));
-    assert.ok(worker);
-    const closed = worker.waitForEvent('close', { timeout: 4000 });
+    // Chromium can retain a worker target across stops. Check the extension's
+    // actual running status instead of waiting for Playwright to drop a handle.
+    const cdp = await ctx.newCDPSession(control);
+    const script = new URL(manifest.background.service_worker, url).href;
+    const states = [];
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+      for (const v of versions) if (v.scriptURL === script) states.push(v);
+    });
+    const waitState = async status => {
+      for (let i = 0; i < 80; i++) {
+        const version = states.find(v => v.status === 'activated' && v.runningStatus === status);
+        if (version) {
+          states.splice(0, states.indexOf(version) + 1);
+          return version;
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      assert.fail('Expected ' + status + ', saw ' + states.map(v => v.runningStatus));
+    };
     await cdp.send('ServiceWorker.enable');
-    await cdp.send('ServiceWorker.stopAllWorkers');
-    await closed;
-    await cdp.detach();
+    const { versionId } = await waitState('running');
+    await cdp.send('ServiceWorker.stopWorker', { versionId });
+    assert.equal((await waitState('stopped')).versionId, versionId);
     // The settings tab remains foreground. Poll wall time, not animation
     // frames in the hidden document, while the stopped worker wakes up.
     await page.reload();
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null,
       { polling: 50, timeout: 10000 });
+    assert.equal((await waitState('running')).versionId, versionId);
+    await cdp.detach();
     await control.locator('#enabled').check();
     await control.locator('#history').waitFor();
     const sample = async tab => {
