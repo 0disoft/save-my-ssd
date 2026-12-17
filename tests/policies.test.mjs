@@ -211,6 +211,37 @@ for (const engine of ['chrome', 'firefox']) {
     mock.permissions.remove = removePermission;
     assert.equal(await save('off'), true);
     assert.equal(grants.has(pattern), false);
+    // A rejected first write must release only unshared site access.
+    const local = mock.storage.local;
+    const write = local.set;
+    let attempts = 0;
+    const full = async () => { attempts++; throw Error('Quota exceeded'); };
+    local.set = full;
+    grants.add(pattern);
+    if (engine === 'chrome') {
+      const firstSave = send(popup, request);
+      prompts.shift().resolve(true);
+      assert.equal(await firstSave, false);
+    } else assert.equal(await save('diagnose'), false);
+    assert.equal(attempts, 1);
+    assert.equal(grants.has(pattern), false);
+    assert.equal(registered.size, 0);
+    assert.equal(data['auto:' + origin], undefined);
+
+    local.set = write;
+    grants.add(pattern);
+    assert.ok(await save('diagnose'));
+    const beforeQuota = structuredClone(data);
+    local.set = full;
+    assert.equal(await save('detailed'), false);
+    assert.equal(await save('diagnose', origin + ':8443'), false);
+    assert.equal(attempts, 3);
+    assert.deepEqual(structuredClone(data), beforeQuota);
+    assert.ok(grants.has(pattern));
+    assert.equal(registered.size, 1);
+    local.set = write;
+    assert.equal(await save('off'), true);
+
     grants.add('https://broken.example/*');
     assert.equal(await save('diagnose', 'https://broken.example'), false);
     assert.deepEqual(data, {});

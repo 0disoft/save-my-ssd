@@ -73,17 +73,20 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   const encode = JSON.stringify;
   if (encode(approvals(site, stored, engine)) !== encode(grants)) return false;
   if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
-  const serialized = encode(stored);
-  if (encode(previous)!==serialized) await local.set({ [key]: stored });
+  let written = false;
   try {
+    if (encode(previous) !== encode(stored)) {
+      await local.set({ [key]: stored });
+      written = true;
+    }
     await reconcile();
     const result = await read(key);
     return savedMode(site, result) === value && encode(approvals(site, result, engine)) === encode(grants);
   } catch {
     if (previous === undefined) {
-      await local.remove(key);
+      if (written) await local.remove(key);
       await release(site);
-    } else await local.set({[key]:previous});
+    } else if (written) await local.set({ [key]: previous });
     return false;
   }
 }
