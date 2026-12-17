@@ -15,7 +15,6 @@ async function policies() {
   return local.get(keys);
 }
 const read = async (key: string) => (await local.get(key))[key];
-const list = async () => entries(await policies());
 
 async function reconcile(removed: string[] = []) {
   const wanted = new Map<string, ReturnType<typeof registration>>();
@@ -43,8 +42,8 @@ function exactSite(origin: string) {
   return site?.origin === origin ? site : undefined;
 }
 async function release(site: WebSite) {
-  if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site))
-    await permissions.remove({origins:[site.pattern]});
+  return entries(await policies()).some(other => other.pattern === site.pattern) ||
+    !await allowed(site) || permissions.remove({ origins: [site.pattern] });
 }
 
 async function update(origin: string, value: unknown, grants: unknown = []) {
@@ -62,9 +61,11 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   if (modeFor(value) !== value) return false;
   if (value === 'off') {
     await local.remove([key,pauseKey(site)]);
-    await reconcile();
-    await release(site);
-    return true;
+    // Registration cleanup can fail independently of returning the host grant.
+    let released;
+    try { await reconcile(); }
+    finally { released = await release(site); }
+    return released;
   }
   if (!await allowed(site)) return false;
   const previous = await read(key);

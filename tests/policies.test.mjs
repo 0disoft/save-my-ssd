@@ -189,6 +189,28 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(await save('off', origin + ':8080'), true);
     assert.equal(registered.size, 0);
     assert.ok(!grants.has(pattern));
+    // A failed unregister must not strand an otherwise unused permission.
+    grants.add(pattern);
+    assert.equal(await save('diagnose'), true);
+    const unregister = mock.scripting.unregisterContentScripts;
+    mock.scripting.unregisterContentScripts = async () => { throw Error('unregister failed'); };
+    assert.equal(await save('off'), false);
+    assert.equal(data['auto:' + origin], undefined);
+    assert.equal(grants.has(pattern), false);
+    mock.scripting.unregisterContentScripts = unregister;
+    assert.equal(await save('off'), true);
+    assert.equal(registered.size, 0);
+
+    grants.add(pattern);
+    assert.equal(await save('diagnose'), true);
+    const removePermission = mock.permissions.remove;
+    mock.permissions.remove = async () => false;
+    assert.equal(await save('off'), false);
+    assert.equal(registered.size, 0);
+    assert.ok(grants.has(pattern));
+    mock.permissions.remove = removePermission;
+    assert.equal(await save('off'), true);
+    assert.equal(grants.has(pattern), false);
     grants.add('https://broken.example/*');
     assert.equal(await save('diagnose', 'https://broken.example'), false);
     assert.deepEqual(data, {});
