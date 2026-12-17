@@ -334,6 +334,27 @@ test('old and unknown optional extensions never manufacture tracking or invalida
   }
 });
 
+test('checkpoint and final each need only two local reads including origin lookup', async t => {
+  const data = {};
+  fixture(t, data);
+  await setHistory('enable');
+  const local = browser.storage.local, read = local.get;
+  const date = day();
+  for (const final of [false, true]) {
+    const reads = [];
+    local.get = async keys => {
+      reads.push(keys);
+      return read(keys);
+    };
+    assert.ok(await persist('https://notes.example/', data[consent] + '//', current, first,
+      date, final, final, undefined, 'chrome', 1));
+    assert.equal(reads.length, 2);
+    assert.ok(reads[0].includes(consent));
+    assert.ok(reads[0].includes('v1:origin:https://notes.example'));
+    assert.equal(reads[1], 'v1:daily:' + date + ':' + data['v1:origin:https://notes.example']);
+  }
+});
+
 test('a failed final retries once after expiry cleanup and preserves partial evidence on permanent failure', async t => {
   const data = {};
   const session = fixture(t, data);

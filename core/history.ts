@@ -13,16 +13,18 @@ export const legacyPrefix = 'daily:';
 export const saveError = 'v1:saveError';
 const epoch = (scope: string) => 'epoch:' + scope;
 
-async function access(origin: string, policy?: OptimizationPolicy) {
+async function access(origin: string, policy?: OptimizationPolicy, ...keys: string[]) {
   const host = new URL(origin).hostname;
   const key = policy && cycleKey(grant(policy));
-  const settings = await browser.storage.local.get([consent, ...key ? [key] : [], excludePrefix + host, excludePrefix + origin]);
+  keys.push(consent, excludePrefix + host, excludePrefix + origin);
+  if (key) keys.push(key);
+  const settings = await browser.storage.local.get(keys);
   const token = settings[consent];
-  if (settings[excludePrefix + host] || settings[excludePrefix + origin] || !sessionId(token)) return null;
+  if (settings[excludePrefix + host] || settings[excludePrefix + origin] || !sessionId(token)) return;
   const epochs = await browser.storage.session.get([epoch(host), epoch(origin)]);
   const value = key && settings[key];
   const cycle = sessionId(value) ? value : '';
-  return { token: [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/'), cycle,
+  return { local: settings, token: [token, epochs[epoch(host)], epochs[epoch(origin)]].join('/'), cycle,
     identity: policy && cohort(policy, cycle) };
 }
 
@@ -174,11 +176,12 @@ async function saveBatch(...[url, token, date, final, engine, tabId, identity, r
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date) ||
       day(0, new Date(date + 'T12:00:00')) !== date) return false;
   const route = policyFor(url, engine);
-  const auth = await access(site.origin, route);
+  const { origin } = site;
+  const mapping = originPrefix + origin;
+  const auth = await access(origin, route, mapping);
   if (auth?.token !== token) return false;
   const local = browser.storage.local;
-  const mapping = originPrefix + site.origin;
-  const stored = (await local.get(mapping))[mapping];
+  const stored = auth.local[mapping];
   if (stored !== undefined && !sessionId(stored)) return false;
   const originId = stored ?? crypto.randomUUID();
   const key = dailyPrefix + date + ':' + originId;
