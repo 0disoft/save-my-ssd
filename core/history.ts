@@ -344,7 +344,7 @@ export async function changeHost(scope: string, action: 'delete' | 'exclude' | '
     if (k.startsWith(dailyPrefix) && ids.has(k.slice(dailyPrefix.length + 11)) ||
         !exact && k.startsWith(legacyPrefix) && k.slice(legacyPrefix.length + 11) === scope) remove.push(k);
   }
-  if (remove.length) await local.remove(remove);
+  if (remove.length) await removeRecords(remove);
   return true;
 }
 

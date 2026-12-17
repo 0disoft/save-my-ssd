@@ -240,6 +240,35 @@ test('checkpoint metadata is bounded, independent of v3 counters and safe across
   assert.equal(data[key], undefined);
 });
 
+test('site deletion and exclusion remove only the matching session checkpoint mappings', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const checkpoint = async (origin, tab) => {
+    const id = crypto.randomUUID();
+    assert.ok(await persist(origin + '/', data[consent] + '//', current, id, day(), false,
+      false, undefined, 'chrome', tab));
+    const key = 'v1:daily:' + day() + ':' + data['v1:origin:' + origin];
+    assert.deepEqual(session[key], { [id]: tab });
+    return key;
+  };
+  const one = await checkpoint('https://notes.example', 1);
+  const two = await checkpoint('https://notes.example:8443', 2);
+  const other = await checkpoint('https://other.example', 3);
+  const keep = structuredClone(session[other]);
+  assert.ok(await changeHost('https://notes.example', 'delete'));
+  assert.equal(data[one], undefined);
+  assert.equal(session[one], undefined);
+  assert.ok(session[two]);
+  assert.ok(await changeHost('notes.example', 'exclude'));
+  assert.equal(data[two], undefined);
+  assert.equal(session[two], undefined);
+  assert.deepEqual(session[other], keep);
+  assert.ok(data[other]);
+  assert.ok(session['epoch:notes.example']);
+  assert.ok(session['epoch:https://notes.example']);
+});
+
 test('old and unknown optional extensions never manufacture tracking or invalidate core totals', () => {
   const old = mergeDaily(undefined, first, current, false);
   assert.equal(tracked(old), undefined);
