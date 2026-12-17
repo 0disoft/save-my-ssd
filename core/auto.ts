@@ -12,14 +12,15 @@ async function start() {
   const key = keyFor(site);
   if (!(await ext.storage.local.get(key))[key]) return;
   let cancelled = '';
-  const end = 'save-my-ssd:stop-auto-v7';
+  const prefix = 'save-my-ssd:';
+  const end = prefix+'stop-auto-v7';
   const stop = () => window.dispatchEvent(new Event(cancelled || end));
   ext.storage.onChanged.addListener((changes, area) => {
     const { oldValue: old, newValue: next } = (changes[key] ?? {}) as { oldValue?: Settings; newValue?: Settings };
     const paused = changes[pauseKey(site)]?.newValue === true;
     if (area === 'local' && (paused || old !== next)) {
       cancelled = !paused && !cancelled && old?.grants?.length && next?.grants?.length === 0 && old.monitoring === next.monitoring
-        ? 'save-my-ssd:disable' : end;
+        ? prefix+'disable' : end;
       stop();
     }
   });
@@ -31,7 +32,7 @@ async function start() {
     try {
       do {
         // Collapse synchronous history bursts before asking for a new injection.
-        await Promise.resolve();
+        await 0;
         if (cancelled) return;
         again = false;
         await ext.runtime.sendMessage({ type: 'auto-start' });
@@ -43,7 +44,7 @@ async function start() {
   if (__NAV_ORIGINS__.includes(site.origin)) {
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
     let href = site.href;
-    window.addEventListener('save-my-ssd:no-restart', () => { cancelled = end; });
+    window.addEventListener(prefix+'no-restart', () => { cancelled = end; });
     navigation?.addEventListener('currententrychange', event => {
       if (!event.isTrusted || cancelled || href === site.href) return;
       href = site.href;

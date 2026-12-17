@@ -100,6 +100,51 @@ for (const engine of ['chrome', 'firefox']) {
     const save = (mode, address = origin) => send(popup, { type: 'set-mode', origin: address, mode });
     const start = sender => send(sender, { type: 'auto-start' });
     assert.equal(await save('diagnose'), false);
+    const request = {type:'allow',mode:'diagnose',origin,grants:[]};
+    const prompts=[];
+    mock.permissions.request=({origins})=>{
+      assert.deepEqual(Array.from(origins),[pattern]);
+      const prompt=Promise.withResolvers();
+      prompts.push(prompt);
+      return prompt.promise;
+    };
+    for(const sender of [tab,options,{...popup,id:'wrong'},{...popup,tab:{incognito:true}}])
+      assert.equal(await send(sender,request),false);
+    for(const patch of [{origin:origin+'/path'},{mode:'off'},{mode:'bad'}])
+      assert.equal(await send(popup,{...request,...patch}),false);
+    assert.equal(prompts.length,0);
+    if(engine==='chrome'){
+      const declined=send(popup,request);
+      prompts.shift().resolve(false);
+      assert.equal(await declined,null);
+      assert.equal(registered.size,0);
+      const failed=send(popup,request);
+      prompts.shift().reject(Error('prompt closed'));
+      assert.equal(await failed,null);
+      const stale=send(popup,request);
+      // A dismissed popup must not stall unrelated settings or override off.
+      assert.equal(await save('off'),true);
+      grants.add(pattern);
+      prompts.shift().resolve(true);
+      assert.equal(await stale,false);
+      assert.equal(registered.size,0);
+      grants.delete(pattern);
+      const missing=send(popup,request);
+      prompts.shift().resolve(true);
+      assert.equal(await missing,false);
+      assert.equal(registered.size,0);
+      // The worker must finish even if there is no popup to consume the reply.
+      assert.equal(handlers.message(request,popup,()=>{}),true);
+      grants.add(pattern);
+      prompts.shift().resolve(true);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(registered.size,1);
+      assert.equal(await save('off'),true);
+      assert.equal(registered.size,0);
+    }else{
+      assert.equal(await send(popup,request),false);
+      assert.equal(prompts.length,0);
+    }
     grants.add(pattern);
     assert.equal(await save('optimize'), false);
     assert.equal(await save('diagnose'), true);

@@ -14,6 +14,7 @@ async function policies() {
   const keys = (await local.getKeys()).filter(k => k.startsWith('auto:') || k.startsWith('paused:'));
   return local.get(keys);
 }
+const read = async (key: string) => (await local.get(key))[key];
 const list = async () => entries(await policies());
 
 async function reconcile(removed: string[] = []) {
@@ -37,12 +38,21 @@ async function reconcile(removed: string[] = []) {
   for (const script of wanted.values()) await scripting.registerContentScripts([script]);
 }
 
-async function update(origin: string, value: unknown, grants: unknown = []) {
+function exactSite(origin: string) {
   const site = webSite(origin);
-  if (!site || site.origin !== origin || !Array.isArray(grants)) return false;
+  return site?.origin === origin ? site : undefined;
+}
+async function release(site: WebSite) {
+  if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site))
+    await permissions.remove({origins:[site.pattern]});
+}
+
+async function update(origin: string, value: unknown, grants: unknown = []) {
+  const site = exactSite(origin);
+  if (!site || !Array.isArray(grants)) return false;
   const key = keyFor(site);
   if (value === 'revoke' || value === 'mismatch') {
-    const stored = (await local.get(key))[key] as Settings | undefined;
+    const stored = await read(key) as Settings | undefined;
     if (!stored?.grants?.length) return false;
     const changes: Record<string, unknown> = { [key]: { ...stored, grants: [] } };
     if (value === 'mismatch') for (const g of approvals(site, stored, engine)) changes[blockKey(g)] = 'mismatch';
@@ -53,36 +63,35 @@ async function update(origin: string, value: unknown, grants: unknown = []) {
   if (value === 'off') {
     await local.remove([key,pauseKey(site)]);
     await reconcile();
-    if (!(await list()).some(other => other.pattern === site.pattern) && await allowed(site)) {
-      await permissions.remove({ origins: [site.pattern] });
-    }
+    await release(site);
     return true;
   }
   if (!await allowed(site)) return false;
-  const previous = (await local.get(key))[key];
-  const stored = { monitoring: value, grants, ...value === 'adaptive' && { timing: 2 } };
-  if (JSON.stringify(approvals(site, stored, engine)) !== JSON.stringify(grants)) return false;
+  const previous = await read(key);
+  const stored = { grants, monitoring: value, ...value === 'adaptive' && { timing: 2 } };
+  const encode = JSON.stringify;
+  if (encode(approvals(site, stored, engine)) !== encode(grants)) return false;
   if (grants.length && Object.values(await local.get(grants.map(blockKey))).some(Boolean)) return false;
-  if (JSON.stringify(previous)!==JSON.stringify(stored)) await local.set({ [key]: stored });
+  const serialized = encode(stored);
+  if (encode(previous)!==serialized) await local.set({ [key]: stored });
   try {
     await reconcile();
-    const result = (await local.get(key))[key];
-    return savedMode(site, result) === value && JSON.stringify(approvals(site, result, engine)) === JSON.stringify(grants);
+    const result = await read(key);
+    return savedMode(site, result) === value && encode(approvals(site, result, engine)) === encode(grants);
   } catch {
-    if (previous === undefined) await local.remove(key);
-    else await local.set({ [key]: previous });
-    if (previous === undefined && !(await list()).some(other => other.pattern === site.pattern)) {
-      await permissions.remove({ origins: [site.pattern] });
-    }
-    throw Error('Registration failed');
+    if (previous === undefined) {
+      await local.remove(key);
+      await release(site);
+    } else await local.set({[key]:previous});
+    return false;
   }
 }
 
 async function setPaused(origin: string, paused: boolean) {
-  const site = webSite(origin);
-  if (!site || site.origin !== origin || !await allowed(site)) return false;
+  const site = exactSite(origin);
+  if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
-  if (savedMode(site, (await local.get(key))[key]) === 'off') return false;
+  if (savedMode(site, await read(key)) === 'off') return false;
   if (paused) await local.set({ [pauseKey(site)]: true });
   else await local.remove(pauseKey(site));
   try {
@@ -99,10 +108,11 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!site || !await allowed(site)) return false;
   const key = keyFor(site);
   const policy = policyFor(url, engine);
-  const settings = await local.get([key, pauseKey(site), ...policy ? [blockKey(grant(policy))] : []]);
+  const id = policy && grant(policy);
+  const settings = await local.get([key, pauseKey(site), ...id ? [blockKey(id)] : []]);
   const mode = savedMode(site, settings[key]);
   if (mode === 'off' || settings[pauseKey(site)]) return false;
-  const pilot = policy && !settings[blockKey(grant(policy))] && approvals(site, settings[key], engine).includes(grant(policy)) && policy;
+  const pilot = id && !settings[blockKey(id)] && approvals(site, settings[key], engine).includes(id) && policy;
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
@@ -117,7 +127,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, 'start', pilot ? grant(pilot) : null, site.protocol, true, summary, mode !== 'detailed', token, adaptive, limit],
+    args: [site.host, 'start', pilot ? id : null, site.protocol, true, summary, mode !== 'detailed', token, adaptive, limit],
   });
   return true;
 }
@@ -141,13 +151,14 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   const site = tab.url && webSite(tab.url);
   if (!site || !tab.active || site.origin !== origin) return null;
   const policy = policyFor(tab.url!, engine);
-  const block = policy && blockKey(grant(policy));
-  const permitted = policy && block && approval === grant(policy) && !(await local.get(block))[block] &&
+  const id = policy && grant(policy);
+  const block = id && blockKey(id);
+  const permitted = block && approval === id && !(await local.get(block))[block] &&
     (await scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
   const event = tab.incognito ? null : await prepareSummary(tabId, origin, policy);
   const [frame] = await scripting.executeScript({
     target: { tabId }, world: 'MAIN', func: observePage,
-    args: [site.host, command, policy && permitted ? grant(policy) : null, site.protocol, false, event, false, await stage(scripting, tabId, site.origin)],
+    args: [site.host, command, permitted ? id : null, site.protocol, false, event, false, await stage(scripting, tabId, site.origin)],
   });
   return frame?.result ?? null;
 }
@@ -166,7 +177,7 @@ function main() {
       return work();
     }, key);
   };
-  const pending = new Map<number, object>();
+  const pending = new Map<number | string, object>();
   // MV3 workers can be recreated without onStartup. Repair registrations before
   // handling the first request, including after an interrupted settings change.
   let restoring = false;
@@ -191,30 +202,32 @@ function main() {
   });
   runtime.onMessage.addListener(handle);
   function handle(message: any, sender: Browser.runtime.MessageSender, reply: (value: unknown) => void) {
-    if (sender.id !== runtime.id || sender.tab?.incognito) return;
-    if (sender.url === runtime.getURL('/popup.html') && message?.type === 'manual-start' &&
+    if (!message || sender.id !== runtime.id || sender.tab?.incognito) return;
+    const { type, origin, approval } = message;
+    const popup = sender.url === runtime.getURL('/popup.html');
+    if (popup && type === 'manual-start' &&
         Number.isInteger(message.tabId) && ['start', 'compare'].includes(message.command)) {
-      void enqueue(() => manualStart(message.tabId, message.origin, message.command, message.approval),
+      void enqueue(() => manualStart(message.tabId, origin, message.command, approval),
         'tab:' + message.tabId).then(reply);
       return true;
     }
     const tabId = sender.tab?.id;
     const options = sender.url?.split('#')[0] === runtime.getURL('/options.html');
-    if (options && message?.type === 'unlock' && catalog.some(p => p.browser === engine && grant(p) === message.approval)) {
+    if (options && type === 'unlock' && catalog.some(p => p.browser === engine && grant(p) === approval)) {
       void enqueue(async () => {
-        const key = blockKey(message.approval);
-        if (!(await local.get(key))[key]) return false;
-        await local.set({ [cycleKey(message.approval)]: crypto.randomUUID() });
+        const key = blockKey(approval);
+        if (!await read(key)) return false;
+        await local.set({ [cycleKey(approval)]: crypto.randomUUID() });
         await local.remove(key);
         return true;
       }).then(reply);
       return true;
     }
-    if (options && message?.type === 'pause' && typeof message.origin === 'string' && typeof message.paused === 'boolean') {
-      void enqueue(() => setPaused(message.origin, message.paused)).then(reply);
+    if (options && type === 'pause' && typeof origin === 'string' && typeof message.paused === 'boolean') {
+      void enqueue(() => setPaused(origin, message.paused)).then(reply);
       return true;
     }
-    if (message?.type === 'summary-v1' && sender.frameId === 0 && sender.url && tabId != null) {
+    if (type === 'summary-v1' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
       const site = webSite(url);
       if (!site) return;
@@ -237,7 +250,8 @@ function main() {
       void group.done.then(ok => reply(!!ok && !!report.accepted));
       return true;
     }
-    if (options && message?.type === 'recover') {
+    if (options && type === 'recover') {
+      pending.clear();
       void enqueue(async () => {
         ready = false;
         await migrate(true);
@@ -247,15 +261,15 @@ function main() {
       }).then(reply);
       return true;
     }
-    if (options && message?.type === 'host-history' && ['delete', 'exclude', 'allow'].includes(message.action)) {
+    if (options && type === 'host-history' && ['delete', 'exclude', 'allow'].includes(message.action)) {
       void enqueue(() => changeHost(message.host, message.action)).then(reply);
       return true;
     }
-    if (options && message?.type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {
+    if (options && type === 'history' && ['enable', 'disable', 'clear', 'prune'].includes(message.action)) {
       void enqueue(() => message.action === 'prune' ? pruneHistory() : setHistory(message.action)).then(reply);
       return true;
     }
-    if (message?.type === 'auto-start' && sender.frameId === 0 && sender.url && tabId != null) {
+    if (type === 'auto-start' && sender.frameId === 0 && sender.url && tabId != null) {
       const url = sender.url;
       const ticket = {};
       pending.set(tabId, ticket);
@@ -266,9 +280,26 @@ function main() {
       });
       return true;
     }
-    if (message?.type === 'set-mode' && (options || sender.url === runtime.getURL('/popup.html')) &&
-        typeof message.origin === 'string') {
-      void enqueue(() => update(message.origin, message.mode, message.grants)).then(reply);
+    if ((options || popup) && typeof origin === 'string') {
+      const { mode, grants } = message;
+      const save = () => enqueue(() => update(origin, mode, grants)).then(reply);
+      if (engine === 'chrome' && type === 'allow' && !options) {
+        const site = exactSite(origin);
+        if (!site || modeFor(mode) === 'off') return;
+        // Keep the native prompt outside the dispatch barrier. Closing the
+        // popup cannot cancel a grant, but a newer settings action supersedes it.
+        const request = permissions.request({origins:[site.pattern]});
+        pending.set(origin, request);
+        void request.catch(() => false).then(ok => {
+          if (pending.get(origin) !== request) return reply(false);
+          pending.delete(origin);
+          if (ok) save();
+          else reply(null);
+        });
+      } else if (type === 'set-mode') {
+        pending.delete(origin);
+        void save();
+      } else return;
       return true;
     }
   }

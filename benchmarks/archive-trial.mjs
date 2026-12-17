@@ -49,7 +49,7 @@ for(const {origin,items:[binding]} of previewGroups){
     await evaluatePopup("if(!document.querySelector('#quick').offsetWidth)throw Error('No opt-in')");
     await clickQuick();
     const deadline=Date.now()+(fixture?15000:300000);
-    let granted=false, allowedAt=0, retried=false;
+    let granted=false, allowedAt=0;
     while(Date.now()<deadline && !granted){
       const [allowed,enabled]=await options.evaluate(async origin=>{
         const key='auto:'+origin;
@@ -62,17 +62,8 @@ for(const {origin,items:[binding]} of previewGroups){
         allowedAt=Date.now();
       }
       granted=allowed&&enabled;
-      // The native dialog can close the toolbar before its save handler
-      // resumes. Reopen only after the actual host grant has been verified.
-      if(allowed && !enabled && !retried && Date.now()-allowedAt>1500){
-        retried=true;
-        console.log(origin,'resuming popup after permission dialog');
-        await options.bringToFront();
-        await page.bringToFront();
-        const again=await reopen();
-        await again.evaluatePopup('');
-        await again.clickQuick();
-      }
+      if(allowedAt && !enabled && Date.now()-allowedAt>10000)
+        throw Error('Host allowed but first click did not save the setting');
       if(!granted)await page.waitForTimeout(250);
     }
     assert.ok(granted,allowedAt?'No confirmed popup approval':'No host permission');

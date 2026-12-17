@@ -194,3 +194,71 @@ test('new chat comparison refuses existing drafts and cleans up its own text',as
       !window[Symbol.for('save-my-ssd.observer.v7')]));
   }
 });
+
+// Hold the result of a real, pre-authorized request until the popup is gone.
+// This is a disposable fixture, not evidence of interaction with native UI.
+test('Chromium saves the explicit grant after the toolbar popup closes',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sms-dismiss-'));
+  let close;
+  t.after(async()=>{try{await close?.()}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
+  await unpack(dir);
+  const origin=previewGroups[0].origin;
+  const path=join(dir,'manifest.json');
+  const manifest=JSON.parse(await readFile(path,'utf8'));
+  manifest.host_permissions=[origin+'/*'];
+  await writeFile(path,JSON.stringify(manifest));
+  // Chromium can expose redundant and active workers with identical URLs.
+  // Instrument only this fixture copy and signal through its options page.
+  const background=join(dir,manifest.background.service_worker);
+  const hold=()=>{
+    const request=chrome.permissions.request.bind(chrome.permissions);
+    chrome.permissions.request=async options=>{
+      const allowed=await request(options);
+      if(!allowed)return false;
+      return new Promise(resolve=>{
+        const resume=(changes,area)=>{
+          if(area==='local' && changes.resume?.newValue){
+            chrome.storage.onChanged.removeListener(resume);
+            resolve(true);
+          }
+        };
+        chrome.storage.onChanged.addListener(resume);
+        void chrome.storage.local.set({received:true});
+      });
+    };
+  };
+  await writeFile(background,'('+hold+')();\n'+await readFile(background,'utf8'));
+  let control;
+  const {ctx,url,clickQuick,evaluatePopup}=await openPopup({after:f=>close=f},async(page,ctx,options)=>{
+    control=await ctx.newPage();
+    await control.goto(options);
+    await page.bringToFront();
+    await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<main></main>'}));
+    await page.goto(previewGroups[0].items[0].policy.url);
+  },dir);
+  await evaluatePopup('');
+  await evaluatePopup('if(!document.querySelector("#quick").offsetWidth)throw Error("Missing button")');
+  await clickQuick();
+  const key='auto:'+origin;
+  const wait=async probe=>{
+    for(let i=0;i<100;i++){
+      if(await probe())return;
+      await new Promise(r=>setTimeout(r,50));
+    }
+    assert.fail('Popup lifecycle timeout');
+  };
+  await wait(()=>control.evaluate(async()=> (await chrome.storage.local.get('received')).received));
+  assert.equal(await control.evaluate(async k=>(await chrome.storage.local.get(k))[k],key),undefined);
+  const session=await ctx.browser().newBrowserCDPSession();
+  const popup=async()=>(await session.send('Target.getTargets')).targetInfos.find(t=>t.url===url);
+  const target=await popup();
+  if(target)await session.send('Target.closeTarget',{targetId:target.targetId});
+  await wait(async()=>!await popup());
+  await session.detach();
+  await control.evaluate(()=>chrome.storage.local.set({resume:true}));
+  await wait(()=>control.evaluate(async k=>{
+    const s=(await chrome.storage.local.get(k))[k];
+    return s?.monitoring==='adaptive' && s.grants.length===1 &&
+      (await chrome.scripting.getRegisteredContentScripts()).length===1;
+  },key));
+});

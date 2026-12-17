@@ -43,7 +43,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     const quick = id('quick');
     quick.hidden = !!paused || active !== 'off' || disableOnly || choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
     quick.onclick = () => {
-      if (quick.hidden) return;
+      if (quick.hidden || mode.disabled) return;
       mode.value = 'adaptive';
       mode.dispatchEvent(new Event('change'));
       choices.querySelector('input')!.checked = true;
@@ -72,12 +72,17 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       mode.disabled = apply.disabled = true;
       feedback.textContent = '';
       try {
-        // Must execute synchronously within the user's click.
-        if (desired !== 'off' && !await browser.permissions.request({ origins: [site.pattern] })) {
+        const enable = desired !== 'off';
+        if (import.meta.env.BROWSER !== 'chrome' && enable && !await browser.permissions.request({ origins: [site.pattern] })) {
           feedback.textContent = labelText('declined');
           return;
         }
-        const saved = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: desired, grants });
+        const type = import.meta.env.BROWSER === 'chrome' && enable ? 'allow' : 'set-mode';
+        const saved = await browser.runtime.sendMessage({ type, origin: site.origin, mode: desired, grants });
+        if (saved === null) {
+          feedback.textContent = labelText('declined');
+          return;
+        }
         if (saved !== true) throw Error('Settings unavailable');
         applied = true;
         feedback.textContent = desired === 'off' ? labelText('disabled') : labelText('nextVisit');
