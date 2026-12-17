@@ -281,15 +281,24 @@ test('deployment channels reject contradictory states and preserve the original 
 test('the packaged journal is optional and expires if startup is interrupted',()=>{
   for(const browser of ['chrome','firefox']){
     const dir='.output/'+browser+'-mv3/';
-    const window={};
-    const cleanup=[];
-    const event=runInNewContext(readFileSync(dir+'journal.js','utf8'),{
-      window,crypto,setTimeout(fn,ms){assert.equal(ms,5000);cleanup.push(fn)},
+    const window=new EventTarget();
+    const cleanup=[], notices=[];
+    const stage=()=>runInNewContext(readFileSync(dir+'journal.js','utf8'),{
+      window,crypto,CustomEvent,setTimeout(fn,ms){assert.equal(ms,5000);cleanup.push(fn)},
     });
+    const event=stage();
+    window.addEventListener(event,e=>notices.push(e.detail));
     assert.match(event,/^sms-[a-f0-9-]{36}$/);
     assert.equal(typeof window[event],'function');
     assert.deepEqual(Object.keys(window),[]);
+    const active=stage();
+    window.addEventListener(active,e=>notices.push(e.detail));
+    // lifecycle() takes ownership of the second journal before expiry.
+    Reflect.deleteProperty(window,active);
     cleanup[0]();
     assert.equal(Object.hasOwn(window,event),false);
+    assert.deepEqual(notices,['X']);
+    cleanup[1]();
+    assert.deepEqual(notices,['X']);
   }
 });

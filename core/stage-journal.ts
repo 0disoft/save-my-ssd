@@ -4,6 +4,12 @@ import { journal } from './journal.ts';
 export default function stageJournal() {
   const event = 'sms-' + crypto.randomUUID();
   Object.defineProperty(window,event,{configurable:true,value:journal});
-  setTimeout(()=>Reflect.deleteProperty(window,event),5000);
+  setTimeout(() => {
+    // The live observer consumes this property at startup and sends its own
+    // final notice. Only an abandoned receiver needs an expiry notice.
+    if (Reflect.get(window, event) !== journal) return;
+    Reflect.deleteProperty(window, event);
+    window.dispatchEvent(new CustomEvent(event, { detail: 'X' }));
+  }, 5000);
   return event;
 }
