@@ -13,7 +13,9 @@ export interface OptimizationPolicy {
   browser: string;
   url: string;
   enabled: boolean;
-  channel?: 'stable'|'candidate'|'preview'|'suspended';
+  channel?: keyof typeof import('./catalog.ts').channels;
+  // Generated only for active routes with a non-default ceiling.
+  ceiling?: number;
   risk?: 'observed'|'synchronous';
   storage?: 'indexedDB'|'localStorage';
 }

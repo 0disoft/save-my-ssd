@@ -1,10 +1,14 @@
 // One sample per completed, single-request target transaction. Unknown
 // sizes need stronger frequency evidence. Never retain a key or payload.
-declare const __DRAFT_TRIAL__:boolean;
+export type Strategy = 'single-throttle' | 'paired-throttle' | 'debounce' | 'observe-only';
+declare const __HAS_DEBOUNCE__: boolean;
+declare const __HAS_PAIRS__: boolean;
 export type Timing = readonly [native:number, medium:number, maximum:number, deadline:number, minimumBytes:number,
-  sampleMs?:number, unknownCount?:number, softenAfter?:number, holdMs?:number];
+  sampleMs?:number, unknownCount?:number, softenAfter?:number, holdMs?:number, strategy?:Strategy];
 export function pressure(now: () => number, limit = 1000,
-  [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000]: Timing = [250,500,1000,3000,65536]) {
+  [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000,strategy="single-throttle"]: Timing = [250,500,1000,3000,65536]) {
+  const debounce = (typeof __HAS_DEBOUNCE__==='undefined'||__HAS_DEBOUNCE__) && strategy==='debounce';
+  const paired = (typeof __HAS_PAIRS__==='undefined'||__HAS_PAIRS__) && strategy==='paired-throttle';
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
   let mergedDraft=false, mixedUntil=-Infinity;
   let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
@@ -12,7 +16,7 @@ export function pressure(now: () => number, limit = 1000,
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
-      if(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__){
+      if (debounce) {
         mergedDraft=false;
         mixedUntil=-Infinity;
       }
@@ -22,7 +26,7 @@ export function pressure(now: () => number, limit = 1000,
       deadline = Infinity;
       rapid = streak = until = unknown = 0;
     },
-    native, maximum, revision: 0,
+    native, maximum, paired, revision: 0,
     input(e: InputEvent) {
       this.revision++;
       const at = now();
@@ -35,7 +39,7 @@ export function pressure(now: () => number, limit = 1000,
       gap = at - last;
       // One slow gap often precedes another after just a few rapid keys.
       // Keep the longer tier briefly, never across a new typing session.
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+      if (debounce)
         mixedUntil=gap>maximum*.8 ? -Infinity : gap>=native ? at+maximum : mixedUntil;
       // During a sustained burst the native timer already coalesces writes.
       rapid = gap < native ? rapid + 1 : 0;
@@ -50,12 +54,12 @@ export function pressure(now: () => number, limit = 1000,
       // Gemini cancels and replaces its pending callback. After proven
       // pressure, bridge brief pauses even after four or more fast edits.
       // Keep the original deadline and never resurrect a cancelled timer.
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+      if (debounce)
         return streak>=2 && latency<native && at-last<=100 && this.ready(at)
           ? Math.max(native,Math.min(gap<native && at>=mixedUntil?medium:maximum,limit,deadline-at)) : native;
       // The paired throttle owns the latest edit. Its deadline is fixed by
       // the first timer, independent of changes in the typing cadence.
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300)
+      if (paired)
         return streak && latency<native && at-last<=100 && this.ready(at)
           ? Math.max(native,Math.min(maximum,limit,deadline-at)) : native;
       if (latency >= medium || rapid >= 4 || streak < 2 || at - last > 100 || !this.ready(at)) return native;
@@ -79,16 +83,15 @@ export function pressure(now: () => number, limit = 1000,
       if (bytes !== undefined && bytes >= minimum) {
         // Successful coalescing can itself move the next large write past
         // the sample window. Renew only an unexpired, proven draft burst.
-        if (at - large <= sample || (typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) &&
-            mergedDraft && at<until) until = at + hold;
+        if (at - large <= sample || debounce && mergedDraft && at<until) until = at + hold;
         large = at;
       }
-      if(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__)mergedDraft=false;
+      if(debounce)mergedDraft=false;
     },
     // Count consecutive, individually completed adjustments. Multiple
     // adjustments per commit may be beneficial and break the streak.
     merged() {
-      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+      if (debounce)
         mergedDraft=true;
       single = rapid = 0;
     },
@@ -99,7 +102,7 @@ export function pressure(now: () => number, limit = 1000,
       if (single >= soften) limit = Math.min(limit,medium);
       return single >= soften*2;
     },
-    ready: (at = now()) => at < until,
+    ready: (at = now()) => strategy!=='observe-only' && at < until,
   };
 }
 export type Pressure = ReturnType<typeof pressure>;

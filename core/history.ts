@@ -130,7 +130,7 @@ export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, 
   keys.push(mapping, cycle, consent);
   const data = await local.get([mapping, cycle]);
   const id = data[mapping], version = data[cycle];
-  if (!sessionId(id)) return 1000;
+  if (!sessionId(id)) return policy.ceiling ?? 1000;
   const names=dayKeys(id);
   keys.push(...names);
   const days = await local.get(names);
@@ -148,7 +148,12 @@ export async function prepareSummary(tabId: number, origin: string, policy?: Opt
   try {
     const token = await access(origin, policy);
     if (!token) return null;
-    const event = 'sms-' + crypto.randomUUID();
+    const [ready] = await browser.scripting.executeScript({
+      // @ts-expect-error WXT does not enumerate generated public assets.
+      target:{tabId},world:'MAIN',files:['journal.js'],
+    });
+    const event=ready?.result as string;
+    if (!event) return null;
     const [frame] = await browser.scripting.executeScript({
       target: { tabId }, func: listenSummary, args: [origin, token.token, event, fields, token.identity ?? null],
     });

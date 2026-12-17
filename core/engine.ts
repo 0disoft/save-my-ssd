@@ -8,6 +8,7 @@ import { installDatabase } from '../observers/indexeddb.ts';
 import { installWeb } from '../observers/web-storage.ts';
 import { lifecycle } from './lifecycle.ts';
 
+declare const __IDB_ONLY__: boolean;
 declare const __NO_POLICY__: boolean;
 const noop = () => {};
 const passive: PolicyHandle = {
@@ -52,9 +53,9 @@ export default function observe(host: string, command: Command, approval?: strin
   const draft = policy.create(stats, registry, now);
   const session = lifecycle(stats, registry, meter, draft, now, started, slot, policy.route, summaryEvent);
   try {
-    if (!draft.webKey || !gate || summaryEvent) installDatabase(stats, registry, meter, draft, now, session.log, gate);
+    if (__IDB_ONLY__ || !draft.webKey || !gate || summaryEvent) installDatabase(stats, registry, meter, draft, now, session.log, gate);
     if (gate && !summaryEvent) stats.pilot.targetOnly = true;
-    if (!stats.pilot.targetOnly || draft.webKey) installWeb(stats, registry, meter, draft, now, session.log);
+    if (!stats.pilot.targetOnly || !__IDB_ONLY__ && draft.webKey) installWeb(stats, registry, meter, draft, now, session.log);
     if (!registry.hooks.length) return null;
     if (gate && !limit) draft.pause('ineffective');
     if (stats.pilot.state === 'waiting') {

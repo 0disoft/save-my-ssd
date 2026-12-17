@@ -107,7 +107,10 @@ export function plan(bindings) {
 }
 
 export function timingTuple(c,preview=false) {
-  const throttle=preview && c.storage==='indexedDB' && c.nativeDelayMs===250 && c.allowedDelaysMs[1]===1300;
+  const throttle=c.strategy==='paired-throttle';
+  if (throttle ? !preview || c.storage!=='indexedDB' :
+      c.strategy==='debounce' ? c.storage!=='localStorage' : c.strategy!=='single-throttle')
+    throw Error('Invalid timing strategy');
   const [medium,maximum]=c.allowedDelaysMs;
   const tuple=[c.nativeDelayMs,medium,maximum,c.maximumExtraDelayMs,c.minimumWriteBytes];
   if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
@@ -119,6 +122,10 @@ export function timingTuple(c,preview=false) {
       sample<maximum || sample>3000 || unknown<(throttle?4:5) || unknown>20 ||
       soften<5 || soften>20 || hold<sample || hold>10000)throw Error('Invalid pressure contract');
     tuple.push(...c.pressure);
+  }
+  if(c.strategy!=='single-throttle'){
+    if(!c.pressure)tuple.push(3000,5,20,10000);
+    tuple.push(c.strategy);
   }
   return tuple;
 }

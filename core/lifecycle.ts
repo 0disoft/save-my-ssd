@@ -1,4 +1,5 @@
-import { journal } from './journal.ts';
+declare const __STAGED_JOURNAL__: boolean;
+import { journal, type Journal } from './journal.ts';
 import type { Snapshot } from './observer.ts';
 import type { PolicyHandle } from '../core/registry.ts';
 import type { Meter } from '../observers/estimator.ts';
@@ -10,7 +11,12 @@ export function lifecycle(stats: Snapshot, { hooks, gate }: Hooks, meter: Meter,
   const options = { capture: true, signal: listeners.signal };
   const { pilot, automatic } = stats;
   const { pause } = draft;
-  const log = journal(stats, summaryEvent, now, started, !!route);
+  // A missing stage (e.g. navigation) aborts startup before installing hooks.
+  const staged = typeof __STAGED_JOURNAL__ !== 'undefined' && __STAGED_JOURNAL__;
+  const create = staged && summaryEvent ? Reflect.get(window,summaryEvent) : staged ? undefined : journal;
+  if (staged && summaryEvent) Reflect.deleteProperty(window,summaryEvent);
+  const log:Journal = summaryEvent ? create(stats, summaryEvent, now, started, !!route)
+    : {begin:undefined,settle(){},report(){}};
   let inputs = 0;
   let comparable = !!route && (!stats.light || !!gate) && !stats.compare;
   let prepared: EventTarget | null=null, kind='', at=0;

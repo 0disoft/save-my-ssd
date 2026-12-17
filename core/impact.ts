@@ -165,7 +165,7 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
     uncertain || consistent * 2 <= matched || lower * 2 <= days || adjusted > monitor * 0.8 + 1e-12
       ? 'unclear' : 'effective';
   // Only narrow the approved ceiling. Require agreement across days to stop.
-  const limit = warnings ? 0 : sparse || uncertain || adjusted <= monitor * .8 + 1e-12 ? 1000 :
+  const limit = warnings ? 0 : sparse || uncertain || adjusted <= monitor * .8 + 1e-12 ? policy.ceiling ?? 1000 :
     adjusted > monitor * .95 + 1e-12 && daily.filter(n => n > -.05 + 1e-12).length * 2 > days ? 0 : 500;
   return { reliable: !sparse && !uncertain, control, limit, daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,

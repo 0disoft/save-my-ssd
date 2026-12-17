@@ -4,6 +4,7 @@ import type { PolicyHandle } from '../core/registry.ts';
 import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter } from './estimator.ts';
 
+declare const __IDB_ONLY__: boolean;
 export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure, record, fingerprint, lightTime, stringSet }: Meter,
   { pause, storageError, webKey, webCommit }: PolicyHandle, now: () => number, log: Journal) {
   function storage(key: 'localStorage' | 'sessionStorage') {
@@ -18,10 +19,10 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
         : session && receiver === session ? stats.sessionStorage : undefined;
       if (!row) return apply(target, receiver, args);
       const area = row === stats.localStorage ? stats.traffic.localStorage : stats.traffic.sessionStorage;
-      const matched = webKey && receiver===local && (method==='clears'||(typeof webKey==='string'?args[0]===webKey:webKey(args[0])));
-      if(stats.pilot.targetOnly && !matched) return apply(target,receiver,args);
+      const matched = !__IDB_ONLY__ && webKey && receiver===local && (method==='clears'||(typeof webKey==='string'?args[0]===webKey:webKey(args[0])));
+      if(!__IDB_ONLY__ && stats.pilot.targetOnly && !matched) return apply(target,receiver,args);
       const segment = log.begin?.();
-      const draft = matched && method==='sets' && segment?.target;
+      const draft = !__IDB_ONLY__ && matched && method==='sets' && segment?.target;
       if(draft) draft.requests++;
       const t = segment?.totals;
       if (t) { t.calls++; if (row === stats.localStorage) t.localStorage++; else t.sessionStorage++; }
@@ -50,7 +51,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
               if (!equal) area.completedBytes += bytes ?? 0;
               if (!stats.light) record(area, equal ? undefined : fingerprint(args[0]), at, bytes);
             }
-            if (matched) {
+            if (!__IDB_ONLY__ && matched) {
               if(draft){
                 draft.writes++;
                 if(bytes===undefined)draft.missing++;
@@ -91,7 +92,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
   // A plain method avoids the Proxy argument array on every setItem.
   // Forward unusual arities untouched, including missing-argument errors.
   const set = web('sets');
-  if (webKey || stats.compare || log.begin) hook(proto, 'setItem', set);
+  if (!__IDB_ONLY__ && webKey || stats.compare || log.begin) hook(proto, 'setItem', set);
   else replace(proto, 'setItem', target => {
     // Bind once per storage area, retaining exact forwarding for other receivers.
     const bind = (store: Storage | undefined, name: 'localStorage' | 'sessionStorage') => ({

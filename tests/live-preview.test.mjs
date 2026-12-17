@@ -296,3 +296,32 @@ test('Gemini remembers a mixed cadence for at most one maximum interval',()=>{
  assert.equal(type(0),300);
  assert.equal(type(150),600);
 });
+
+test('strategies survive retuning without borrowing another timer model',()=>{
+  const paired=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0].contract;
+  const timings={nativeDelayMs:300,allowedDelaysMs:[600,900]};
+  const make=c=>{
+    let ms=0;
+    const gate=pressure(()=>ms,900,timingTuple({...c,...timings},true));
+    gate.completed(80000);gate.completed(80000);
+    const delays=[0,200,400,600,800].map(at=>{
+      ms=at;gate.input({inputType:'insertText'});return gate.delay();
+    });
+    return [gate.paired,delays[0],delays.at(-1)];
+  };
+  assert.deepEqual(make(paired),[true,900,900]);
+  assert.deepEqual(make(geminiContract),[false,300,600]);
+  assert.deepEqual(make(bindings[0].contract),[false,300,300]);
+  for(const strategy of ['observe-only','unknown','debounce'])
+    assert.throws(()=>timingTuple({...paired,...timings,strategy},true));
+  assert.throws(()=>timingTuple({...geminiContract,strategy:'paired-throttle'},true));
+  assert.throws(()=>timingTuple({...paired,strategy:'single-throttle'},true));
+});
+
+test('passive routes never arm a timer even after large writes',()=>{
+  const gate=pressure(()=>0,900,[...timingTuple(geminiContract).slice(0,9),'observe-only']);
+  gate.completed(90000);gate.completed(90000);
+  for(let i=0;i<4;i++)gate.input({inputType:'insertText'});
+  assert.equal(gate.ready(),false);
+  assert.equal(gate.delay(),300);
+});

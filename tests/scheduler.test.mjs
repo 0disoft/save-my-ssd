@@ -112,7 +112,7 @@ test('isolated notes editor uses a separate 150 to 600 ms rule and restores time
 test('independent timing contract drives pressure and rejects illegal ranges',async()=>{
   const {timingTuple}=await import('../scripts/policies.mjs');
   const {pressure}=await import('../core/adaptive.ts');
-  const contract={nativeDelayMs:150,allowedDelaysMs:[300,600],maximumExtraDelayMs:1800,minimumWriteBytes:8192};
+  const contract={strategy:'single-throttle',nativeDelayMs:150,allowedDelaysMs:[300,600],maximumExtraDelayMs:1800,minimumWriteBytes:8192};
   let clock=0;
   const gate=pressure(()=>clock,600,timingTuple(contract));
   const type=ms=>{clock=ms;gate.input({inputType:'insertText'});return gate.delay()};

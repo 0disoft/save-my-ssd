@@ -5,7 +5,7 @@ import type { Snapshot } from '../core/observer.ts';
 import type { PauseReason } from '../core/safety.ts';
 import { apply, type Hooks, type Method } from '../observers/hooks.ts';
 
-declare const __DRAFT_TRIAL__: boolean;
+declare const __HAS_PAIRS__: boolean;
 declare const __IDB_ONLY__: boolean;
 type Match = (method: Method, store: IDBObjectStore, args: unknown[]) => boolean;
 type Timer = (stack: string, callback: string) => boolean | 'scheduler' | 'assets';
@@ -19,7 +19,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
       resets:Match;links?:ReturnType<typeof import("./receipts").receipts>}}
   )) {
   const {route,matchTimer,nativeMs,delayMs,webKey,database}=options;
-  const links=database?.links;
+  const links=typeof __HAS_PAIRS__==='undefined' || __HAS_PAIRS__ ? database?.links : undefined;
   // The site folds subsequent edits into its own pending record. Never delay IDB calls.
   const pilot = stats.pilot;
   let release = () => {};
@@ -37,7 +37,8 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
   }
 
   function activate() {
-    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= (typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ ? 1300 : 1000)) ||
+    const paired=typeof __HAS_PAIRS__!=='undefined' && __HAS_PAIRS__ && gate?.paired;
+    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= (paired ? 1300 : 1000)) ||
         (gate && (nativeMs !== gate.native || delayMs !== gate.maximum))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();
@@ -48,7 +49,6 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     let editor: HTMLElement | undefined;
     let inputAt = -Infinity;
     // Only two synchronous ChatGPT lanes may share the extended window.
-    const paired=typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ && gate?.maximum===1300;
     let alarm=0;
     // An unmatched lane gets 250 ms. A pair gets 500 ms of quiet time.
     // The original timer IDs enforce the hard cap, even under constant input.

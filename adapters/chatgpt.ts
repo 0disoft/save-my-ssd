@@ -27,9 +27,9 @@ export const draftRule = {
   callback: '()=>{P(e,o)}',
 };
 
-declare const __DRAFT_TRIAL__: boolean;
+declare const __OMIT_LEGACY__: boolean;
 // Preview callers always supply the exact live rules. No legacy fallback.
-export const signatures = typeof __DRAFT_TRIAL__!=='undefined' && __DRAFT_TRIAL__ ? [] : [draftRule] as const;
+export const signatures = typeof __OMIT_LEGACY__!=='undefined' && __OMIT_LEGACY__ ? [] : [draftRule] as const;
 
 // Never combine the scheduler of one reviewed build with another build's caller.
 export function matchDraft(stack: string, callback: string, rules: readonly typeof draftRule[] = signatures,

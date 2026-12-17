@@ -1,15 +1,28 @@
-import { bindings, grant } from '../core/catalog.ts';
+import { bindings, grant, passiveRoutes } from '../core/catalog.ts';
 import { entry, plan } from './policies.mjs';
 import {compact} from './compact.mjs';
 import { build } from 'rolldown';
 import { mkdir, writeFile } from 'node:fs/promises';
 
+// Only private implementation keys. Leave the stage, hooks, snapshots,
+// storage records, platform APIs and wire messages intact.
+const privateKeys=/^(?:matchTimer|nativeMs|delayMs|database|validRecord|resets|links|invoke|observe|held|release|assetBase|scheduler|callers|callback|lightTime|stringSet|quiet|measure|record|fingerprint|parts|point|left)$/;
+
 // Each MAIN function must survive executeScript serialization without a closure.
-async function bundle(input, name, passive = false, minify = false) {
+async function bundle(input, name, {items=all, minify=false, staged=false}={}) {
+  const strategies=new Set(items.map(i=>i.contract.strategy));
+  const adapter=name==='adapter';
   const { output } = await build({
-    transform: { define: { __DRAFT_TRIAL__:String(trialBuild), __NO_POLICY__: String(passive), __IDB_ONLY__: String(input.includes('/policy-') && !trialBuild && groups.every(g=>g.items.every(i=>i.contract.storage==='indexedDB'))) } },
+    transform: { define: {
+      __STAGED_JOURNAL__: String(staged),
+      __OMIT_LEGACY__: String(adapter && !strategies.has('single-throttle')),
+      __HAS_PAIRS__: String(strategies.has('paired-throttle')),
+      __HAS_DEBOUNCE__: String(strategies.has('debounce')),
+      __NO_POLICY__: String(!items.length),
+      __IDB_ONLY__: String((staged || adapter) && items.every(i=>i.contract.storage==='indexedDB')),
+    } },
     input, write: false, platform: 'browser', tsconfig: false,
-    output: { format: 'iife', minify, name, exports: 'default' },
+    output: { format:'iife', comments:false, minify:minify || staged ? {mangleProps:{include:privateKeys}} : false, name, exports: 'default' },
   });
   const [chunk] = output;
   if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length || chunk.dynamicImports.length)
@@ -21,39 +34,53 @@ await mkdir('.generated', { recursive: true });
 const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
 const prefix=trialBuild?'preview-':'';
 const groups = trialBuild?(await import('./preview-catalog.mjs')).previewGroups:plan(bindings);
+const all=groups.flatMap(g=>g.items);
 const common = await bundle('core/engine.ts', 'common');
-const stages = [], dispatch = [], fixtures = [], assets = [];
+const stages = [], dispatch = [], fixtures = [];
+const journal=await bundle('core/stage-journal.ts','prepare',{minify:true});
+const assets=['chrome','firefox'].map(browser=>({browser,relativeDest:'journal.js',
+  contents:'(()=>{'+compact(journal)+'\nreturn prepare()})()'}));
 for (const browser of ['chrome','firefox']) {
-  const catalog = groups.filter(g => g.browser === browser).flatMap(g => g.items.map(i => i.policy));
-  if (!catalog.length) {
-    const engine = await bundle('core/engine.ts', 'common', true);
-    await writeFile('.generated/'+prefix+browser+'-passive.js',
-      'export function observePage(...args){'+engine+' return common(...args)} export {observePage as observe};export async function stage(){return null}');
-  }
+  const routes=groups.filter(g=>g.browser===browser);
+  const catalog=routes.flatMap(g=>g.items.map(({policy,contract})=>({
+    ...policy,ceiling:contract.allowedDelaysMs[1]===1000?undefined:contract.allowedDelaysMs[1],
+  })));
+  const origins=new Set(routes.map(g=>g.origin));
+  for(const route of passiveRoutes) if(route.browser===browser)origins.add(route.origin);
+  await writeFile('.generated/'+prefix+browser+'-origins.json',JSON.stringify([...origins]));
   await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
-      reviewed:p.reviewed,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
+      reviewed:p.reviewed,ceiling:p.ceiling,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
     (trialBuild ? ";export {previewRoute as routeKey} from '../adapters/preview-route.ts'" : catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }
 // One opt-in asset shares the scheduler. Filter route tuples before staging.
-const bundles=trialBuild ? [{browser:'chrome',items:groups.flatMap(g=>g.items),
+const bundles=trialBuild ? [{browser:'chrome',items:all,
   origins:groups.map(g=>g.origin)}] : groups.map(g=>({...g,origins:[g.origin]}));
 for (const [i, group] of bundles.entries()) {
   const src = './.generated/'+prefix+'policy-' + i + '.ts';
   await writeFile(src,entry(group.items,trialBuild));
-  const adapter = await bundle(src, 'adapter');
+  const adapter = await bundle(src, 'adapter',{items:group.items});
   const name = 'stage' + i;
   const origins = JSON.stringify(group.origins);
+  const matches = group.origins.length===1 ? 'origin==='+JSON.stringify(group.origin) : origins+'.includes(origin)';
   stages.push('export function ' + name + '(token) {' + adapter + ' return adapter(token); }');
   const filename='policies/'+i+'.js';
-  const packed=await bundle(src,'adapter',false,true);
+  const packed=await bundle(src,'adapter',{items:group.items,minify:true});
   const contents='(()=>{'+compact(packed)+'\nconst key=crypto.randomUUID();adapter(key);return key})()';
   assets.push({browser:group.browser,relativeDest:filename,contents});
-  dispatch.push('if(import.meta.env.BROWSER==='+JSON.stringify(group.browser)+' && '+origins+'.includes(origin)'+
+  dispatch.push('if(import.meta.env.BROWSER==='+JSON.stringify(group.browser)+' && '+matches+
     ')return (await scripting.executeScript({target:{tabId},world:"MAIN",files:['+JSON.stringify(filename)+']}))[0]?.result??null;');
   if (group.browser === 'chrome')
     fixtures.push('if (' + origins + '.includes(location.origin)) {' + adapter + ' adapter(args[7] = crypto.randomUUID()); }');
+}
+for (const browser of ['chrome','firefox']) {
+  const items=all.filter(i=>i.policy.browser===browser);
+  const engine=await bundle('core/engine.ts','common',{items,staged:true});
+  await writeFile('.generated/'+prefix+browser+'-worker.js',`
+export {observePage as observe};export function observePage(...args){${engine} return common(...args)}
+export async function stage(scripting,tabId,origin){${!items.length?'':dispatch.join('\n')} return null}
+`);
 }
 await writeFile('.generated/'+prefix+'assets.json',JSON.stringify(assets));
 // The review entry is deliberately outside the module graph of both packages.

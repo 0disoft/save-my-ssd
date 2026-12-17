@@ -1,4 +1,3 @@
-declare const __DRAFT_TRIAL__:boolean;
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
@@ -109,8 +108,7 @@ async function start(url: string, tabId: number, current: () => boolean) {
   if (!current()) return false;
   const summary = await prepareSummary(tabId, site.origin, policy);
   if (!current()) return false;
-  let limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : 1000;
-  if (__DRAFT_TRIAL__ && pilot && pilot.risk==='observed' && limit===1000) limit=1300;
+  let limit = summary && pilot && mode === 'adaptive' ? await limitFor(site.origin, pilot) : pilot && pilot.ceiling || 1000;
   // Hold out one session in five. Draw in the worker, never the page.
   if (summary && pilot && mode === 'adaptive' && limit > 0 && Math.random() < .2) limit = -1;
   const token = await stage(scripting, tabId, site.origin);

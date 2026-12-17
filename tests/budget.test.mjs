@@ -26,10 +26,12 @@ for (const browser of ['chrome', 'firefox']) {
     const bootstrap = (await stat(join(dir, 'content-scripts/auto.js'))).size;
     const paths=plan(bindings).flatMap((g,i)=>g.browser===browser?['policies/'+i+'.js']:[]);
     const sizes=await Promise.all(paths.map(async p=>(await stat(join(dir,p))).size));
-    const site=background+bootstrap+Math.max(0,...sizes);
-    const uiOnly=total-background-bootstrap-sizes.reduce((a,b)=>a+b,0);
+    const journal=(await stat(join(dir,'journal.js'))).size;
+    const defaultSite=background+bootstrap+Math.max(0,...sizes);
+    const site=defaultSite+journal;
+    const uiOnly=total-journal-background-bootstrap-sizes.reduce((a,b)=>a+b,0);
     const command = Buffer.byteLength(control.toString());
-    t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
+    t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, defaultSite, journal, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
     const injections = injectionSizes('background.js',await readFile(join(dir,'background.js'),'utf8'));
     for(const path of paths) injections.push(...injectionSizes(path,await readFile(join(dir,path),'utf8')));
     const policies = injections.filter(i=>i.policy);
@@ -40,6 +42,7 @@ for (const browser of ['chrome', 'firefox']) {
     assert.ok(adapters <= 7_500);
     assert.ok(total-adapters <= 68_000);
     assert.ok(site <= 46_000);
+    assert.ok(defaultSite <= 43_500);
     assert.ok(uiOnly <= 28_500);
     assert.ok(injections.every(i=>i.bytes<=15_000));
     assert.ok(command <= 512);

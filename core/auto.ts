@@ -1,7 +1,7 @@
 import type { Settings } from './policies';
 import { keyFor, pauseKey } from './site-keys';
 
-declare const __GEMINI__: boolean;
+declare const __NAV_ORIGINS__: string[];
 // Registered dynamically at document_start. No WXT navigation listeners are needed.
 const api = globalThis as unknown as { browser?: typeof browser; chrome: typeof browser };
 const ext = api.browser ?? api.chrome;
@@ -40,7 +40,7 @@ async function start() {
     } catch { stop(); }
     finally { busy = false; }
   }
-  if (site.origin === 'https://chatgpt.com' || __GEMINI__ && site.origin === 'https://gemini.google.com') {
+  if (__NAV_ORIGINS__.includes(site.origin)) {
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
     let href = site.href;
     window.addEventListener('save-my-ssd:no-restart', () => { cancelled = end; });

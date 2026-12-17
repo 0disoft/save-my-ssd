@@ -4,7 +4,7 @@ import type { OptimizationPolicy } from '../core/registry.ts';
 
 // Build-time only. Browser and document scope determine the allowed factory.
 export const chatContract = {
-  storage: 'indexedDB', completion: 'transaction', reset: ['clear','delete'],
+  strategy: 'single-throttle', storage: 'indexedDB', completion: 'transaction', reset: ['clear','delete'],
   nativeDelayMs: 250, allowedDelaysMs: [500,1000], maximumExtraDelayMs: 3000, minimumWriteBytes: 65536,
   dependencies: ['adapters/chatgpt.ts','adapters/chatgpt-runtime.ts','adapters/chatgpt-contract.ts'],
 } as const;

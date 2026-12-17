@@ -258,3 +258,35 @@ test('web storage services require a synchronous completion contract and matchin
  assert.deepEqual(plan(result.bindings),[]);
  assert.throws(()=>catalog([[entries[0][0],{...entries[0][1],contract:service.contract}]]));
 });
+
+test('deployment channels reject contradictory states and preserve the original alias',()=>{
+  const origin=new URL(p.url).origin, service=services.get(origin);
+  const register=(channel,enabled,strategy=service.contract.strategy)=>catalog([[origin,{
+    ...service,contract:{...service.contract,strategy},routes:[{...p,channel,enabled}],
+  }]]).bindings;
+  for(const channel of ['suspended','candidate']){
+    assert.deepEqual(plan(register(channel,false)),[]);
+    assert.throws(()=>register(channel,true));
+  }
+  assert.throws(()=>register('stable',false));
+  assert.throws(()=>register('unknown',false));
+  assert.throws(()=>register('stable',true,'observe-only'));
+  assert.throws(()=>register('stable',true,'unknown'));
+  assert.equal(grant(register('stable',true)[0].policy),'draft-pilot/2/new-chat/delay-draft');
+});
+
+test('the packaged journal is optional and expires if startup is interrupted',()=>{
+  for(const browser of ['chrome','firefox']){
+    const dir='.output/'+browser+'-mv3/';
+    const window={};
+    const cleanup=[];
+    const event=runInNewContext(readFileSync(dir+'journal.js','utf8'),{
+      window,crypto,setTimeout(fn,ms){assert.equal(ms,5000);cleanup.push(fn)},
+    });
+    assert.match(event,/^sms-[a-f0-9-]{36}$/);
+    assert.equal(typeof window[event],'function');
+    assert.deepEqual(Object.keys(window),[]);
+    cleanup[0]();
+    assert.equal(Object.hasOwn(window,event),false);
+  }
+});

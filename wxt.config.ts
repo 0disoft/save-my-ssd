@@ -12,7 +12,7 @@ export default defineConfig({
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
-      const { output } = await build({ input: 'core/auto.ts', transform:{define:{__GEMINI__:String(preview)}}, platform: 'browser', write: false,
+      const { output } = await build({ input: 'core/auto.ts', transform:{define:{__NAV_ORIGINS__:readFileSync(generated+wxt.config.browser+'-origins.json','utf8')}}, platform: 'browser', write: false,
         tsconfig: false, output: { format: 'iife', minify: true } });
       const [chunk] = output;
       if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length) throw Error('Invalid bootstrap');
@@ -21,7 +21,6 @@ export default defineConfig({
   },
   zip: { zipSources: false },
   vite: ({ browser }) => ({
-    define:{__DRAFT_TRIAL__:JSON.stringify(preview)},
     build: { modulePreload: { polyfill: false } },
     plugins: [{
       name:'preview-timing-notice',
@@ -40,14 +39,22 @@ export default defineConfig({
         return compileLabels(code, labels(readFileSync('entrypoints/' + page + '/index.html', 'utf8')));
       },
     }, {
+      // Production has a synchronous entry. Keep plugin initialization and
+      // let worker startup errors propagate without WXT's development logger.
+      name: 'production-worker',
+      apply: 'build',
+      enforce: 'pre',
+      transform(code,id) {
+        if (!id.startsWith('\0virtual:wxt-background-entrypoint?')) return;
+        const imports=code.match(/^import definition from [^\n]+\nimport \{ initPlugins \} from [^\n]+/);
+        if (imports) return imports[0]+'\ninitPlugins();definition.main();';
+      },
+    }, {
       name: 'target-policy-catalog',
       enforce: 'pre',
       load(id) {
-        if(preview && id.replaceAll('\\','/').endsWith('/.generated/observer.js'))
-          return readFileSync(generated+'observer.js','utf8');
-        if (id.replaceAll('\\','/').endsWith('/.generated/observer.js') &&
-            readFileSync('.generated/'+browser+'-catalog.js','utf8').includes('policies = []'))
-          return readFileSync('.generated/'+browser+'-passive.js','utf8');
+        if (id.replaceAll('\\','/').endsWith('/.generated/observer.js'))
+          return readFileSync(generated+browser+'-worker.js','utf8');
         if (id.replaceAll('\\','/').endsWith('/core/catalog.ts'))
           return readFileSync(generated + browser + '-catalog.js', 'utf8');
       },
