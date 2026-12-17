@@ -212,3 +212,87 @@ test('paired ChatGPT timers keep their ceiling through rapid and irregular edits
  gemini.input({inputType:'insertText'});
  assert.equal(gemini.delay(),600);
 });
+
+import {geminiRules} from '../adapters/live-gemini.ts';
+test('Gemini routes bind the callback, file and all three frames to one build',()=>{
+ const src='https://gemini.gstatic.com/test-fixture.js';
+ let hash=2166136261;
+ for(const c of '/test-fixture.js')hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;
+ for(const r of geminiRules){
+   const local={...r,callers:[String(hash)]};
+   const frame=label=>label.replace(/^([^:]+)(.*)$/,(_,name,pos)=>'at '+name+' ('+src+pos+')');
+   const stack=[r.scheduler,r.update,r.draft].map(frame).join('\n');
+   const other=geminiRules.find(x=>x!==r);
+   assert.equal(matchGemini(stack,r.callback,local),true);
+   assert.equal(matchGemini(stack,other.callback,local),false);
+   assert.equal(matchGemini(stack.replace(frame(r.update),frame(other.update)),r.callback,local),'scheduler');
+   assert.equal(geminiTimer(stack,r.callback),'assets');
+ }
+});
+test('Gemini bridges short pauses after rapid edits only under pressure and honors the session cap',()=>{
+ const tuple=timingTuple(geminiContract);
+ for(const cap of [0,500,900]){
+   let now=0;
+   const gate=pressure(()=>now,cap,tuple);
+   const type=(delta,inputType='insertText')=>{
+     now+=delta;
+     gate.input({inputType});
+     return gate.delay();
+   };
+   assert.equal(type(0),300);
+   gate.completed(8192);
+   assert.equal(type(150),300);
+   gate.completed(8192,gate.revision);
+   const bounded=n=>Math.max(300,Math.min(n,cap));
+   for(let i=0;i<6;i++)assert.equal(type(150),bounded(600));
+   assert.equal(type(380),bounded(900));
+   for(let i=0;i<3;i++)type(380);
+   assert.equal(type(380),bounded(350));
+   assert.equal(type(150),300);
+   gate.completed(8192,gate.revision);
+   assert.equal(type(150,'deleteContentBackward'),300);
+   assert.equal(type(150,'insertFromPaste'),300);
+   assert.equal(type(150),300);
+   assert.equal(type(150),bounded(600));
+   gate.completed(8);
+   assert.equal(type(150),300);
+ }
+});
+
+test('only a merged and completed large Gemini write renews existing pressure',()=>{
+ for(const mode of ['merged','short','unknown','unmerged','expired','reset']){
+   let now=0;
+   const gate=pressure(()=>now,900,timingTuple(geminiContract));
+   gate.completed(8192);
+   gate.completed(8192);
+   if(mode!=='unmerged')gate.merged();
+   if(mode==='reset')gate.reset();
+   now=mode==='expired'?6100:3200;
+   gate.completed(mode==='unknown'?undefined:mode==='short'?128:8192);
+   now=6200;
+   assert.equal(gate.ready(),mode==='merged',mode);
+   now=9200;
+   assert.equal(gate.ready(),false);
+ }
+});
+
+test('Gemini remembers a mixed cadence for at most one maximum interval',()=>{
+ let now=0;
+ const gate=pressure(()=>now,900,timingTuple(geminiContract));
+ gate.completed(8192);gate.completed(8192);
+ function type(ms){
+   now+=ms;
+   gate.input({inputType:'insertText'});
+   return gate.delay();
+ }
+ assert.equal(type(0),300);
+ assert.equal(type(150),600);
+ assert.equal(type(460),900);
+ assert.equal(type(135),900);
+ for(let i=0;i<4;i++)assert.equal(type(160),900);
+ assert.equal(type(150),600);
+ gate.reset();
+ gate.completed(8192);gate.completed(8192);
+ assert.equal(type(0),300);
+ assert.equal(type(150),600);
+});

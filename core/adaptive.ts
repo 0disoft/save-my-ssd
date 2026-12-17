@@ -6,11 +6,16 @@ export type Timing = readonly [native:number, medium:number, maximum:number, dea
 export function pressure(now: () => number, limit = 1000,
   [native,medium,maximum,windowMs,minimum,sample=3000,unknownCount=5,soften=20,hold=10000]: Timing = [250,500,1000,3000,65536]) {
   let start = -Infinity, large = -Infinity, unknown = 0, until = -Infinity;
+  let mergedDraft=false, mixedUntil=-Infinity;
   let rapid = 0, gap = 0, last = -Infinity, deadline = Infinity, streak = 0;
   let cadence = 0, latency = 0;
   let floor = 0, previous = 0, single = 0;
   return {
     reset() {
+      if(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__){
+        mergedDraft=false;
+        mixedUntil=-Infinity;
+      }
       floor = ++this.revision;
       cadence = latency = single = 0;
       start = last = large = -Infinity;
@@ -28,6 +33,10 @@ export function pressure(now: () => number, limit = 1000,
         return;
       }
       gap = at - last;
+      // One slow gap often precedes another after just a few rapid keys.
+      // Keep the longer tier briefly, never across a new typing session.
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+        mixedUntil=gap>maximum*.8 ? -Infinity : gap>=native ? at+maximum : mixedUntil;
       // During a sustained burst the native timer already coalesces writes.
       rapid = gap < native ? rapid + 1 : 0;
       streak = gap <= maximum * .8 ? streak + 1 : 1;
@@ -38,6 +47,12 @@ export function pressure(now: () => number, limit = 1000,
     // the extra time we add, never revive a cancelled save.
     delay() {
       const at = now();
+      // Gemini cancels and replaces its pending callback. After proven
+      // pressure, bridge brief pauses even after four or more fast edits.
+      // Keep the original deadline and never resurrect a cancelled timer.
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+        return streak>=2 && latency<native && at-last<=100 && this.ready(at)
+          ? Math.max(native,Math.min(gap<native && at>=mixedUntil?medium:maximum,limit,deadline-at)) : native;
       // The paired throttle owns the latest edit. Its deadline is fixed by
       // the first timer, independent of changes in the typing cadence.
       if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && maximum===1300)
@@ -62,13 +77,21 @@ export function pressure(now: () => number, limit = 1000,
       }
       if (bytes === undefined && ++unknown >= unknownCount) until = at + hold;
       if (bytes !== undefined && bytes >= minimum) {
-        if (at - large <= sample) until = at + hold;
+        // Successful coalescing can itself move the next large write past
+        // the sample window. Renew only an unexpired, proven draft burst.
+        if (at - large <= sample || (typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) &&
+            mergedDraft && at<until) until = at + hold;
         large = at;
       }
+      if(typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__)mergedDraft=false;
     },
     // Count consecutive, individually completed adjustments. Multiple
     // adjustments per commit may be beneficial and break the streak.
-    merged() { single = rapid = 0; },
+    merged() {
+      if ((typeof __DRAFT_TRIAL__==='undefined'||__DRAFT_TRIAL__) && native===300 && maximum===900)
+        mergedDraft=true;
+      single = rapid = 0;
+    },
     settled(adjusted: number) {
       if (previous === adjusted) return false;
       single = adjusted === previous + 1 ? single + 1 : 0;

@@ -1,9 +1,10 @@
 import {createScheduler} from '../optimizers/scheduler.ts';
 import type {Factory} from '../core/registry.ts';
 
+const nativeDelayMs=300, maximum=900;
 export const geminiContract={
   storage:'localStorage',completion:'return',reset:['clear','delete'],
-  nativeDelayMs:300,allowedDelaysMs:[600,900],minimumWriteBytes:4096,maximumExtraDelayMs:3000,
+  nativeDelayMs,allowedDelaysMs:[600,maximum],minimumWriteBytes:4096,maximumExtraDelayMs:3000,
   // Synchronous strings normally have known sizes. Require stronger evidence
   // for unknown ones and leave the pressure window sooner.
   pressure:[2400,8,12,6000],
@@ -14,6 +15,11 @@ export const geminiRule={
   draft:'Object.next:4752:202',callers:['2762595136'],callback:'()=>{a.oa=void 0;Mvf(a)}'
 };
 
+export const geminiRules=[geminiRule,{
+  ...geminiRule,scheduler:'exf:4743:233',update:'oxf:4751:77',
+  draft:'Object.next:4753:202',callers:['2389257588'],callback:'()=>{a.oa=void 0;$wf(a)}'
+}];
+
 // The signature contains only a path digest and frame labels. Never keep a script URL.
 export function matchGemini(stack:string,fn:string,rule:typeof geminiRule,gecko=false) {
   if(fn!==rule.callback)return false;
@@ -22,8 +28,7 @@ export function matchGemini(stack:string,fn:string,rule:typeof geminiRule,gecko=
     const at=label.indexOf(':');
     return (gecko? '':'at ')+label.slice(0,at)+(gecko?'@':' (')+src+label.slice(at)+(gecko?'':')');
   };
-  const prefix=frame(rule.scheduler,'|').split('|')[0]!;
-  const suffix=frame(rule.scheduler,'|').split('|')[1]!;
+  const [prefix='',suffix='']=frame(rule.scheduler,'|').split('|');
   const index=frames.findIndex(f=>f.startsWith(prefix+rule.assetBase) && f.endsWith(suffix));
   if(index<0)return 'assets';
   const src=frames[index]!.slice(prefix.length,-suffix.length);
@@ -37,7 +42,8 @@ export function matchGemini(stack:string,fn:string,rule:typeof geminiRule,gecko=
     ? true : 'scheduler';
 }
 export function geminiTimer(stack:string,fn:string){
-  return matchGemini(stack,fn,geminiRule);
+  const rule=geminiRules.find(r=>r.callback===fn);
+  return rule?matchGemini(stack,fn,rule):false;
 }
 
 export function draftOwner(reset:()=>void){
@@ -55,8 +61,8 @@ export function draftOwner(reset:()=>void){
 export function geminiFactory(matchTimer:typeof geminiTimer):Factory{
   return (stats,hooks,now)=>{
     const runtime=createScheduler(stats,hooks,now,{
-      route:location.href,matchTimer,nativeMs:geminiContract.nativeDelayMs,
-      delayMs:geminiContract.allowedDelaysMs[1],webKey:draftOwner(()=>runtime.pause('reset'))
+      route:location.href,matchTimer,nativeMs:nativeDelayMs,
+      delayMs:maximum,webKey:draftOwner(()=>runtime.pause('reset'))
     });
     return runtime;
   };
