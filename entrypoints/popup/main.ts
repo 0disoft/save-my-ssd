@@ -7,7 +7,7 @@ import { control, type Command, type Snapshot } from '../../core/observer';
 import { calls, isSnapshot, stores } from '../../core/metrics';
 import { increments, plateau } from '../../core/simulation';
 import { candidate, classify, nextStep, size } from '../../core/classifier';
-import { blockKey, grant, policyFor } from '../../core/registry';
+import { available, blockKey, grant, policyFor } from '../../core/registry';
 import { initializeLanguage, labelText } from '../../ui/i18n';
 
 type Status = 'saved' | 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
@@ -161,6 +161,7 @@ async function refresh(command: Command = 'read') {
       return status('changed');
     }
     if (!tab) return status('unavailable');
+    const engine = import.meta.env.BROWSER;
     const result = await checkTab(
       activeTab,
       async (tabId, host, protocol) => {
@@ -169,14 +170,14 @@ async function refresh(command: Command = 'read') {
         });
         return frame?.result;
       },
-      import.meta.env.BROWSER, tab,
+      engine, tab,
     );
     const site = tab.url && webSite(tab.url);
     const known = site && site.protocol === 'https:' && site.host as Host;
     if ('host' in result) setText('site', known && Object.hasOwn(names,known) ? names[known] : result.host);
     if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
-    const policy = policyFor(tab.url, import.meta.env.BROWSER);
+    const policy = policyFor(tab.url, engine);
     const key = policy && blockKey(grant(policy));
     const locked = key && (await browser.storage.local.get(key))[key];
     const eligible = !!policy && !locked && result.apis[policy.storage??'indexedDB'];
@@ -194,7 +195,9 @@ async function refresh(command: Command = 'read') {
       id('automation').hidden = true;
       return status('changed');
     }
-    if (stats !== null && !isSnapshot(stats,policy?.storage==='localStorage')) return status('denied');
+    // Off-route monitoring uses the first runtime for this origin, without timing approval.
+    if (stats !== null && !isSnapshot(stats, (policy ?? available(site.origin, engine)[0])?.storage === 'localStorage'))
+      return status('denied');
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;

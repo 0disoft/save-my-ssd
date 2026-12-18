@@ -167,6 +167,31 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
 });
 
 
+test('Gemini thread monitoring stays readable and stoppable after a local draft write',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sms-thread-'));
+  let close;
+  t.after(async()=>{try{await close?.()}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
+  await unpack(dir);
+  const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},async p=>{
+    await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div></div>'}));
+    await p.goto('https://gemini.google.com/app/thread');
+  },dir);
+  await evaluatePopup('');
+  const toggle="document.querySelector('#toggle').click()";
+  assert.match(await evaluatePopup(toggle),/관측 중/);
+  const counts=await page.evaluate(()=>{
+    localStorage.setItem('gemini_chat_drafts_1','sample');
+    const s=window[Symbol.for('save-my-ssd.observer.v7')](false);
+    return [s.pilot.state,s.pilot.writes,s.localStorage.sets,s.indexedDB.sets];
+  });
+  assert.deepEqual(counts,['off',1,1,0]);
+  const report=await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(report,/조정 미지원/);
+  assert.match(report,/관측 중지/);
+  assert.match(await evaluatePopup(toggle),/관측 종료/);
+  assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
+});
+
 test('unaltered archive has no automatic access before consent',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sms-unmodified-'));
   let close;
