@@ -1,12 +1,12 @@
 import { readDaily, type Daily } from './daily.ts';
-import { dailyPrefix, day, retentionDays } from './history-schema.ts';
+import { dailyPrefix, dateLength, day, retentionDays, scopeOffset } from './history-schema.ts';
 
 export type Entry = { key: string; host: string; date: string; item: Daily };
 export type Sort = 'bytes' | 'hour' | 'repeat' | 'idle';
 export function entry(key: string, value: unknown, origins: Map<string, string>): Entry | null {
   if (!key.startsWith(dailyPrefix)) return null;
-  const date = key.slice(dailyPrefix.length, dailyPrefix.length + 10);
-  const host = origins.get(key.slice(dailyPrefix.length + 11));
+  const date = key.slice(dailyPrefix.length, dailyPrefix.length + dateLength);
+  const host = origins.get(key.slice(dailyPrefix.length + scopeOffset));
   const item = readDaily(value);
   return item?.version === 3 && host ? { key, host, date, item } : null;
 }

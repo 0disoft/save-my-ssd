@@ -3,7 +3,7 @@ import { approvals, keyFor, savedMode } from './policies.ts';
 import { cycleKey, type OptimizationPolicy, grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, markCheckpoint, type Daily, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
-import { consent, dailyPrefix, day, dayKeys, excludePrefix, legacyPrefix, originPrefix, recent, retentionWindow, saveError } from './history-schema.ts';
+import { consent, dailyKey, dailyPrefix, day, dayKeys, excludePrefix, legacyPrefix, originPrefix, recent, retentionWindow, saveError, scopeOffset } from './history-schema.ts';
 export { consent, dailyPrefix, day, excludePrefix, legacyPrefix, originPrefix, recent, saveError };
 
 const epoch = (scope: string) => 'epoch:' + scope;
@@ -166,7 +166,7 @@ async function saveBatch(...[url, token, date, final, engine, tabId, identity, r
   const stored = auth.local[mapping];
   if (stored !== undefined && !sessionId(stored)) return false;
   const originId = stored ?? crypto.randomUUID();
-  const key = dailyPrefix + date + ':' + originId;
+  const key = dailyKey(date, originId);
   const value = (await local.get(key))[key];
   let next: Daily | undefined, id = '', crossed = false, checkpoint = !final;
   const policy = identity && identity === auth.identity ? route : undefined;
@@ -267,12 +267,12 @@ async function inventory() {
   const local = browser.storage.local;
   const all = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
   const mappings = await local.get(all.filter(k => k.startsWith(originPrefix)));
-  return { all, mappings };
+  return [all, Object.entries(mappings)] as const;
 }
 
 // Only barrier jobs can remove orphaned origins or mark the full prune complete.
 export async function pruneHistory(clear = false, expiredOnly = false) {
-  const { all, mappings } = await inventory();
+  const [all, mappings] = await inventory();
   const retained = expiredOnly ? undefined : new Set<string>();
   const keep = retentionWindow();
   const remove: string[] = [];
@@ -280,10 +280,10 @@ export async function pruneHistory(clear = false, expiredOnly = false) {
     const daily = k.startsWith(dailyPrefix);
     if (!daily && !k.startsWith(legacyPrefix)) continue;
     if (clear || !keep(k, daily ? dailyPrefix : legacyPrefix)) remove.push(k);
-    else if (daily) retained?.add(k.slice(dailyPrefix.length + 11));
+    else if (daily) retained?.add(k.slice(dailyPrefix.length + scopeOffset));
   }
   if (retained) {
-    for (const [k, id] of Object.entries(mappings)) if (!retained.has(String(id))) remove.push(k);
+    for (const [k, id] of mappings) if (!retained.has(String(id))) remove.push(k);
   }
   if (remove.length) await removeRecords(remove);
   if (!expiredOnly) lastPrunedDay = day();
@@ -318,12 +318,12 @@ export async function changeHost(scope: string, action: 'delete' | 'exclude' | '
     await local.remove(key);
     return true;
   }
-  const { all, mappings } = await inventory();
+  const [all, mappings] = await inventory();
   await browser.storage.session.set({ [epoch(scope)]: crypto.randomUUID() });
   if (action === 'exclude') await local.set({ [key]: true });
   const remove: string[] = [];
   const ids = new Set<string>();
-  for (const [k, id] of Object.entries(mappings)) {
+  for (const [k, id] of mappings) {
     const origin = k.slice(originPrefix.length);
     if (exact ? scope === origin : URL.canParse(origin) && new URL(origin).hostname === scope) {
       remove.push(k);
@@ -331,8 +331,8 @@ export async function changeHost(scope: string, action: 'delete' | 'exclude' | '
     }
   }
   for (const k of all) {
-    if (k.startsWith(dailyPrefix) && ids.has(k.slice(dailyPrefix.length + 11)) ||
-        !exact && k.startsWith(legacyPrefix) && k.slice(legacyPrefix.length + 11) === scope) remove.push(k);
+    if (k.startsWith(dailyPrefix) && ids.has(k.slice(dailyPrefix.length + scopeOffset)) ||
+        !exact && k.startsWith(legacyPrefix) && k.slice(legacyPrefix.length + scopeOffset) === scope) remove.push(k);
   }
   if (remove.length) await removeRecords(remove);
   return true;
