@@ -95,6 +95,50 @@ function fixture(t, data) {
   return epochs;
 }
 
+test('disable retries a partial deletion before re-enabling can expose old history', async t => {
+  const data = { language: 'en' };
+  fixture(t, data);
+  await setHistory('enable');
+  const token = data[consent] + '//';
+  const url = 'https://example.org';
+  assert.ok(await save(url, token, current));
+  const local = browser.storage.local;
+  const remove = local.remove;
+  const states = [];
+  local.remove = async keys => {
+    if (Array.isArray(keys)) {
+      states.push(data[consent]);
+      if (states.length === 1) {
+        await remove(keys[0]);
+        throw Error('interrupted deletion');
+      }
+    }
+    return remove(keys);
+  };
+  assert.equal(await setHistory('disable'), true);
+  assert.deepEqual(states, [undefined, undefined]);
+  assert.deepEqual(data, { language: 'en' });
+  await setHistory('enable');
+  assert.equal(await save(url, token, current, second), false);
+});
+
+test('persistent cleanup failure is reported after one retry with recording still off', async t => {
+  const data = {};
+  const session = fixture(t, data);
+  await setHistory('enable');
+  assert.ok(await save('https://example.org', data[consent] + '//', current));
+  session[saveError] = true;
+  let attempts = 0;
+  browser.storage.local.getKeys = async () => {
+    attempts++;
+    throw Error('inventory unavailable');
+  };
+  await assert.rejects(setHistory('disable'), /inventory unavailable/);
+  assert.equal(attempts, 2);
+  assert.equal(data[consent], undefined);
+  assert.equal(session[saveError], true);
+});
+
 test('failed host inventory preserves the active observation and exclusion state', async t => {
   const data = {};
   const session = fixture(t, data);

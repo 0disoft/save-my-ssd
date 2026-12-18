@@ -291,12 +291,15 @@ export const needsPrune = () => lastPrunedDay !== day();
 
 export async function setHistory(action: 'enable' | 'disable' | 'clear') {
   const local = browser.storage.local;
-  const enabled = (await local.get(consent))[consent];
-  if (action === 'enable' && sessionId(enabled)) return true;
-  if (action === 'disable' || !enabled && action === 'clear') await local.remove(consent);
-  else await local.set({ [consent]: crypto.randomUUID() });
-  if (action !== 'enable') {
-    await pruneHistory(true);
+  const enable = action === 'enable';
+  if (action === 'disable') await local.remove(consent);
+  else {
+    const enabled = (await local.get(consent))[consent];
+    if (enable ? !sessionId(enabled) : enabled)
+      await local.set({ [consent]: crypto.randomUUID() });
+  }
+  if (!enable) {
+    await pruneHistory(true).catch(() => pruneHistory(true));
     await browser.storage.session.remove(saveError);
   }
   return true;
