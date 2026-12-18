@@ -172,7 +172,11 @@ async function init() {
     window.scrollTo(0, 0);
   }
   navigate();
-  document.addEventListener('visibilitychange', usage);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    updateHistory(data, []);
+    void usage();
+  });
   window.addEventListener('hashchange', navigate);
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'session' && changes[saveError]) id('saveFailure').hidden = !changes[saveError].newValue;

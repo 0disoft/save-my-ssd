@@ -83,14 +83,16 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
     index = new HistoryIndex();
     entries.clear(); exclusions.clear(); origins.clear();
   }
-  for (const k of keys ?? Object.keys(data)) {
+  const updates = keys ?? Object.keys(data);
+  for (const k of updates) {
     const id = data[k];
     if (k.startsWith(originPrefix) && sessionId(id)) {
       const origin = k.slice(originPrefix.length);
       if (URL.canParse(origin) && new URL(origin).origin === origin) origins.set(id, origin);
     }
   }
-  let dirty = !keys || keys.some(k => k.startsWith(legacyPrefix)), changed = !keys;
+  // An empty change list refreshes the calendar without rebuilding the daily index.
+  let dirty = !keys?.length || keys.some(k => k.startsWith(legacyPrefix)), changed = !keys;
   if (dirty) {
     const rows = Object.keys(data).filter(k => k.startsWith(legacyPrefix) && recent(k)).sort().reverse();
     id('legacy').hidden = !rows.length;
@@ -104,7 +106,7 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
   }
   settings = data;
   active = sessionId(data[consent]);
-  for (const key of keys ?? Object.keys(data)) {
+  for (const key of updates) {
     if (key.startsWith(excludePrefix)) {
       changed = true;
       const host = key.slice(excludePrefix.length);
@@ -324,7 +326,6 @@ function showImpact(host: string) {
 export function initHistory() {
   number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format;
   const refresh = () => { pages.rank = pages.daily = 0; renderHistory(); };
-  document.addEventListener('visibilitychange', renderHistory);
   id('refine').onclick = () => {
     const filters = id('filters');
     filters.hidden = !filters.hidden;

@@ -619,9 +619,16 @@ test('settings defers daily reads and narrow activity views render details on de
       }, onChanged: { addListener(fn) { window.update = fn; } } },
     };
   }, { language: 'en', 'v1:consent': crypto.randomUUID(), 'v1:origin:https://example.org': origin,
+    ['daily:' + day(-29,date) + ':old.example']: { calls: 1, failures: 0, sessions: 1, unknown: 0, bytes: 3 },
     ['v1:daily:' + day(0,date) + ':' + origin]: row });
   await page.goto('https://fixture.example/options.html#settings');
   await page.locator('#settings').waitFor();
+  await page.locator('#legacy').waitFor();
+  await page.clock.setFixedTime(new Date(2028, 1, 29, 1));
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await page.locator('#legacy').isVisible(), false);
+  assert.equal(await page.locator('#oldRows p').count(), 0);
+  await page.clock.setFixedTime(date);
   assert.equal(await page.evaluate(() => window.dailyReads), 0);
   await page.locator('nav a[href="#activity"]').click();
   await page.locator('#ranking strong').waitFor();
