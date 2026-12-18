@@ -122,6 +122,37 @@ for (const engine of ['chrome', 'firefox']) {
     assert.deepEqual(await Promise.all([beforeClear, clear, afterClear]), [true,true,false]);
     assert.equal(data[daily], undefined);
     mock.storage.local.set = original;
+    // Queue both generations while the clear barrier is retrying deletion.
+    const previousToken = data[consent] + '//';
+    const reportWith = value => send(tab, {
+      type: 'summary-v1', token: value, totals, id: crypto.randomUUID(), date: day(), final: true,
+    });
+    assert.equal(await reportWith(previousToken), true);
+    const oldDaily = Object.keys(data).find(k => k.startsWith(dailyPrefix));
+    const removeHistory = mock.storage.local.remove;
+    const generations = [];
+    const queued = [];
+    mock.storage.local.remove = async keys => {
+      if (Array.isArray(keys) && keys.includes(oldDaily)) {
+        generations.push(data[consent]);
+        if (generations.length === 1) {
+          queued.push(reportWith(previousToken), reportWith(data[consent] + '//'));
+          throw Error('temporary removal failure');
+        }
+      }
+      return removeHistory(keys);
+    };
+    assert.equal(await send(options, { type: 'history', action: 'clear' }), true);
+    assert.deepEqual(await Promise.all(queued), [false, true]);
+    assert.notEqual(data[consent] + '//', previousToken);
+    assert.deepEqual(generations, [data[consent], data[consent]]);
+    assert.equal(data[oldDaily], undefined);
+    const remaining = Object.keys(data).filter(k => k.startsWith(dailyPrefix));
+    assert.equal(remaining.length, 1);
+    assert.equal(data[remaining[0]].calls, 1);
+    assert.equal(data[remaining[0]].sessions, 1);
+    mock.storage.local.remove = removeHistory;
+    assert.equal(await send(options, { type: 'history', action: 'clear' }), true);
     delete data[consent];
     const save = (mode, address = origin) => send(popup, { type: 'set-mode', origin: address, mode });
     const start = sender => send(sender, { type: 'auto-start' });
