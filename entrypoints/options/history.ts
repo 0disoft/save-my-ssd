@@ -90,7 +90,8 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       if (URL.canParse(origin) && new URL(origin).origin === origin) origins.set(id, origin);
     }
   }
-  if (!keys || keys.some(k => k.startsWith(legacyPrefix))) {
+  let dirty = !keys || keys.some(k => k.startsWith(legacyPrefix)), changed = !keys;
+  if (dirty) {
     const rows = Object.keys(data).filter(k => k.startsWith(legacyPrefix) && recent(k)).sort().reverse();
     id('legacy').hidden = !rows.length;
     id('oldRows').replaceChildren(...rows.map(k => {
@@ -101,7 +102,6 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
       return line;
     }));
   }
-  let dirty = !keys, changed = !keys;
   settings = data;
   active = sessionId(data[consent]);
   for (const key of keys ?? Object.keys(data)) {

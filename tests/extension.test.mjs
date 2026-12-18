@@ -550,6 +550,17 @@ test('installed options separate legacy history, require consent and freeze new 
   await options.locator('#legacy summary').click();
   assert.match(await options.locator('#oldRows').innerText(), /chatgpt.com.*22.*123 B/);
   assert.equal(await options.locator('#enabled').isChecked(), false);
+  const legacy = await options.evaluate(key => chrome.storage.local.get(key), oldKey);
+  assert.equal(await options.locator('#clear').isVisible(), true);
+  options.once('dialog', dialog => dialog.accept());
+  await options.locator('.exclusions summary').click();
+  await options.locator('#excludeHost').fill('chatgpt.com');
+  await options.locator('#removeScope').click();
+  await options.locator('#legacy').waitFor({ state: 'hidden' });
+  assert.deepEqual(await options.evaluate(key => chrome.storage.local.get(key), oldKey), {});
+  assert.equal(await options.locator('#clear').isVisible(), false);
+  await options.evaluate(data => chrome.storage.local.set(data), legacy);
+  await options.locator('#clear').waitFor();
   await options.locator('#enabled').check();
   await options.locator('#empty').waitFor();
   await page.bringToFront();
