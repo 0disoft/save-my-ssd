@@ -6,8 +6,12 @@ import { statSync } from 'node:fs';
 // Flatten only for Node's isolated VM. Count original files, including every
 // transitive import, before the test harness performs any tree shaking.
 export async function worker(engine) {
+  return scriptGraph('./.output/' + engine + '-mv3/background.js');
+}
+
+export async function scriptGraph(input) {
   const { output } = await build({
-    input: './.output/' + engine + '-mv3/background.js',
+    input,
     tsconfig: false, platform: 'browser', write: false, treeshake: false,
     output: { format: 'iife' },
   });

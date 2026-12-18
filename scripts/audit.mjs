@@ -1,8 +1,7 @@
-import {injectionSizes} from './worker.mjs';
+import { footprint, checkBudgets } from './footprint.mjs';
 import {auditRules} from './rule-audit.mjs';
 import { bindings } from '../core/catalog.ts';
 import { plan } from './policies.mjs';
-import { worker } from './worker.mjs';
 import { relative } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, globSync } from 'node:fs';
@@ -36,21 +35,12 @@ for (const engine of ['chrome', 'firefox']) {
       return [relative(cwd, path).replaceAll('\\', '/'), readFileSync(path)];
     });
   const files = archive(engine, expected);
-  const graph = await worker(engine);
-  const scripts = Object.entries(files).filter(([name]) => name.endsWith('.js'))
-    .map(([name, contents]) => ({ name, bytes: contents.length,
-      worker: graph.modules.some(file => relative(cwd, file).replaceAll('\\', '/') === name) }))
-    .sort((a,b) => b.bytes - a.bytes);
-  const total = scripts.reduce((sum,s) => sum + s.bytes, 0);
-  const stages=groups.flatMap((g,i)=>g.browser===engine?['policies/'+i+'.js']:[]);
-  const lengths=stages.map(p=>files[p].length);
-  const passive=graph.bytes+files['content-scripts/auto.js'].length;
-  const journal=files['journal.js'].length;
-  const defaultSite=passive+Math.max(0,...lengths);
-  const site=defaultSite+journal;
-  const injections=scripts.flatMap(({name})=>injectionSizes(name,Buffer.from(files[name]).toString('utf8')));
-  const zip=readFileSync('.output/'+base+'-'+engine+'.zip').length;
-  sizes[engine] = { total, site, defaultSite, journal, passive, uiOnly: total - journal - passive - lengths.reduce((a,b)=>a+b,0), zip, injections, scripts };
+  const report = await footprint(engine, groups, files);
+  checkBudgets(report);
+  const { scripts } = report;
+  const stages = report.policies.map(p => p.path);
+  const zip = readFileSync('.output/'+base+'-'+engine+'.zip').length;
+  sizes[engine] = { ...report, zip };
   const read = name => Buffer.from(files[name]).toString('utf8');
   for (const {name} of scripts) {
     assert.ok(!read(name).includes('save-my-ssd.review.owner'), 'Review owner in ' + name);
@@ -69,7 +59,7 @@ for (const engine of ['chrome', 'firefox']) {
   }
   const manifest = JSON.parse(read('manifest.json'));
   auditManifest(manifest, engine, pkg.version);
-  const required = new Set([...stages,'journal.js','manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
+  const required = new Set([...stages,'journal.js','receiver.js','manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
   for (const [size, path] of Object.entries(manifest.icons)) {
     const image = Buffer.from(files[path]);
     assert.equal(image.readUInt32BE(0), 0x89504e47);

@@ -5,7 +5,7 @@ import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
 import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, retentionWindow, retentionDays } from '../../core/history-schema';
-import { size } from '../../core/classifier';
+import { size } from '../../core/size';
 import { language, labelText } from '../../ui/i18n';
 
 const input = (name: string) => id(name) as HTMLInputElement;

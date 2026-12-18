@@ -1,6 +1,6 @@
 import { id, element, setText } from '../../ui/dom';
 import { consent, dailyPrefix, saveError } from '../../core/history-schema';
-import { size } from '../../core/classifier';
+import { size } from '../../core/size';
 import { blockPrefix, blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, labelText } from '../../ui/i18n';

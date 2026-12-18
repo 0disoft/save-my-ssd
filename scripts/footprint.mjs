@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { resolve, relative } from 'node:path';
+import { scriptGraph, worker, injectionSizes } from './worker.mjs';
+
+const sum = rows => rows.reduce((n, row) => n + row.bytes, 0);
+
+// The two history files belong to different worlds but are always loaded together.
+// A policy group covers one origin. Count every group in the package, only one per page.
+export function pathsFor(scripts, routes, pages) {
+  const byName = new Map(scripts.map(s => [s.name, s]));
+  const bytes = name => {
+    const file = byName.get(name);
+    assert.ok(file && file.bytes > 0 && !file.worker, 'Missing or shared injected asset: ' + name);
+    return file.bytes;
+  };
+  const background = sum(scripts.filter(s => s.worker));
+  const bootstrap = bytes('content-scripts/auto.js');
+  const journal = bytes('journal.js'), receiver = bytes('receiver.js');
+  const history = journal + receiver;
+  const passive = background + bootstrap;
+  const policies = routes.map(({ origin, path }) => {
+    const size = bytes(path);
+    return { origin, path, bytes: size, automatic: passive + size, withHistory: passive + size + history };
+  });
+  assert.equal(new Set(policies.map(p => p.path)).size, policies.length, 'Duplicate policy path');
+  assert.equal(new Set(policies.map(p => p.origin)).size, policies.length, 'Duplicate site group');
+  const adapters = sum(policies);
+  const defaultSite = Math.max(passive, ...policies.map(p => p.automatic));
+  const total = sum(scripts);
+  const uiOnly = total - passive - history - adapters;
+  const ui = Object.fromEntries(Object.entries(pages).map(([page, names]) => {
+    const files = [...new Set(names)].map(name => {
+      const script = byName.get(name);
+      assert.ok(script && name.startsWith('chunks/'), 'Invalid UI dependency: ' + name);
+      return script;
+    });
+    return [page, { bytes: sum(files), exclusive: sum(files.filter(f => !f.worker)), files: names }];
+  }));
+  return { total, background, bootstrap, passive, journal, receiver, history, defaultSite,
+    site: defaultSite + history, adapters, policies, uiOnly, ui };
+}
+
+export async function footprint(engine, groups, files) {
+  const dir = '.output/' + engine + '-mv3';
+  const relativeNames = graph => graph.modules.map(path => relative(dir, path).replaceAll('\\', '/'));
+  const modules = new Set(relativeNames(await worker(engine)));
+  const scripts = Object.entries(files).filter(([path]) => path.endsWith('.js'))
+    .map(([name, data]) => ({ name, bytes: data.length, worker: modules.has(name) }))
+    .sort((a,b) => b.bytes - a.bytes);
+  const read = name => Buffer.from(files[name]).toString('utf8');
+  const pages = {};
+  for (const page of ['popup', 'options']) {
+    const refs = [...read(page + '.html').matchAll(/(?:src|href)="\/(chunks\/[\w-]+\.js)"/g)].map(m => m[1]);
+    assert.ok(refs.length, 'Missing ' + page + ' entry');
+    const entries = [...read(page + '.html').matchAll(/<script\b[^>]*\bsrc="\/(chunks\/[\w-]+\.js)"/g)];
+    assert.ok(entries.length, 'Missing script for ' + page);
+    const graphs = await Promise.all(entries.map(match => scriptGraph(resolve(dir, match[1]))));
+    pages[page] = [...new Set([...refs, ...graphs.flatMap(relativeNames)])];
+  }
+  const routes = groups.flatMap((g,i) => g.browser === engine ? [{ origin:g.origin, path:'policies/'+i+'.js' }] : []);
+  const injections = scripts.flatMap(({name}) => injectionSizes(name,read(name)));
+  return { ...pathsFor(scripts, routes, pages), injections, scripts };
+}
+
+export function checkBudgets(report) {
+  const { total, adapters, policies, site, defaultSite, uiOnly, injections } = report;
+  assert.equal(injections.filter(i => i.policy).length, policies.length);
+  assert.ok(adapters <= 7500);
+  assert.ok(total - adapters <= 68000);
+  assert.ok(site <= 46000);
+  assert.ok(defaultSite <= 43500);
+  assert.ok(uiOnly <= 28500);
+  assert.ok(injections.every(i => i.bytes <= 15000));
+  for (const page of Object.values(report.ui)) assert.ok(page.bytes <= 27075, 'UI entry exceeds 95% of 28,500 B');
+  for (const route of policies) {
+    assert.ok(route.bytes <= 7500 && route.withHistory <= 46000, route.origin);
+  }
+}

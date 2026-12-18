@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { labels, compileLabels } from './scripts/labels.mjs';
 import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
+import { minifySync } from 'rolldown/utils';
 import { defineConfig } from 'wxt';
 
 const preview=process.env.SMS_DRAFT_PREVIEW==='1';
@@ -9,9 +10,24 @@ const generated=preview?'.generated/preview-':'.generated/';
 export default defineConfig({
   ...(preview?{outDir:'.output/preview'}:{}),
   hooks: {
+    'prepare:publicPaths'(_, paths) {
+      paths.push('journal.js', 'receiver.js');
+    },
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
+      const receiver = await build({
+        input: 'core/history-receiver.ts',
+        transform: { define: { 'import.meta.env.BROWSER': JSON.stringify(wxt.config.browser) } },
+        platform: 'browser', write: false, tsconfig: false,
+        output: { format: 'iife', name: 'smsReceiver', exports: 'default', minify: true },
+      });
+      const [installer] = receiver.output;
+      if (receiver.output.length !== 1 || installer.type !== 'chunk' || installer.imports.length)
+        throw Error('Invalid history receiver');
+      // Injected files may execute twice in the same isolated world.
+      const isolated = '(()=>{' + compact(installer.code) + '\nglobalThis.smsReceiver=smsReceiver})()';
+      files.push({ relativeDest: 'receiver.js', contents: minifySync('receiver.js', isolated).code });
       const { output } = await build({ input: 'core/auto.ts', transform:{define:{__NAV_ORIGINS__:readFileSync(generated+wxt.config.browser+'-origins.json','utf8')}}, platform: 'browser', write: false,
         tsconfig: false, output: { format: 'iife', minify: true } });
       const [chunk] = output;

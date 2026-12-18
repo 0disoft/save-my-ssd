@@ -4,13 +4,19 @@ Node.js 26과 npm을 설치하고 소스 ZIP을 빈 폴더에 푼 뒤 루트에�
 
 1. scripts/verify.mjs가 별도 임시 디렉터리에 소스만 복사합니다. 기존 빌드와 의존성은 가져오지 않습니다.
 2. scripts/engine.mjs가 빌드와 타입 검사 전에 공통 core/engine.ts와 출처별 core/runtime.ts 실행기를 각각 외부 참조 없이 묶습니다. v1.45부터 사이트 정책은 패키지 내부의 policies/*.js로 분리해 해당 출처에서만 주입합니다. 두 함수를 합친 observe는 독립 시험에서만 씁니다. .generated 파일은 소스 ZIP에 포함하지 않고 자동으로 재생성합니다. 자동 실행 코드는 wxt.config.ts의 build:publicAssets에서 core/auto.ts를 독립 번들로 만들어 기존 content-scripts/auto.js 경로에 넣습니다. 런타임 등록과 권한 검사는 유지합니다. 잠금 파일로 npm ci를 실행하고 Chromium과 Firefox를 준비합니다. 타입 검사 후 npm test의 pretest에서 두 패키지와 소스 ZIP을 만듭니다.
-3. 백그라운드는 두 브라우저 모두 ES 모듈로 빌드합니다. scripts/worker.mjs는 VM 시험용으로 빌드된 의존 모듈을 묶고 원본 파일 크기를 합산합니다. scripts/compact.mjs가 반복되는 속성명을 상수로 묶습니다. 주입 함수는 각각 독립된 상수를 사용합니다. v1.34부터 기존 전체 한도(Chrome 72,000 B, Firefox 68,000 B)를 공통 JS 68,000 B와 독립 정책 파일 합계 7,500 B로 구분합니다. Chrome 전체 허용량은 최대 75,500 B입니다. v1.63부터 정책을 포함하는 기본 자동 실행은 43,500 B, 통계 보관 시에는 journal.js를 더해 46,000 B로 제한합니다. 전체 JS에도 journal.js를 포함합니다. UI는 28,500 B, 각 주입 함수는 15,000 B로 제한합니다. 단위·브라우저 테스트를 실행합니다. 두 브라우저에서 각각 100회 이동·새로고침과 탭 닫기를 검사합니다. 일반 npm test는 반복을 4회로 줄입니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
+3. 백그라운드는 두 브라우저 모두 ES 모듈로 빌드합니다. scripts/worker.mjs는 VM 시험용으로 빌드된 의존 모듈을 묶고 원본 파일 크기를 합산합니다. scripts/compact.mjs가 반복되는 속성명을 상수로 묶습니다. 주입 함수는 각각 독립된 상수를 사용합니다. v1.34부터 기존 전체 한도(Chrome 72,000 B, Firefox 68,000 B)를 공통 JS 68,000 B와 독립 정책 파일 합계 7,500 B로 구분합니다. Chrome 전체 허용량은 최대 75,500 B입니다. v1.63부터 정책을 포함하는 기본 자동 실행은 43,500 B, 통계 보관 시에는 journal.js와 receiver.js를 모두 더해 46,000 B로 제한합니다. 전체 JS에도 journal.js를 포함합니다. UI는 28,500 B, 각 주입 함수는 15,000 B로 제한합니다. 단위·브라우저 테스트를 실행합니다. 두 브라우저에서 각각 100회 이동·새로고침과 탭 닫기를 검사합니다. 일반 npm test는 반복을 4회로 줄입니다. Firefox는 임시 프로필에서만 BiDi 확장 자동화를 사용합니다. Chrome 자동 권한 테스트는 복사한 매니페스트에 모의 출처를 추가합니다. 실제 배포 ZIP은 별도 검사합니다.
 4. npm run audit:packages가 압축 파일과 빌드 폴더 및 소스를 바이트 단위로 대조합니다. 매니페스트 권한, Firefox 데이터 선언, 아이콘 크기, HTML 참조와 패키지 파일 목록을 검사하고 SHA-256 목록을 생성합니다. 네트워크 호출 패턴 검사는 보조 검사이며 모든 데이터 흐름을 증명하지 않습니다.
 5. npm run bench와 npm run soak로 두 엔진의 합성 성능과 가상 8시간 워크로드를 검사합니다. 지연 예산과 1만 행 화면의 p95를 검사합니다. Chromium의 경량 CPU 3% 또는 상세 CPU 6% 초과 시 새 문서에서 재측정합니다. 같은 조건과 모드에서 세 번 연속 초과하면 검증이 실패합니다. 실제 8시간 검증은 별도 명령 `npm run soak -- --realtime`으로 실행합니다.
 
 성공한 결과는 `.output/verified/save-my-ssd-버전/`에 복사합니다. chrome.zip 및 firefox.zip은 설치용이고 sources.zip은 검토용입니다. sha256.txt는 세 ZIP의 해시, sizes.json은 브라우저별 JS 모듈 크기, performance.json은 원시 표본과 측정 조건입니다. 실행이 실패하면 이전 성공 결과가 남아 있을 수 있습니다. 최종 성공 메시지를 확인하세요. 일반 빌드는 `npm ci`와 `npm run build`로 만들 수 있습니다. 아이콘 원본은 public/icon에 포함하며 `npm run icons`로 다시 그릴 수 있습니다.
 
 이 명령은 태그 생성, 원격 푸시, 서명, 스토어 제출을 하지 않습니다. 정식 출시 전에는 실제 사이트의 정책 검증 자료, CPU 예산, 장시간 사용 결과와 Firefox 이탈 시 통계 누락을 검토하세요.
+
+## v1.71 실행 경로별 용량
+
+`scripts/footprint.mjs`는 검증한 ZIP의 압축 전 JS 바이트를 사용합니다. sizes.json의 passive는 워커 의존 파일과 자동 실행 진입점의 합입니다. policies에는 출처별 추가 파일, 자동 실행 합계와 통계 포함 합계를 기록합니다. 기본 실행에는 가장 큰 정책 하나만 더하고 전체 패키지에는 모든 정책을 포함합니다. history는 MAIN의 journal.js와 격리 환경의 receiver.js를 합한 값입니다.
+
+uiOnly는 워커와 공유하지 않는 UI 코드의 합입니다. ui.popup과 ui.options는 화면마다 공유 모듈을 포함한 전체 의존 파일을 한 번씩 계산합니다. 화면별 상한은 각각 27,075 B이고 기존 UI 전용 합계 상한 28,500 B도 유지합니다. 이 수치는 실행 경로에 필요한 코드 크기이며 실제 CPU 사용량과 별도로 검증합니다.
 
 ## v1 전환과 복구
 
@@ -51,7 +57,7 @@ npm run verify의 가상 시계 시험과 별도로 [설치 시험](benchmarks/R
 
 ## Firefox 서명 준비와 업데이트
 
-1. npm run verify 성공 후 .output/verified/save-my-ssd-1.70.1/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
+1. npm run verify 성공 후 .output/verified/save-my-ssd-1.71.0/mozilla/의 BUILD.txt에 기록된 환경과 순서로 소스 ZIP을 다시 빌드합니다. SHA256SUMS로 미서명 Firefox ZIP과 소스 ZIP을 대조합니다.
 2. 기존 검증 폴더에 v1.42.0이 있으면 npm run build 후 npm run review:update로 이전 패키지를 임시 프로필에 설치하고 교체합니다. Firefox는 BiDi로 사이트 설정, 등록과 실제 자동 관측을 확인합니다. Chromium은 같은 폴더의 압축 해제본을 교체하고 확장 ID와 일시 정지를 확인합니다.
 3. 별도 출시 시 기존 확장 ID save-my-ssd@save-my-ssd.local을 유지하고 버전을 높입니다. Firefox ZIP을 제출 대상으로, 소스 ZIP과 BUILD.txt를 검토 자료로 사용합니다. 검증 명령은 외부 제출이나 서명을 수행하지 않습니다.
 4. 서명본은 전용 프로필에서 기존 서명본 위에 설치하고 재시작 후 버전, 사이트 권한, 설정과 자동 실행을 다시 확인합니다. 문제 발생 시 사이트 자동 실행을 끄고 이전 검증 코드로 더 높은 버전을 빌드해 재서명합니다.
@@ -62,7 +68,7 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 
 - v1.65에서 `npm run build:preview` 후 `npm run test:archive`를 실행하면 원본 ZIP의 SHA-256, 버전과 압축 해제한 파일을 확인하고 임시 Chromium의 두 모의 사이트에서 직접 접근 승인을 요청합니다. `npm run verify -- --archive`도 이 대화형 단계를 포함합니다. 실제 계정은 필요하지 않습니다. 브라우저에서 사이트별로 승인해야 합니다.
 - 일반 verify는 매니페스트에 시험 권한을 추가한 별도 복사본에서 팝업 승인, 타이머 활성화, 철회, 새로고침 복원을 검사합니다. 두 경로는 각각 unmodified.json, modified-fixture.json에 기록하며 모두 합성 시험입니다. Gemini 모의 페이지에서는 승인된 빌드와 일치하지 않는 타이머의 무개입을 확인합니다.
-- npm run installed:net은 임시 Chromium에서 확장 끔과 자동 최적화를 번갈아 5쌍 실행합니다. 결과는 .output/save-my-ssd-1.70.1-net.json에 저장합니다. SMS_ROUNDS=10으로 10쌍도 가능합니다.
+- npm run installed:net은 임시 Chromium에서 확장 끔과 자동 최적화를 번갈아 5쌍 실행합니다. 결과는 .output/save-my-ssd-1.71.0-net.json에 저장합니다. SMS_ROUNDS=10으로 10쌍도 가능합니다.
 - 빌드에서 리터럴 labelText 호출을 각 화면의 labels 템플릿 순번으로 변환합니다. 동적 키는 기존 ID로 조회합니다. scripts/engine.mjs에서 승인 키를 빌드 시 계산하며 정책 서명과 잠금 키의 의미는 유지합니다.
 
 

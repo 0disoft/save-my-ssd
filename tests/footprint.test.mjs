@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { pathsFor, checkBudgets } from '../scripts/footprint.mjs';
+import { prepareSummary, consent } from '../core/history.ts';
+
+test('count shared code once per path, both history worlds together and all origins in the package', () => {
+  const scripts = [
+    { name:'background.js', bytes:30000, worker:true },
+    { name:'chunks/shared.js', bytes:1000, worker:true },
+    { name:'chunks/menu.js', bytes:2200 },
+    { name:'content-scripts/auto.js', bytes:500 },
+    { name:'journal.js', bytes:2000 },
+    { name:'receiver.js', bytes:1500 },
+    { name:'policies/0.js', bytes:3000 },
+    { name:'policies/1.js', bytes:4000 },
+  ];
+  const routes = ['a','b'].map((origin,i) => ({ origin, path:'policies/'+i+'.js' }));
+  const result = pathsFor(scripts, routes, { popup:['chunks/menu.js','chunks/shared.js'] });
+  assert.equal(result.ui.popup.bytes, 3200);
+  assert.equal(result.uiOnly, 2200);
+  assert.equal(result.total, 44200);
+  assert.equal(result.adapters, 7000);
+  assert.deepEqual(result.policies.map(p => p.withHistory), [38000,39000]);
+  assert.equal(result.defaultSite, 35500);
+  const report = { ...result, injections:routes.map(() => ({policy:true,bytes:4000})) };
+  checkBudgets(report);
+  for (const change of [{ adapters:7501 }, { site:46001 }, { defaultSite:43501 },
+    { uiOnly:28501 }, { total:75001 }]) assert.throws(() => checkBudgets({...report,...change}));
+  assert.throws(() => checkBudgets({ ...report, ui:{ options:{ bytes:27076 } } }));
+  assert.throws(() => pathsFor(scripts, [routes[0],routes[0]], {}));
+  assert.throws(() => pathsFor(scripts.filter(s => s.name !== 'receiver.js'),routes,{}));
+});
+
+for (const browserName of ['chrome','firefox']) {
+  test(browserName + ' loads a reusable isolated receiver only after consent and keeps credentials out of MAIN', async t => {
+    const origin = 'https://notes.example';
+    const window = new EventTarget();
+    const reports = [], injections = [];
+    const runtime = { onMessage: { addListener() {}, removeListener() {} },
+      sendMessage: async message => { reports.push(message); return true; } };
+    const isolated = { window, top:window, location:{origin}, crypto, browser:{runtime} };
+    const source = readFileSync('.output/'+browserName+'-mv3/receiver.js','utf8');
+    const settings = {};
+    globalThis.browser = { storage: { local: {get:async () => settings}, session:{get:async () => ({})} },
+      scripting:{executeScript:async request => {
+        injections.push(request);
+        if(request.world==='MAIN') {
+          assert.deepEqual(request.files,['/journal.js']);
+          assert.equal(request.args,undefined);
+          return [{ result:crypto.randomUUID() }];
+        }
+        if(request.files) {
+          assert.deepEqual(request.files,['/receiver.js']);
+          runInNewContext(source,isolated);
+          return [{}];
+        }
+        return [{result:runInNewContext('('+request.func+')',isolated)(...request.args)}];
+      }} };
+    t.after(() => {delete globalThis.browser;});
+    assert.equal(await prepareSummary(1,origin),null);
+    assert.equal(injections.length,0);
+    settings[consent]=crypto.randomUUID();
+    const events = await Promise.all([prepareSummary(1,origin),prepareSummary(1,origin)]);
+    assert.equal(new Set(events).size,2);
+    assert.equal(injections.length,6);
+    for(const event of events) {
+      assert.ok(event);
+      const keys = injections.find(i=>i.args?.[2]===event).args[3];
+      const totals = Object.fromEntries(keys.map(k=>[k,0]));
+      window.dispatchEvent(new CustomEvent(event,{ detail:'C'+JSON.stringify({
+        ...totals, segment:0, sequence:1, date:'2026-12-18'
+      }) }));
+      window.dispatchEvent(new CustomEvent(event,{detail:'X'}));
+    }
+    assert.equal(reports.length,2);
+    assert.notEqual(reports[0].id,reports[1].id);
+    for(const report of reports) assert.equal(report.token,settings[consent]+'//');
+    isolated.location.origin='https://other.example';
+    assert.equal(await prepareSummary(1,origin),null);
+  });
+}
