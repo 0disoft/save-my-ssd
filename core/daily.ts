@@ -1,4 +1,7 @@
 import { validOutcome, validTarget, type Insight } from './impact.ts';
+const openLimit = 16;
+const closedLimit = 32;
+
 // Only the first four counters existed in v0.9. Never interpret missing detail as zero.
 const base = ['calls', 'bytes', 'failures', 'unknown'] as const;
 const oldFields = [...base, 'durationMs', 'indexedDB', 'localStorage', 'sessionStorage',
@@ -57,7 +60,7 @@ export function readDaily(value: unknown): Daily | null {
     return { ...r, version: 2, legacySessions: r.sessions, partial: 0, detail: null, open: {}, closed: [] };
   }
   if ((r.version !== 2 && r.version !== 3) || Object.keys(r).length !== (r.insight ? 12 : 11) || !counter(r.legacySessions) || !counter(r.partial) ||
-      r.legacySessions > r.sessions || !Array.isArray(r.closed) || r.closed.length > 32 || !r.closed.every(sessionId) ||
+      r.legacySessions > r.sessions || !Array.isArray(r.closed) || r.closed.length > closedLimit || !r.closed.every(sessionId) ||
       !r.open || typeof r.open !== 'object' || Array.isArray(r.open)) return null;
   if (r.insight && (!r.insight.groups || typeof r.insight.groups !== 'object' ||
       ![r.insight.sessions, r.insight.idle, r.insight.detailedCalls, r.insight.repeats].every(counter) ||
@@ -72,7 +75,7 @@ export function readDaily(value: unknown): Daily | null {
   if (r.version === 3 && r.legacySessions) return null;
   const measured = r.sessions - r.legacySessions;
   if (measured ? !validTotals(r.detail, measured, r.version) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;
-  if (Object.keys(r.open).length > 16 || Object.keys(r.open).length + r.partial > measured ||
+  if (Object.keys(r.open).length > openLimit || Object.keys(r.open).length + r.partial > measured ||
       Object.entries(r.open).some(([id, row]) => !sessionId(id) || !validTotals(row, 1, r.version))) return null;
   return r;
 }
@@ -81,7 +84,7 @@ export function readDaily(value: unknown): Daily | null {
 // Unknown versions stay opaque; never interpret old checkpoints as lost.
 export function tracked(row: Daily) {
   const ext = row.insight?.extensions?.checkpoints as { version: number; ids: string[] } | undefined;
-  if (ext?.version === 1 && Array.isArray(ext.ids) && ext.ids.length <= 16 &&
+  if (ext?.version === 1 && Array.isArray(ext.ids) && ext.ids.length <= openLimit &&
       ext.ids.every(sessionId) && new Set(ext.ids).size === ext.ids.length)
     return ext.ids.filter(id => Object.hasOwn(row.open, id));
 }
@@ -120,16 +123,16 @@ export function mergeDaily(value: unknown, id: string, totals: Totals, final: bo
   for (const k of base) next[k] += totals[k] - (last?.[k] ?? 0);
   if (final) {
     delete next.open[id];
-    next.closed = [...row.closed.slice(-31), id];
+    next.closed = [...row.closed.slice(1 - closedLimit), id];
   } else {
     // Bound the per-host journal even if every teardown loses its final message.
     // Fold old checkpoints into the incomplete count, preserving their totals.
     const open = Object.keys(next.open);
-    if (!last && open.length >= 16) {
+    if (!last && open.length >= openLimit) {
       const oldest = open[0]!;
       delete next.open[oldest];
       next.partial++;
-      next.closed = [...row.closed.slice(-31), oldest];
+      next.closed = [...row.closed.slice(1 - closedLimit), oldest];
     }
     delete next.open[id];
     next.open[id] = { ...totals };
