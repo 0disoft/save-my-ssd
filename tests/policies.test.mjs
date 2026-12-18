@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fields } from '../core/daily.ts';
-import { day, consent, dailyPrefix } from '../core/history.ts';
+import { day, consent, dailyPrefix, saveError } from '../core/history.ts';
 import { worker } from '../scripts/worker.mjs';
 import { runInNewContext } from 'node:vm';
 import { webSite } from '../adapters/generic.ts';
@@ -90,6 +90,32 @@ for (const engine of ['chrome', 'firefox']) {
     const daily = Object.keys(data).find(k => k.startsWith(dailyPrefix));
     assert.equal(data[daily].calls, 10);
     assert.equal(data[daily].sessions, 10);
+    // A valid receipt is marked accepted before the shared storage write settles.
+    const pendingIds = [crypto.randomUUID(), crypto.randomUUID()];
+    const resend = () => Promise.all(pendingIds.map(id => submit(id, '/retry')));
+    const errors = [];
+    mock.storage.session.set = async entry => { errors.push(entry[saveError]); };
+    const writeSummary = mock.storage.local.set;
+    let failures = 0;
+    mock.storage.local.set = async changes => {
+      if (Object.hasOwn(changes, daily)) {
+        failures++;
+        throw Error('storage full');
+      }
+      return writeSummary(changes);
+    };
+    assert.deepEqual(await resend(), [false, false]);
+    assert.equal(failures, 2);
+    assert.deepEqual(errors, [true]);
+    assert.equal(data[daily].calls, 10);
+    assert.equal(data[daily].sessions, 10);
+    mock.storage.local.set = writeSummary;
+    assert.deepEqual(await resend(), [true, true]);
+    assert.deepEqual(await resend(), [false, false]);
+    assert.equal(writes, 2);
+    assert.equal(data[daily].calls, 12);
+    assert.equal(data[daily].sessions, 12);
+
     const beforeClear = submit(crypto.randomUUID(), '/before');
     const clear = send(options, { type: 'history', action: 'clear' });
     const afterClear = submit(crypto.randomUUID(), '/after');
