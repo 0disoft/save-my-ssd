@@ -1,3 +1,5 @@
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { watch } from 'node:fs';
 import { relative, sep } from 'node:path';
 
@@ -37,4 +39,15 @@ export function growthByArea(profile,before,after) {
     totals[area] += Math.max(0,size-(before.get(path)??0));
   }
   return totals;
+}
+
+export async function files(root) {
+  const lengths = new Map();
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    try { lengths.set(path, (await stat(path)).size); }
+    catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+  return lengths;
 }

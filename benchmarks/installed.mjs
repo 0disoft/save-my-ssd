@@ -1,10 +1,10 @@
 import {cadence,report} from '../scripts/trials.mjs';
-import { changes, positiveGrowth, growthByArea } from './profile.mjs';
+import { files, changes, positiveGrowth, growthByArea } from './profile.mjs';
 import { processSample, transferDelta, memoryTrend, compareRuns } from './process.mjs';
 import { grant, policies } from '../core/registry.ts';
 // Disposable profiles only. Sample file length changes, never profile contents.
 import assert from 'node:assert/strict';
-import { cp, readFile, writeFile, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { cp, readFile, writeFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -46,17 +46,6 @@ if (seconds > 60) assert.ok(process.env.SMS_ENGINE && process.env.SMS_MODE,
   'Choose SMS_ENGINE and SMS_MODE for a single long run');
 const active = 'window[Symbol.for("save-my-ssd.observer.v7")]';
 const snapshot = active + '?.(false)';
-
-async function files(root) {
-  const lengths = new Map();
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name);
-    try { lengths.set(path, (await stat(path)).size); }
-    catch (e) { if (e.code !== 'ENOENT') throw e; }
-  }
-  return lengths;
-}
 
 // Count the logical size of changed daily rows, not the on-disk extension DB.
 async function historyProbe(run) {

@@ -14,7 +14,7 @@ v1.68에서 ChatGPT 새 채팅의 저장 완료 횟수를 두 번 확인했습�
 
 v1.67 시험판에 Gemini 새 채팅 빌드를 추가했습니다. Ego Lite에서 불규칙 입력 두 쌍의 저장 호출은 합계 14회에서 5회로 줄었습니다. 빠른 연속 입력은 기본과 조정 모두 1회였습니다. [실측 조건과 한계](benchmarks/gemini-v1.67.md)
 
-**v1.71.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.72.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 

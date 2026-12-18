@@ -1,10 +1,12 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "1.71.0",
+  "version": "1.72.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
+    "review:fixture": "node benchmarks/installed-review.mjs --fixture",
+    "review:installed": "node benchmarks/installed-review.mjs --live",
     "test:archive": "node benchmarks/archive-trial.mjs",
     "test:preview": "npm run build:preview && node --experimental-strip-types --test benchmarks/preview.mjs",
     "build:preview": "node scripts/preview.mjs",

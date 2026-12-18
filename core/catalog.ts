@@ -53,10 +53,52 @@ export function catalog(entries: readonly (readonly [string, Service])[]) {
   });
   return {services,bindings};
 }
-export const {services, bindings} = catalog([['https://chatgpt.com',{
-  contract:chatContract, resolve:chatRuntime, routes:[draftPolicy,...candidates],
-  rules:p=>p.browser==='firefox'?firefoxSignatures:signatures,
-}]]);
+const trial={...draftPolicy,channel:'preview',reviewed:'2026-12-17',
+  evidence:'benchmarks/preview-v1.52.1.md'} as const;
+
+// A service owns both channels. A preview contract never replaces the production
+// resolver implicitly, even when it has the same origin and route.
+type Deployment = { release?: Service; preview?: Service };
+export function deployments(entries: readonly (readonly [string, Deployment])[]) {
+  if (new Set(entries.map(([origin]) => origin)).size !== entries.length) throw Error('Duplicate service');
+  function select(channel: keyof Deployment) {
+    const selected: [string, Service][] = [];
+    for (const [origin, variants] of entries) {
+      if (!variants.release && !variants.preview) throw Error('Missing deployment');
+      const service = variants[channel];
+      if (service) selected.push([origin, service]);
+    }
+    const result = catalog(selected);
+    for (const binding of result.bindings)
+      if ((binding.channel === 'preview') !== (channel === 'preview')) throw Error('Wrong deployment channel');
+    return result;
+  }
+  return { release: select('release'), preview: select('preview') };
+}
+
+const matrix = deployments([
+  ['https://chatgpt.com', {
+    release: {
+      contract:chatContract, resolve:chatRuntime, routes:[draftPolicy,...candidates],
+      rules:p=>p.browser==='firefox'?firefoxSignatures:signatures,
+    },
+    preview: {
+      contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]},
+      rules:()=>liveRules, resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
+      routes:[{...trial,revision:'8',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+    },
+  }],
+  ['https://gemini.google.com', {
+    preview: {
+      contract:geminiContract, rules:()=>geminiRules,
+      resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
+      routes:[{...trial,revision:'4',id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
+    },
+  }],
+]);
+export const { services, bindings } = matrix.release;
+export const previewCatalog = matrix.preview;
+export const reviewBindings = [...bindings, ...previewCatalog.bindings];
 // Preserve SPA diagnosis on browsers without an approved optimizer.
 export const passiveRoutes = [{browser:'firefox', origin:new URL(draftPolicy.url).origin, strategy:'observe-only'}] as const;
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled && p.channel !== 'preview');
@@ -69,19 +111,3 @@ export function grant(p: OptimizationPolicy) {
   return key === '["chrome","https://chatgpt.com/","draft-pilot","2","new-chat","delay-draft"]'
     ? 'draft-pilot/2/new-chat/delay-draft' : 'v2:' + key;
 }
-
-
-const trial={...draftPolicy,channel:'preview',revision:'2',reviewed:'2026-12-17',
-  evidence:'benchmarks/preview-v1.52.1.md'} as const;
-export const previewCatalog=catalog([
-  ['https://chatgpt.com',{
-    contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]}, rules:()=>liveRules,
-    resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
-    routes:[{...trial,revision:'8',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
-  }],
-  ['https://gemini.google.com',{
-    contract:geminiContract,
-    rules:()=>geminiRules,resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
-    routes:[{...trial,revision:'4',id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
-  }],
-]);
