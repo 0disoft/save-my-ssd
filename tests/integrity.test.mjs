@@ -67,18 +67,19 @@ test('10,000 seeded races preserve timer and transaction ownership',async()=>{
     window,document,location:{href:route},navigator:{onLine:true},AbortController,HTMLElement:Box
   });
   const native=[window.setTimeout,window.clearTimeout];
-  for(let i=0;i<10000;i++){
+  for(let i=0;i<=10000;i++){
     callbacks.clear();
     time=id=0;
     const pilot={state:'active',adjusted:0,pending:0,writes:1};
     const stats={pilot,running:true,intact:true};
     const hooks=[];
+    const cap=i===10000?2100:1300;
     const api=create(stats,{hooks,hook(obj,key,call){
       const original=obj[key];
       obj[key]=(...args)=>call(original,obj,args);
       hooks.push({intact:()=>true,undo(){obj[key]=original}});
-    },gate:{paired:true,native:250,maximum:1300,ready:()=>true,delay:()=>1300,merged(){}}},
-    ()=>time,{route,nativeMs:250,delayMs:1300,matchTimer:()=>true,
+    },gate:{paired:true,native:250,maximum:cap,ready:()=>true,delay:()=>cap,merged(){}}},
+    ()=>time,{route,nativeMs:250,delayMs:cap,matchTimer:()=>true,
       database:{validRecord:()=>true,resets:()=>false}});
     api.activate();
     const edit=()=>events.beforeinput({isTrusted:true,type:'beforeinput',target:box,inputType:'insertText'});
@@ -94,6 +95,23 @@ test('10,000 seeded races preserve timer and transaction ownership',async()=>{
     const first=schedule(1), stale=callbacks.get(id).fn;
     const second=schedule(2), alarm=callbacks.get(id).fn;
     const old=callbacks.get(first).fn;
+    assert.equal(callbacks.get(id).at,750);
+    assert.equal(callbacks.get(first).at,cap);
+    if(i===10000){
+      for (time of [620,1240,1860]) {
+        events.input({isTrusted:true,type:'input',target:box,inputType:'insertText'});
+        alarm();
+        assert.equal(callbacks.get(id).at,time+750);
+        assert.equal(callbacks.get(first).at,2100);
+        assert.deepEqual(writes,[]);
+      }
+      time=2100;
+      old();
+      assert.deepEqual(writes,[1,2]);
+      assert.equal(pilot.pending,0);
+      api.stop();
+      continue;
+    }
     time=random(490);
     assert.equal(pilot.pending,2,JSON.stringify(pilot));
     stale();

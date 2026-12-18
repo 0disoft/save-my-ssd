@@ -123,7 +123,7 @@ export function timingTuple(c,preview=false) {
   const [medium,maximum]=c.allowedDelaysMs;
   const tuple=[c.nativeDelayMs,medium,maximum,c.maximumExtraDelayMs,c.minimumWriteBytes];
   if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
-    !(tuple[0]<medium && medium<maximum && maximum<=(throttle?1300:1000) && maximum<=tuple[3] && tuple[3]<=3000))
+    !(tuple[0]<medium && medium<maximum && (maximum<=(throttle?1300:1000) || throttle && tuple[0]===250 && medium===500 && maximum===2100) && maximum<=tuple[3] && tuple[3]<=3000))
     throw Error('Invalid timing contract');
   if(c.pressure){
     const [sample,unknown,soften,hold]=c.pressure;

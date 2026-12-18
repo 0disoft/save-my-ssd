@@ -75,13 +75,13 @@ const trial={...draftPolicy,channel:'preview',revision:'2',reviewed:'2026-12-17'
   evidence:'benchmarks/preview-v1.52.1.md'} as const;
 export const previewCatalog=catalog([
   ['https://chatgpt.com',{
-    contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,1300],pressure:[3000,4,20,10000]}, rules:()=>liveRules,
+    contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]}, rules:()=>liveRules,
     resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
-    routes:[{...trial,revision:'7',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+    routes:[{...trial,revision:'8',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
   }],
   ['https://gemini.google.com',{
     contract:geminiContract,
     rules:()=>geminiRules,resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
-    routes:[{...trial,revision:'3',id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
+    routes:[{...trial,revision:'4',id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
   }],
 ]);

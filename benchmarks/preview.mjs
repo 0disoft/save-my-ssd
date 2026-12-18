@@ -15,8 +15,8 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
   t.after(async()=>{try{await close?.();}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
   await unpack(dir);
   const path=join(dir,'manifest.json');
-  assert.match(await readFile(join(dir,'popup.html'),'utf8'),/1\.3초/);
-  assert.match(await readFile(join(dir,'options.html'),'utf8'),/1\.3초/);
+  assert.match(await readFile(join(dir,'popup.html'),'utf8'),/2\.1초/);
+  assert.match(await readFile(join(dir,'options.html'),'utf8'),/2\.1초/);
   const manifest=JSON.parse(await readFile(path,'utf8'));
   assert.match(manifest.name,/Preview/);
   assert.equal(manifest.host_permissions,undefined);
@@ -151,7 +151,7 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal((await snap()).pilot.pending,2);
     await page.evaluate(()=>write('reset'));
     assert.equal((await snap()).pilot.reason,'reset');
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(2200);
     assert.equal(await page.evaluate(()=>readDraft()),null);
     assert.equal(await page.evaluate(()=>elapsed.length),3);
   }

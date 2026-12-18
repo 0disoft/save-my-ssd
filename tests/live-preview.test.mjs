@@ -155,8 +155,10 @@ test('longer throttle is restricted to the new preview timing contract and respe
  const {contract}=previewGroups.find(g=>g.origin==='https://chatgpt.com').items[0];
  assert.throws(()=>timingTuple(contract));
  const tuple=timingTuple(contract,true);
- assert.deepEqual(tuple.slice(0,3),[250,500,1300]);
- for(const limit of [0,500,1000,1300]){
+ assert.deepEqual(tuple.slice(0,3),[250,500,2100]);
+ assert.deepEqual(timingTuple({...contract,allowedDelaysMs:[500,1300]},true).slice(0,3),[250,500,1300]);
+ for(const maximum of [1301,2099,2101])assert.throws(()=>timingTuple({...contract,allowedDelaysMs:[500,maximum]},true));
+ for(const limit of [0,500,1000,1300,2100]){
    let at=0;
    const gate=pressure(()=>at,limit,tuple);
    const type=(event={})=>{gate.input({inputType:'insertText',...event});return gate.delay()};
@@ -256,6 +258,27 @@ test('Gemini bridges short pauses after rapid edits only under pressure and hono
    assert.equal(type(150),bounded(600));
    gate.completed(8);
    assert.equal(type(150),300);
+ }
+});
+
+test('Gemini bridges a pause only after a recent large draft, within the session ceiling',()=>{
+ for(const [bytes,gap,cap,delay] of [
+   [4096,620,900,900],[4096,1500,500,500],[4096,2400,900,900],
+   [4096,2401,900,300],[4095,620,900,300],[undefined,620,900,300],[4096,620,0,300],
+ ]){
+   let now=0;
+   const gate=pressure(()=>now,cap,timingTuple(geminiContract));
+   gate.input({inputType:'insertText'});
+   gate.completed(bytes,gate.revision);
+   assert.equal(gate.ready(),false);
+   now=gap;
+   gate.input({inputType:'insertText'});
+   assert.equal(gate.delay(),delay);
+   now+=900;
+   assert.equal(gate.ready(),false);
+   gate.reset();
+   gate.input({inputType:'insertText'});
+   assert.equal(gate.delay(),300);
  }
 });
 

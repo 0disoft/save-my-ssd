@@ -23,7 +23,7 @@ export async function chatSample(page,active,interval,inputs){
   await page.evaluate(chatMeter,{key,marker});
   let started=false;
   try{
-    const args=['chatgpt.com','start',active?grant(binding.policy):null,'https:',true,null,true,null,true,1300];
+    const args=['chatgpt.com','start',active?grant(binding.policy):null,'https:',true,null,true,null,true,binding.contract.allowedDelaysMs[1]];
     started=!!await page.evaluate('('+observe.toString()+')(...'+JSON.stringify(args)+')');
     if(!started || !await exact(''))throw Error('Trial unavailable');
     await page.keyboard.insertText(expected);

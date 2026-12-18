@@ -39,8 +39,12 @@ export function pressure(now: () => number, limit = 1000,
       gap = at - last;
       // One slow gap often precedes another after just a few rapid keys.
       // Keep the longer tier briefly, never across a new typing session.
-      if (debounce)
+      if (debounce) {
+        // A recently saved large draft followed by a pause can bridge the next
+        // edits for one interval. A second large commit still earns the full hold.
+        if (gap>=native && gap<=sample && at-large<=sample) until=Math.max(until,at+maximum);
         mixedUntil=gap>maximum*.8 ? -Infinity : gap>=native ? at+maximum : mixedUntil;
+      }
       // During a sustained burst the native timer already coalesces writes.
       rapid = gap < native ? rapid + 1 : 0;
       streak = gap <= maximum * .8 ? streak + 1 : 1;
@@ -55,7 +59,7 @@ export function pressure(now: () => number, limit = 1000,
       // pressure, bridge brief pauses even after four or more fast edits.
       // Keep the original deadline and never resurrect a cancelled timer.
       if (debounce)
-        return streak>=2 && latency<native && at-last<=100 && this.ready(at)
+        return streak && gap<=sample && latency<native && at-last<=100 && this.ready(at)
           ? Math.max(native,Math.min(gap<native && at>=mixedUntil?medium:maximum,limit,deadline-at)) : native;
       // The paired throttle owns the latest edit. Its deadline is fixed by
       // the first timer, independent of changes in the typing cadence.

@@ -47,7 +47,7 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
 
   function activate() {
     const paired=typeof __HAS_PAIRS__!=='undefined' && __HAS_PAIRS__ && gate?.paired;
-    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= (paired ? 1300 : 1000)) ||
+    if (!(nativeMs > 0 && nativeMs < delayMs && delayMs <= (paired ? 2100 : 1000)) ||
         (gate && (nativeMs !== gate.native || delayMs !== gate.maximum))) return pause('scheduler');
     const first = hooks.length;
     const pending = new Map<number, (cancelled?: boolean) => void>();
@@ -59,14 +59,14 @@ export function createScheduler(stats: Snapshot, { hooks, hook, gate }: Hooks, n
     let inputAt = -Infinity;
     // Only two synchronous ChatGPT lanes may share the extended window.
     let alarm=0, epoch=0, firstAt=0;
-    // An unmatched lane gets 250 ms. A pair gets 500 ms of quiet time.
+    // An unmatched lane gets 250 ms. A pair gets 750 ms of quiet time.
     // The original timer IDs enforce the hard cap, even under constant input.
     function arm() {
       if(alarm)cancel(alarm);
       const token=++epoch;
       // Losing a lane never buys another full native interval.
       alarm=pending.size && apply(set,window,[()=>{if(epoch===token)flush()},
-        pending.size===1 ? Math.max(0,firstAt+nativeMs-now()) : nativeMs*2]);
+        pending.size===1 ? Math.max(0,firstAt+nativeMs-now()) : nativeMs*3]);
     }
     function input(event: InputEvent) {
       if (!event.isTrusted) return;

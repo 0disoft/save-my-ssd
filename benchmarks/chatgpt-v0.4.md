@@ -54,5 +54,7 @@ v1.64에서 편집 세대와 트랜잭션 완료 판정을 변경해 코드 해�
 
 2026-12-18에는 IndexedDB와 localStorage의 저장 완료 판정을 settleRun으로 통합했습니다. 두 호출 지점에 함수를 다시 펼치고 comparable 메서드를 원래 위치에 놓아 d797434와 구문 트리를 대조했습니다. 위치 정보를 제외한 두 트리가 일치했습니다. 승인 키, 호출 서명, 간격, 기존 실측일은 유지합니다. 시험판 ChatGPT 4개와 Gemini 3개 서명은 같은 검토 범위에서 실행기 지문만 다시 연결했습니다. 이번 검토에는 실계정 재측정이나 신규 승인이 포함되지 않습니다.
 
-    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 9e4961ee37d19d6ca62927080b3d15b75e396d57c0d98637c7b194971677e1bd
-    runtime-v1 ef4d02b8e98ad9a05d218a5af3d4dcbeedb2b70b7037cbd27c9107486378f110
+2026-12-18 불규칙 입력 시험에서는 시험판의 두 타이머 대기와 Gemini 재입력 조건을 바꿨습니다. 정식판의 단일 타이머 정책, 승인 범위 및 검토일은 유지하며 아래 공통 소스 지문을 갱신했습니다. [시험판 실측](irregular-v1.70.md)은 정식판의 실계정 재승인 근거로 사용하지 않습니다.
+
+    draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 66ab727fc00ed136301c0fd622fd54b14c284379eb26e7662a76999f9a5eda85
+    runtime-v1 ec4e7ce0c9f323ec25a7ba0f041e47618c1cbb5a376a9855ceceb033af370707

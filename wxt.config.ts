@@ -26,8 +26,8 @@ export default defineConfig({
       name:'preview-timing-notice',
       transformIndexHtml(html) {
         if(!preview)return html;
-        return html.replaceAll('최대 1초','최대 1.3초').replaceAll('간격이 1초로','간격이 최대 1.3초로')
-          .replaceAll('one second','1.3 seconds').replaceAll('to 1 s','to 1.3 s').replaceAll('500–1,000 ms','500–1,300 ms');
+        return html.replaceAll('최대 1초','최대 2.1초').replaceAll('간격이 1초로','간격이 최대 2.1초로')
+          .replaceAll('one second','2.1 seconds').replaceAll('to 1 s','to 2.1 s').replaceAll('500–1,000 ms','500–2,100 ms');
       },
     }, {
       name: 'static-labels',
