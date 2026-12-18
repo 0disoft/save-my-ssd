@@ -34,7 +34,7 @@ for (const engine of ['chrome', 'firefox']) {
     const tab = { url: origin + '/path', id: 'test', frameId: 0, tab: { id: 3 } };
     const mock = {
       runtime: { id: 'test', getURL: path => 'extension://test' + path,
-        onStartup: listener('startup'), onInstalled: listener('install'), onMessage: listener('message') },
+        onConnect: listener('connect'), onStartup: listener('startup'), onInstalled: listener('install'), onMessage: listener('message') },
       storage: { local: {
         get: async key => key === null ? { ...data } : Object.fromEntries([].concat(key).map(k => [k, data[k]])),
         set: async entry => Object.assign(data, entry),
@@ -54,7 +54,8 @@ for (const engine of ['chrome', 'firefox']) {
       },
     };
     const { source } = await worker(engine);
-    const restart = () => runInNewContext(source, { browser: mock, URL, crypto, setTimeout });
+    let clock = 0;
+    const restart = () => runInNewContext(source, { browser: mock, URL, crypto, setTimeout, performance: { now: () => clock } });
     restart();
     const send = (sender, msg) => new Promise(resolve => {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
@@ -153,6 +154,44 @@ for (const engine of ['chrome', 'firefox']) {
     assert.equal(data[remaining[0]].sessions, 1);
     mock.storage.local.remove = removeHistory;
     assert.equal(await send(options, { type: 'history', action: 'clear' }), true);
+    if (engine === 'firefox') {
+      const drain = () => send(options, { type: 'history', action: 'enable' });
+      for (const scenario of ['lost-final', 'normal', 'disconnect-only', 'expired', 'pending', 'cleared']) {
+        const replies = [];
+        handlers.connect({ name: 'summary-v1', sender: tab,
+          onMessage: listener('report'), onDisconnect: listener('disconnect'),
+          postMessage: reply => replies.push([...reply]) });
+        const id = crypto.randomUUID();
+        const report = { type: 'summary-v1', token: data[consent] + '//', id, date: day(),
+          totals: scenario === 'pending' ? { ...totals, completed: 0 } : totals };
+        if (scenario !== 'disconnect-only') handlers.report('departing');
+        handlers.report({ ...report, request: 'checkpoint', final: false });
+        if (scenario === 'normal') handlers.report({ ...report, request: 'final', final: true });
+        if (scenario === 'expired') clock += 2000;
+        if (scenario === 'cleared') assert.equal(await send(options, { type: 'history', action: 'clear' }), true);
+        handlers.disconnect();
+        assert.equal(await drain(), true);
+        assert.deepEqual(replies, scenario === 'normal' ? [['checkpoint', true], ['final', true]] : [['checkpoint', true]]);
+        const rows = Object.keys(data).filter(k => k.startsWith(dailyPrefix));
+        if (scenario === 'cleared') {
+          assert.equal(rows.length, 0);
+          continue;
+        }
+        assert.equal(rows.length, 1);
+        const row = data[rows[0]];
+        assert.equal(row.calls, 1);
+        assert.equal(row.sessions, 1);
+        const closed = scenario === 'lost-final' || scenario === 'normal';
+        assert.deepEqual(Object.keys(row.open), closed ? [] : [id]);
+        assert.deepEqual([...row.closed], closed ? [id] : []);
+        assert.equal(row.detail.limited, Number(scenario === 'lost-final'));
+        if (scenario === 'lost-final') {
+          assert.equal(await send(tab, { ...report, final: true }), false);
+          assert.equal(data[rows[0]].calls, 1);
+        }
+        assert.equal(await send(options, { type: 'history', action: 'clear' }), true);
+      }
+    }
     delete data[consent];
     const save = (mode, address = origin) => send(popup, { type: 'set-mode', origin: address, mode });
     const start = sender => send(sender, { type: 'auto-start' });

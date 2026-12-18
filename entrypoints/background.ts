@@ -4,6 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { type Settings, adaptiveTimingVersion, approvals, entries, readSiteSettings, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
+import { validTotals } from '../core/daily';
 import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, finalBatchLimit, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
@@ -194,9 +195,24 @@ function main() {
   if (import.meta.env.BROWSER === 'firefox') runtime.onConnect?.addListener(port => {
     const sender = port.sender;
     if (port.name !== 'summary-v1' || !sender) return;
+    // A cancelled navigation or a port disconnect alone cannot finalize a receipt.
+    // Only recover a stored, settled checkpoint immediately after trusted beforeunload.
+    let checkpoint: Receipt | undefined;
+    let departure = -Infinity;
+    port.onDisconnect.addListener(() => {
+      if (!checkpoint || performance.now() - departure > 1000) return;
+      const { totals } = checkpoint;
+      if (!validTotals(totals) || totals.completed + totals.failures !== totals.calls) return;
+      handle({ ...checkpoint, final: true, acknowledged: true, extra: undefined,
+        totals: { ...totals, limited: 1 } }, sender, () => {});
+    });
     port.onMessage.addListener(message => {
-      if (message?.type === 'summary-v1') handle(message, sender, ok => {
-        try { port.postMessage([message.id, ok]); } catch { /* Document closed. */ }
+      if (message === 'departing') { departure = performance.now(); return; }
+      if (message?.type !== 'summary-v1') return;
+      if (message.final === false) checkpoint = message;
+      else if (message.id === checkpoint?.id) checkpoint = undefined;
+      handle(message, sender, ok => {
+        try { port.postMessage([message.request, ok]); } catch { /* Document closed. */ }
       });
     });
   });

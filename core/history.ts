@@ -35,7 +35,15 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   // Firefox can tear down the sender tab before a pagehide message is
   // dispatched. Register in this isolated world as well and retain the
   // original sender on a port established while the document is live.
-  function leave() { runtime.onMessage.removeListener(probe); }
+  function departing(e: BeforeUnloadEvent) {
+    if (e.isTrusted) {
+      try { port?.postMessage('departing'); } catch { /* Port already closed. */ }
+    }
+  }
+  function leave() {
+    runtime.onMessage.removeListener(probe);
+    if (import.meta.env.BROWSER === 'firefox') window.removeEventListener('beforeunload', departing, true);
+  }
   window.addEventListener('pagehide', leave, true);
   let port: ReturnType<typeof runtime.connect> | undefined;
   const pending = new Map<string, (ok?: boolean) => void>();
@@ -43,6 +51,7 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
   if (import.meta.env.BROWSER === 'firefox') {
     try {
       port = runtime.connect({ name: 'summary-v1' });
+      window.addEventListener('beforeunload', departing, true);
       port.onMessage.addListener(([id, ok]) => pending.get(id)?.(ok));
       port.onDisconnect.addListener(() => {
         port = undefined;
@@ -89,15 +98,16 @@ function listenSummary(origin: string, token: string, event: string, keys: reado
         if (final) live.delete(segment);
       }
       const send = () => runtime.sendMessage(message).then(ack);
-      if (import.meta.env.BROWSER === 'firefox' && final && port) {
-        pending.set(current.id, ok => {
-          pending.delete(current.id);
-          if (ok === undefined) void send().catch(() => live.delete(segment));
+      if (import.meta.env.BROWSER === 'firefox' && port) {
+        const request = current.id + '/' + sequence;
+        pending.set(request, ok => {
+          pending.delete(request);
+          if (ok === undefined) void send().catch(() => { if (final) live.delete(segment); });
           else ack(ok);
           if (ended && !pending.size) port?.disconnect();
         });
-        try { port.postMessage(message); }
-        catch { pending.get(current.id)?.(); }
+        try { port.postMessage({ ...message, request }); }
+        catch { pending.get(request)?.(); }
       } else void send().catch(() => {
         if (final) void send().catch(() => live.delete(segment));
       });
