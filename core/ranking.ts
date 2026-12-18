@@ -56,20 +56,18 @@ export class HistoryIndex {
 
   select(days: string[], query: string, sort: Sort) {
     const range = days.join() + sort, search = query.toLowerCase().trim();
-    if (range !== this.#range || search !== this.#search) {
+    const reset = range !== this.#range || search !== this.#search;
+    if (reset) {
       if (range !== this.#range) this.cache.clear();
       this.#range = range;
       this.#search = search;
       this.#calls = this.#bytes = this.#failures = 0;
       this.#chart = new Map(days.map(d => [d, 0]));
-      this.#sorted = [];
-      this.#details = {};
       this.#changed = new Set(this.buckets.keys());
-      for (const bucket of this.buckets.values()) for (const row of bucket.values()) this.#count(row, 1);
     }
 
-    if (this.#changed.size) {
-      const ranking = this.#sorted.filter(r => !this.#changed.has(r.host));
+    if (reset || this.#changed.size) {
+      const ranking = reset ? [] : this.#sorted.filter(r => !this.#changed.has(r.host));
       for (const host of this.#changed) {
         const bucket = this.buckets.get(host);
         if (!bucket || !host.includes(search)) continue;
@@ -79,6 +77,7 @@ export class HistoryIndex {
           summary = { rows, value: score(rows, sort) };
           this.cache.set(host, summary);
         }
+        if (reset) for (const row of summary.rows) this.#count(row, 1);
         if (summary.rows.length) ranking.push({ host, value: summary.value });
       }
       this.#changed.clear();
