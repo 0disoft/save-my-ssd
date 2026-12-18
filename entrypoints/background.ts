@@ -4,7 +4,7 @@ import { webSite, type WebSite } from '../adapters/generic';
 import { cycleKey, blockKey, grant, policies as catalog, policyFor } from '../core/registry';
 import { type Settings, adaptiveTimingVersion, approvals, entries, readSiteSettings, keyFor, modeFor, savedMode, pauseKey, registration } from '../core/policies';
 import { observePage, stage } from '../.generated/observer.js';
-import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, type Receipt, pruneHistory, setHistory } from '../core/history';
+import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, finalBatchLimit, type Receipt, pruneHistory, setHistory } from '../core/history';
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
@@ -235,7 +235,7 @@ function main() {
       const report: Receipt = { id, totals, acknowledged, extra };
       const policy = policyFor(url, engine);
       const key = JSON.stringify([site.origin, policy && grant(policy), token, date, identity, final]);
-      if (final !== true || !group || group.key !== key || group.reports.length >= 16) {
+      if (final !== true || !group || group.key !== key || group.reports.length >= finalBatchLimit) {
         if (needsPrune()) void enqueue(() => pruneHistory());
         const reports: Receipt[] = [];
         const done = enqueue(async () => {

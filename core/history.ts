@@ -147,12 +147,13 @@ export async function prepareSummary(tabId: number, origin: string, policy?: Opt
 
 let lastPrunedDay = '';
 
+export const finalBatchLimit = 16;
 export type Receipt = { id: unknown; totals: unknown; acknowledged?: unknown; extra?: unknown; accepted?: boolean };
 type Batch = [url: string, token: unknown, date: unknown, final: unknown, engine: string, tabId: number | undefined,
   identity: string | undefined, reports: Receipt[]];
 
 async function saveBatch(...[url, token, date, final, engine, tabId, identity, reports]: Batch) {
-  if (!reports.length || reports.length > (final === true ? 16 : 1)) return false;
+  if (!reports.length || reports.length > (final === true ? finalBatchLimit : 1)) return false;
   const site = webSite(url);
   if (!site || typeof token !== 'string' || !token || typeof final !== 'boolean' || typeof date !== 'string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) || !retentionWindow()(date) ||
