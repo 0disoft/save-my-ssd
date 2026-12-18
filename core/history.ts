@@ -3,7 +3,7 @@ import { approvals, keyFor, savedMode } from './policies.ts';
 import { cycleKey, type OptimizationPolicy, grant, blockKey, policyFor } from './registry.ts';
 import { webSite } from '../adapters/generic.ts';
 import { fields, markCheckpoint, type Daily, readDaily, mergeDaily, sessionId, validTotals } from './daily.ts';
-import { consent, dailyPrefix, day, dayKeys, excludePrefix, legacyPrefix, originPrefix, recent, saveError } from './history-schema.ts';
+import { consent, dailyPrefix, day, dayKeys, excludePrefix, legacyPrefix, originPrefix, recent, retentionWindow, saveError } from './history-schema.ts';
 export { consent, dailyPrefix, day, excludePrefix, legacyPrefix, originPrefix, recent, saveError };
 
 const epoch = (scope: string) => 'epoch:' + scope;
@@ -155,7 +155,7 @@ async function saveBatch(...[url, token, date, final, engine, tabId, identity, r
   if (!reports.length || reports.length > (final === true ? 16 : 1)) return false;
   const site = webSite(url);
   if (!site || typeof token !== 'string' || !token || typeof final !== 'boolean' || typeof date !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !recent(dailyPrefix + date) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !retentionWindow()(date) ||
       day(0, new Date(date + 'T12:00:00')) !== date) return false;
   const route = policyFor(url, engine);
   const { origin } = site;
@@ -241,9 +241,7 @@ export async function persistBatch(...args: Batch) {
   catch {
     if (args[3] === true) {
       try {
-        const { all } = await inventory();
-        const expired = all.filter(k => (k.startsWith(dailyPrefix) || k.startsWith(legacyPrefix)) && !recent(k));
-        if (expired.length) await removeRecords(expired);
+        await pruneHistory(false, true);
         if (await saveBatch(...args)) return true;
       } catch { /* Preserve the last checkpoint. */ }
     }
@@ -272,19 +270,23 @@ async function inventory() {
   return { all, mappings };
 }
 
-// Pruning also removes orphaned origins. Run behind a dispatch barrier, never in parallel with save.
-export async function pruneHistory(clear = false) {
+// Only barrier jobs can remove orphaned origins or mark the full prune complete.
+export async function pruneHistory(clear = false, expiredOnly = false) {
   const { all, mappings } = await inventory();
-  const retained = new Set<string>();
+  const retained = expiredOnly ? undefined : new Set<string>();
+  const keep = retentionWindow();
   const remove: string[] = [];
   for (const k of all) {
-    if (!k.startsWith(legacyPrefix) && !k.startsWith(dailyPrefix)) continue;
-    if (clear || !recent(k)) remove.push(k);
-    else if (k.startsWith(dailyPrefix)) retained.add(k.slice(dailyPrefix.length + 11));
+    const daily = k.startsWith(dailyPrefix);
+    if (!daily && !k.startsWith(legacyPrefix)) continue;
+    if (clear || !keep(k, daily ? dailyPrefix : legacyPrefix)) remove.push(k);
+    else if (daily) retained?.add(k.slice(dailyPrefix.length + 11));
   }
-  for (const [k, id] of Object.entries(mappings)) if (!retained.has(String(id))) remove.push(k);
+  if (retained) {
+    for (const [k, id] of Object.entries(mappings)) if (!retained.has(String(id))) remove.push(k);
+  }
   if (remove.length) await removeRecords(remove);
-  lastPrunedDay = day();
+  if (!expiredOnly) lastPrunedDay = day();
 }
 
 export const needsPrune = () => lastPrunedDay !== day();

@@ -4,7 +4,7 @@ import { readDaily, sessionId, tracked } from '../../core/daily';
 import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
-import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, recent, retentionDays } from '../../core/history-schema';
+import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, retentionWindow, retentionDays } from '../../core/history-schema';
 import { size } from '../../core/classifier';
 import { language, labelText } from '../../ui/i18n';
 
@@ -94,7 +94,8 @@ export function updateHistory(data: Record<string, unknown>, keys?: string[]) {
   // An empty change list refreshes the calendar without rebuilding the daily index.
   let dirty = !keys?.length || keys.some(k => k.startsWith(legacyPrefix)), changed = !keys;
   if (dirty) {
-    const rows = Object.keys(data).filter(k => k.startsWith(legacyPrefix) && recent(k)).sort().reverse();
+    const keep = retentionWindow();
+    const rows = Object.keys(data).filter(k => keep(k, legacyPrefix)).sort().reverse();
     id('legacy').hidden = !rows.length;
     id('oldRows').replaceChildren(...rows.map(k => {
       const item = readDaily(data[k]);

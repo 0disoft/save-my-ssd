@@ -12,10 +12,18 @@ export function day(offset = 0, now = new Date()) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
 
+export function retentionWindow(now = new Date()) {
+  const oldest = day(1 - retentionDays, now), today = day(0, now);
+  return (key: string, prefix = '') => {
+    const start = prefix.length;
+    const date = key.slice(start, start + 10);
+    return key.startsWith(prefix) && date >= oldest && date <= today;
+  };
+}
+
 export function recent(key: string, now = new Date()) {
   const prefix = key.startsWith(dailyPrefix) ? dailyPrefix : legacyPrefix;
-  const date = key.slice(prefix.length, prefix.length + 10);
-  return key.startsWith(prefix) && date >= day(1 - retentionDays, now) && date <= day(0, now);
+  return retentionWindow(now)(key, prefix);
 }
 
 export const dayKeys = (id: string) => Array.from({ length: retentionDays }, (_, i) => dailyPrefix + day(-i) + ':' + id);
