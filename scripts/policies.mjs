@@ -1,6 +1,6 @@
 import {buildState,signatureId} from './build-selection.mjs';
 import { gaps } from './trials.mjs';
-import {services,pairedService,pairedRoute} from '../core/catalog.ts';
+import {services,pairedService,pairedRoute,geminiService,geminiCandidate} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
 import { conversationUrl, routeKey } from '../adapters/conversation.ts';
@@ -36,7 +36,7 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract},legac
   if(!legacy){
     for(const path of ['core/runtime.ts','core/journal.ts','observers/estimator.ts','observers/web-storage.ts',
       'scripts/engine.mjs','scripts/compact.mjs','scripts/policies.mjs','scripts/build-selection.mjs'])files.add(path);
-    if(p.channel==='stable' && contract.strategy==='paired-throttle')files.add('scripts/trials.mjs');
+    if(p.channel==='stable' && ['paired-throttle','debounce'].includes(contract.strategy))files.add('scripts/trials.mjs');
     if(p.channel==='preview')files.add('adapters/preview-route.ts');
   }
   const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
@@ -77,7 +77,11 @@ export function plan(bindings) {
     if(paired && (grant(p)!==grant(pairedRoute.policy) || p.channel!=='stable' ||
       p.evidence!==pairedRoute.policy.evidence || p.reviewed!==pairedRoute.policy.reviewed))
       throw Error('Invalid paired route evidence');
-    const service = paired ? pairedService : services.get(url.origin);
+    const gemini=binding.contract?.strategy==='debounce';
+    if(gemini && (grant(p)!==grant(geminiCandidate.policy) || p.channel!=='stable' ||
+      p.evidence!==geminiCandidate.policy.evidence || p.reviewed!==geminiCandidate.policy.reviewed))
+      throw Error('Invalid Gemini route evidence');
+    const service = paired ? pairedService : gemini ? geminiService : services.get(url.origin);
     if (!service) throw Error('Unknown policy route');
     const expected = service.resolve(p);
     timingTuple(service.contract,false,binding);
@@ -126,6 +130,10 @@ export function timingTuple(c,preview=false,binding) {
     binding.factory!=='createLiveChat' || grant(binding.policy)!==grant(pairedRoute.policy) ||
     !reviewedBuilds(binding) || gaps(binding).length))
     throw Error('Unqualified paired timing strategy');
+  if (binding && !preview && c.strategy==='debounce' && (c!==geminiService.contract ||
+    binding.contract!==c || binding.factory!=='createLiveGemini' || grant(binding.policy)!==grant(geminiCandidate.policy) ||
+    !reviewedBuilds(binding) || gaps(binding).length))
+    throw Error('Unqualified Gemini timing strategy');
   if (throttle ? c.storage!=='indexedDB' :
       c.strategy==='debounce' ? c.storage!=='localStorage' : c.strategy!=='single-throttle')
     throw Error('Invalid timing strategy');
@@ -134,6 +142,13 @@ export function timingTuple(c,preview=false,binding) {
   if (!tuple.every(n=>Number.isSafeInteger(n)&&n>0) || c.allowedDelaysMs.length!==2 ||
     !(tuple[0]<medium && medium<maximum && (maximum<=(throttle?1300:1000) || throttle && tuple[0]===250 && medium===500 && maximum===2100) && maximum<=tuple[3] && tuple[3]<=3000))
     throw Error('Invalid timing contract');
+  // Debounce uses the middle tier only for fast-only input and after
+  // ineffective merges. In both cases keep the native site delay.
+  if(c.rapid!==undefined){
+    if(c.rapid!=='native-sufficient'||c.strategy!=='debounce'||c.route!=='gemini-locale'||
+      c.completion!=='return')throw Error('Invalid rapid timing contract');
+    tuple[1]=c.nativeDelayMs;
+  }
   if(c.pressure){
     const [sample,unknown,soften,hold]=c.pressure;
     if(c.pressure.length!==4 || !c.pressure.every(Number.isSafeInteger) ||
@@ -148,7 +163,7 @@ export function timingTuple(c,preview=false,binding) {
   return tuple;
 }
 export function entry(items, preview = false) {
-  if(!preview && items.some(b=>b.contract.strategy==='paired-throttle')){
+  if(!preview && items.some(b=>['paired-throttle','debounce'].includes(b.contract.strategy))){
     if(items.some(b=>!b.policy.enabled))throw Error('Disabled route');
     plan(items);
   }
@@ -159,7 +174,8 @@ export function entry(items, preview = false) {
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);
-  if (preview) imports.push("import {previewRoute as routeKey} from '../adapters/preview-route.ts'");
+  const locale = items.some(i=>i.contract.route==='gemini-locale');
+  if (preview || locale) imports.push("import {geminiRoute as routeKey} from '../adapters/preview-route.ts'");
   else if (template) imports.push("import {routeKey} from '../adapters/conversation.ts'");
   if(preview) return imports.join('\n')+`
 export default (key:string)=>{
@@ -167,5 +183,5 @@ export default (key:string)=>{
   const local=routes.filter(([url])=>new URL(url).origin===location.origin);
   if(local.length)stage(key,local,routeKey);
 }`;
-  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template || preview ? ',routeKey' : '') + ')\n';
+  return imports.join('\n') + '\nexport default (key: string) => stage(key,[' + routes.join(',') + ']' + (template || locale ? ',routeKey' : '') + ')\n';
 }

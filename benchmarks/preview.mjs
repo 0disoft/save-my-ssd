@@ -163,6 +163,19 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal((await snap()).localStorage.sets,3);
     await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_2','changed'));
     assert.equal((await snap()).pilot.reason,'reset');
+    for(const method of ['removeItem','clear']){
+      await page.goto(origin+'/app?hl=en-US');
+      await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.targetOnly);
+      assert.deepEqual(await page.evaluate(method=>{
+        const key='gemini_chat_drafts_1';
+        const set=localStorage.setItem(key,'초안');
+        const text=localStorage.getItem(key);
+        const removed=method==='clear'?localStorage.clear():localStorage.removeItem(key);
+        return [set===undefined,text,removed===undefined,localStorage.getItem(key)];
+      },method),[true,'초안',true,null]);
+      assert.equal((await snap()).pilot.reason,'reset');
+      assert.equal((await snap()).pilot.adjusted,0);
+    }
   }
 });
 

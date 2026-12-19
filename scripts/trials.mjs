@@ -40,9 +40,9 @@ export function gaps(binding) {
     for(const issue of new Set(checks.flatMap(r=>cadenceGaps(r,binding.review,binding.contract.nativeDelayMs,strategy))))
       out.push(issue);
   }
-  if(strategy==='paired-throttle' && binding.policy?.channel==='stable' &&
-    (!Array.isArray(rows) || !pairedReadiness(binding.review,binding.contract.nativeDelayMs)))
-    out.push('paired-release');
+  if(['paired-throttle','debounce'].includes(strategy) && binding.policy?.channel==='stable' &&
+    (!Array.isArray(rows) || !releaseReadiness(binding.review,binding.contract.nativeDelayMs,strategy)))
+    out.push(strategy==='debounce'?'gemini-release':'paired-release');
   return out;
 }
 
@@ -199,7 +199,7 @@ export function cadenceGaps(row,review,delay,strategy){
   return missing;
 }
 
-// One UTF-8 trial prompt per completed target transaction, matching chatMeter.
+// One UTF-8 prompt per completed target transaction or successful synchronous save.
 // Never substitute write counts, serialized database size or OS transfers.
 export function promptTotals(row){
   if(!Array.isArray(row?.pairs)||!row.pairs.length)return null;
@@ -215,14 +215,19 @@ export function promptTotals(row){
 }
 
 export function pairedReadiness(review,delay){
+  return releaseReadiness(review,delay,'paired-throttle');
+}
+
+export function releaseReadiness(review,delay,strategy){
+  const lanes=strategy==='debounce'?1:2;
   return !!review?.builds?.length && review.builds.every(row=>{
     if(!row || !verifiedCost(row) || !installedTrial(row,review))return false;
     const normal=row.normal;
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
-      cadenceGaps(row,review,delay,'paired-throttle').length)return false;
+      cadenceGaps(row,review,delay,strategy).length)return false;
     const ids=new Set();
-    return [row,normal,row.rapid].every(r=>r.lanes===2 && r.engine===row.engine &&
+    return [row,normal,row.rapid].every(r=>r.lanes===lanes && r.engine===row.engine &&
       r.scope===row.scope && r.signature===row.signature && r.build===row.build &&
       r.pairs.every(p=>[p.control,p.active].every(s=>{
         if(ids.has(s.startedAt))return false;

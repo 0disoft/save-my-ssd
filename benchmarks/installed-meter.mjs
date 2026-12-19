@@ -38,11 +38,12 @@ export function installMeter({origin,chat}){
   }else{
     const set=Storage.prototype.setItem;
     Storage.prototype.setItem=function(key,value){
-      const target=marker && this===localStorage && /^gemini_chat_drafts_\d{1,32}$/.test(key) && texts(value).length;
+      const target=marker && this===localStorage && /^gemini_chat_drafts_\d{1,32}$/.test(key) && texts(value)[0];
       try{Reflect.apply(set,this,arguments)}catch(e){if(target)failures++;throw e}
       if(target){
         if(owner && owner!==key)failures++;
         owner=key;
+        promptBytes+=new TextEncoder().encode(target).length;
         commits++;
       }
     };
@@ -70,7 +71,7 @@ export function installMeter({origin,chat}){
     start(value){marker=value},
     async sample(expected){
       const values=texts(await read());
-      return {promptBytes:chat?promptBytes:undefined,commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
+      return {promptBytes,commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
     }
   };
 }

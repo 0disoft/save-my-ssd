@@ -5,7 +5,7 @@ import type {Factory} from '../core/registry.ts';
 
 const nativeDelayMs=300, maximum=900, storagePrefix='gemini_chat_drafts_';
 export const geminiContract={
-  storagePrefix,strategy:'debounce',storage:'localStorage',completion:'return',reset:['clear','delete'],
+  route:'gemini-locale',storagePrefix,strategy:'debounce',storage:'localStorage',completion:'return',reset:['clear','delete'],
   nativeDelayMs,allowedDelaysMs:[600,maximum],minimumWriteBytes:4096,maximumExtraDelayMs:3000,
   // Synchronous strings normally have known sizes. Require stronger evidence
   // for unknown ones and leave the pressure window sooner.

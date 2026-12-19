@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bindings,grant,pairedRoute,previewCatalog,selectRelease} from '../core/catalog.ts';
+import {bindings,grant,pairedRoute,previewCatalog,selectRelease,geminiCandidate} from '../core/catalog.ts';
 import {entry,plan,timingTuple,fingerprint,reviewedBuilds} from '../scripts/policies.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
 import {report,gaps,promptTotals} from '../scripts/trials.mjs';
@@ -21,33 +21,58 @@ test('paired identity replaces only legacy, with no inherited approval or execut
   assert.notEqual(fingerprint(preview),fingerprint(pairedRoute));
 });
 
-function dossier(){
-  const runtime=fingerprint(pairedRoute);
-  const review={archive:'a'.repeat(64),version:'1.73.0',fingerprint:runtime};
+function dossier(route=pairedRoute){
+  const runtime=fingerprint(route);
+  const review={archive:'a'.repeat(64),version:'1.74.0',fingerprint:runtime};
   const clean={trials:1,mismatches:0};
-  const builds=pairedRoute.signatures.map(rule=>{
+  const builds=route.signatures.map(rule=>{
     const signature=signatureId(rule),build=buildId(runtime,signature);
     const meta={...review,signature,build,source:'live',engine:'chrome',scope:'new-chat',lanes:2};
     function run(interval,start){
+      const native=route===geminiCandidate && interval.every(g=>g<300);
       const starts=[0];
       for(const gap of interval)starts.push(starts.at(-1)+gap);
       const a={version:'chromium',interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
         cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0,pending:0,
         firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:3100,promptBytes:10000};
+      if(native)a.commits=a.firstCommits=a.lateCommits=1;
       return report(Array.from({length:5},(_,i)=>({
         off:{...a,startedAt:start+i*10+i%2},
-        adaptive:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,adjusted:3,
+        adaptive:native?{...a,startedAt:start+i*10+1-i%2}:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,adjusted:3,
           osWriteTransferBytes:200,promptBytes:3000}
-      })),{...meta,execution:'isolated',install:'unmodified',idle:{trials:15,adjusted:0},
+      })),{...meta,lanes:route===geminiCandidate?1:2,execution:'isolated',install:'unmodified',idle:{trials:15,adjusted:0},
         lifecycle:{...meta,consent:true,activation:true,revoke:true,restore:true}});
     }
     return {...run([380,150,380],300),normal:run([380,380,380],100),rapid:run([150,150,150],200),
-      status:'approved',date:pairedRoute.policy.reviewed,expires:null,accounts:2,unsupportedAdjustments:0,
+      status:'approved',date:route.policy.reviewed,expires:null,accounts:2,unsupportedAdjustments:0,
       loggedIn:true,allBuildChecks:true,netBenefit:true,send:clean,ime:clean,paste:clean,delete:clean,
       offline:clean,tabs:clean,reload:clean,close:clean,account:clean,conversation:clean};
   });
-  return {...pairedRoute,review:{...review,builds}};
+  return {...route,review:{...review,builds}};
 }
+
+test('Gemini approval requires native single writes, isolated accounts and mixed savings on every build',()=>{
+  const candidate=dossier(geminiCandidate);
+  const check=b=>timingTuple(b.contract,false,b);
+  assert.ok(reviewedBuilds(candidate));
+  assert.deepEqual(gaps(candidate),[]);
+  assert.deepEqual(check(candidate).slice(0,3),[300,300,900]);
+  assert.throws(()=>plan([candidate]),/Missing policy evidence/);
+  for(const mutate of [
+    r=>r.rapid.pairs[0].active.adjusted=1,
+    r=>r.rapid.pairs[0].control.commits=2,
+    r=>r.rapid.lanes=2,
+    r=>r.pairs.at(-1).active.promptBytes++,
+    r=>r.account.mismatches++,
+    r=>r.tabs.mismatches++,
+    r=>r.delete.mismatches++,
+    r=>r.normal.pairs[1].active.firstMatch=false,
+  ]){
+    const bad=dossier(geminiCandidate);
+    mutate(bad.review.builds.at(-1));
+    assert.throws(()=>check(bad),/Unqualified Gemini/);
+  }
+});
 
 test('dual timing requires every build, all cadences and at least 70% mixed prompt bytes saved',()=>{
   const binding=dossier();

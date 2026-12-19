@@ -128,6 +128,12 @@ async function trial({origin,items:[binding]}){
           const row=await sample({page,cdp,profile,selector,url,fixture,active,interval,last});
           if(fixture){
             assert.equal(row.starts.length,row.inputs);
+            // Each completed fixture save contains the same 1,700 Korean pairs
+            // plus the ASCII marker and at most one character per follow-up edit.
+            const minimum=1700*6+'smscheck'.length+13;
+            assert.ok(row.promptBytes>=minimum*row.commits &&
+              row.promptBytes<=(minimum+interval.length)*row.commits);
+            if(!chat && name==='rapid')assert.equal(row.commits,1);
             if(!chat || !active)assert.equal(row.adjusted,0);
             else if(name==='rapid')assert.ok(row.adjusted>0);
           }

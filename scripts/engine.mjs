@@ -56,7 +56,9 @@ for (const browser of ['chrome','firefox']) {
   await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
       reviewed:p.reviewed,ceiling:p.ceiling,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
-    (trialBuild ? ";export {previewRoute as routeKey} from '../adapters/preview-route.ts'" : catalog.some(p => p.scope === 'conversation')
+    (routes.some(g=>g.items.some(i=>i.contract.route==='gemini-locale')) ?
+      (catalog.some(p=>p.scope==='conversation') ? ";export {routeKey} from '../adapters/routes.ts'" :
+        ";export {geminiRoute as routeKey} from '../adapters/preview-route.ts'") : catalog.some(p => p.scope === 'conversation')
       ? ";export {routeKey} from '../adapters/conversation.ts'" : ';export const routeKey = href => href'));
 }
 // One opt-in asset shares the scheduler. Filter route tuples before staging.

@@ -6,7 +6,7 @@ import { firefoxSignatures } from '../adapters/firefox-runtime.ts';
 import { candidates } from '../adapters/draft-review.ts';
 import type { OptimizationPolicy } from './registry.ts';
 
-export { routeKey } from '../adapters/conversation.ts';
+export {routeKey} from '../adapters/routes.ts';
 
 // Explicit origin registry. A new service supplies its own contract and
 // resolver, never an arbitrary runtime path from the review report.
@@ -15,6 +15,8 @@ type StorageContract = {storage:'indexedDB'; completion:'transaction'} |
   {storage:'localStorage'; completion:'return'};
 type Service = {
   contract: StorageContract & {
+    route?: 'gemini-locale';
+    rapid?: 'native-sufficient';
     strategy: import('./adaptive.ts').Strategy;
     pressure?: readonly [number,number,number,number];
     reset: readonly string[];
@@ -89,6 +91,18 @@ export const pairedService: Service = {
 };
 export const pairedRoute = catalog([['https://chatgpt.com',pairedService]]).bindings[0]!;
 
+const gemini = {
+  contract:{...geminiContract,rapid:'native-sufficient'}, rules:()=>geminiRules,
+  resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
+} as const;
+const geminiPolicy = {...draftPolicy,url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'} as const;
+export const geminiService: Service = {
+  ...gemini,
+  routes:[{...geminiPolicy,id:'gemini-draft',revision:'1',channel:'stable',
+    reviewed:'2026-12-19',evidence:'benchmarks/gemini-v1.74.md'}],
+};
+export const geminiCandidate = catalog([['https://gemini.google.com',geminiService]]).bindings[0]!;
+
 const matrix = deployments([
   ['https://chatgpt.com', {
     release: {
@@ -102,23 +116,21 @@ const matrix = deployments([
   }],
   ['https://gemini.google.com', {
     preview: {
-      contract:geminiContract, rules:()=>geminiRules,
-      resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
-      routes:[{...trial,revision:'4',id:'gemini-preview',url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'}],
+      ...gemini,
+      routes:[{...geminiPolicy,channel:'preview',reviewed:trial.reviewed,evidence:trial.evidence,revision:'5',id:'gemini-preview'}],
     },
   }],
 ]);
 export const { services } = matrix.release;
-export function selectRelease(legacy: typeof matrix.release.bindings, review?: unknown) {
-  if (!review) return legacy;
-  const route = pairedRoute;
-  return [...legacy.filter(b=>b.policy!==draftPolicy), {...route,review}];
+export function selectRelease(legacy: typeof matrix.release.bindings, review?: unknown, geminiReview?: unknown) {
+  const chat = review ? [...legacy.filter(b=>b.policy!==draftPolicy), {...pairedRoute,review}] : legacy;
+  return geminiReview ? [...chat,{...geminiCandidate,review:geminiReview}] : chat;
 }
 export const bindings = selectRelease(matrix.release.bindings);
 export const previewCatalog = matrix.preview;
 export const reviewBindings = [...bindings, ...previewCatalog.bindings,
-  ...bindings.some(b=>b.policy===pairedRoute.policy)?[]:[{...pairedRoute,channel:'candidate' as const,
-    policy:{...pairedRoute.policy,enabled:false}}]];
+  ...[pairedRoute,geminiCandidate].filter(route=>!bindings.some(b=>b.policy===route.policy))
+    .map(route=>({...route,channel:'candidate' as const,policy:{...route.policy,enabled:false}}))];
 // Preserve SPA diagnosis on browsers without an approved optimizer.
 export const passiveRoutes = [{browser:'firefox', origin:new URL(draftPolicy.url).origin, strategy:'observe-only'}] as const;
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled && p.channel !== 'preview');
