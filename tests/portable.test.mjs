@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,10 +75,42 @@ test('portable updates, rollback and integrity checks preserve dedicated profile
       renameSync(profile + '.saved',profile);
     }
   }
+  function failedSwitch(command) {
+    const current = join(home,'current');
+    const paths = ['state.json','Launch.cmd','Chrome/manifest.json','Firefox/manifest.json','checks.json'];
+    const snapshot = () => paths.map(path => readFileSync(join(current,path)));
+    const before = snapshot();
+    const dirs = readdirSync(home).sort();
+    const result = spawnSync(process.execPath, ['--input-type=module','-e',`
+      import fs from 'node:fs';
+      import { basename, dirname, join } from 'node:path';
+      import { syncBuiltinESMExports } from 'node:module';
+      const move = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        if (basename(from).startsWith('stage-') && basename(to) === 'current' &&
+            !fs.existsSync(to) && fs.existsSync(join(dirname(to),'switch-backup'))) {
+          throw Error('EBUSY: staging rename blocked');
+        }
+        return move(from, to);
+      };
+      syncBuiltinESMExports();
+      await import('./Manage.mjs');
+    `,'Manage.mjs',command], {
+      cwd:join(root,'1.79.0'), env:{...process.env,LOCALAPPDATA:root},encoding:'utf8',windowsHide:true,
+    });
+    assert.equal(result.status,1,result.stderr);
+    assert.match(result.stderr,/Error: EBUSY: staging rename blocked/);
+    // Check before another manager invocation can recover a stranded backup.
+    assert.deepEqual(snapshot(),before);
+    assert.deepEqual(readdirSync(home).sort(),dirs);
+    for (const path of markers) assert.equal(readFileSync(path,'utf8'),'settings');
+  }
+  failedSwitch('update');
   blockedProfile('update');
   next('update');
   assert.equal(active(),'1.79.0');
   assert.match(old('firefox'),/Active: 1\.79\.0/);
+  failedSwitch('rollback');
   blockedProfile('rollback');
   next('rollback');
   assert.equal(active(),'1.78.0');
