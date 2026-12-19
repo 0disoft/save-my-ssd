@@ -50,22 +50,33 @@ function cleanBackup(required) {
   }
 }
 
-function stage(from, release, to, previous) {
+function stage(from, release, publish) {
   const temp = mkdtempSync(join(home, 'stage-'));
   try {
     for (const name of payload) cpSync(join(from, name), join(temp, name), { recursive:true });
     verify(temp, release);
-    if (to === current) {
-      writeFileSync(join(temp, 'state.json'), JSON.stringify({ release, previous }));
-      if (existsSync(current)) renameSync(current, backup);
-    }
-    try { renameSync(temp, to); }
-    catch (error) {
-      if (to === current && existsSync(backup)) renameSync(backup, current);
-      throw error;
-    }
-    if (to === current && existsSync(backup)) cleanBackup(false);
+    publish(temp);
   } finally { rmSync(temp, { recursive:true, force:true }); }
+}
+
+function activate(temp, release, previous) {
+  writeFileSync(join(temp, 'state.json'), JSON.stringify({ release, previous }));
+  if (existsSync(current)) renameSync(current, backup);
+  try { renameSync(temp, current); }
+  catch (error) {
+    if (existsSync(backup)) renameSync(backup, current);
+    throw error;
+  }
+  if (existsSync(backup)) cleanBackup(false);
+}
+
+function recoverSwitch(switching) {
+  if (!existsSync(backup)) return;
+  if (!existsSync(current)) renameSync(backup, current);
+  else {
+    verify(current, json(join(current, 'state.json')).release);
+    cleanBackup(switching);
+  }
 }
 
 async function run(command) {
@@ -80,25 +91,20 @@ async function run(command) {
   lock.listen(endpoint);
   await once(lock, 'listening');
   try {
-    if (existsSync(backup)) {
-      if (!existsSync(current)) renameSync(backup, current);
-      else {
-        verify(current, json(join(current, 'state.json')).release);
-        cleanBackup(command === 'update' || command === 'rollback');
-      }
-    }
+    const switching = command === 'update' || command === 'rollback';
+    recoverSwitch(switching);
     const state = existsSync(current) ? json(join(current, 'state.json')) : null;
     if (command === 'rollback' && !state?.previous) throw Error('No previous release');
     if (command === 'status' && !state) return console.log('Not installed');
     for (const name of ['chrome','firefox']) mkdirSync(join(home, 'profiles', name), { recursive:true });
-    if (!state || command === 'update' || command === 'rollback') {
+    if (!state || switching) {
       const next = command === 'rollback' ? state.previous : verify(source);
       if (!/^\d+\.\d+\.\d+$/.test(next.version)) throw Error('Invalid version');
       const dir = join(versions, next.version);
-      if (command !== 'rollback' && !existsSync(dir)) stage(source, next, dir);
+      if (command !== 'rollback' && !existsSync(dir)) stage(source, next, temp => renameSync(temp, dir));
       verify(dir, next);
       const previous = state?.release.version === next.version ? state.previous : state?.release;
-      stage(dir, next, current, previous);
+      stage(dir, next, temp => activate(temp, next, previous));
     }
     const { release, previous } = json(join(current, 'state.json'));
     verify(current, release);
