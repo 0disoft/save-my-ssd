@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,10 +57,29 @@ test('portable updates, rollback and integrity checks preserve dedicated profile
   });
   assert.equal(interrupted.status,42,interrupted.stderr);
   assert.match(old('status'),/Active: 1\.78\.0/);
-  next('update');
   const active = () => readFileSync(join(home,'current','Launch.cmd'),'utf8');
+  function blockedProfile(command) {
+    const profile = join(home,'profiles','firefox');
+    const state = join(home,'current','state.json');
+    const before = readFileSync(state,'utf8');
+    const version = active();
+    renameSync(profile,profile + '.saved');
+    writeFileSync(profile,'occupied');
+    try {
+      next(command,false);
+      assert.equal(active(),version);
+      assert.equal(readFileSync(state,'utf8'),before);
+      assert.equal(readFileSync(profile,'utf8'),'occupied');
+    } finally {
+      rmSync(profile);
+      renameSync(profile + '.saved',profile);
+    }
+  }
+  blockedProfile('update');
+  next('update');
   assert.equal(active(),'1.79.0');
   assert.match(old('firefox'),/Active: 1\.79\.0/);
+  blockedProfile('rollback');
   next('rollback');
   assert.equal(active(),'1.78.0');
   assert.match(next('chrome'),/Active: 1\.78\.0/);

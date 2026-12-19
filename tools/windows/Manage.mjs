@@ -90,6 +90,7 @@ async function run(command) {
     const state = existsSync(current) ? json(join(current, 'state.json')) : null;
     if (command === 'rollback' && !state?.previous) throw Error('No previous release');
     if (command === 'status' && !state) return console.log('Not installed');
+    for (const name of ['chrome','firefox']) mkdirSync(join(home, 'profiles', name), { recursive:true });
     if (!state || command === 'update' || command === 'rollback') {
       const next = command === 'rollback' ? state.previous : verify(source);
       if (!/^\d+\.\d+\.\d+$/.test(next.version)) throw Error('Invalid version');
@@ -101,7 +102,6 @@ async function run(command) {
     }
     const { release, previous } = json(join(current, 'state.json'));
     verify(current, release);
-    for (const name of ['chrome','firefox']) mkdirSync(join(home, 'profiles', name), { recursive:true });
     console.log('Active:', release.version, 'Previous:', previous?.version ?? '-');
   } finally { lock.close(); }
 }
