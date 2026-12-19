@@ -626,13 +626,27 @@ test('settings defers daily reads and narrow activity views render details on de
         get: async keys => {
           const selected = keys === null ? Object.keys(data) : [].concat(keys);
           if (selected.some(k => k.startsWith('v1:daily:'))) window.dailyReads++;
-          return Object.fromEntries(selected.map(k => [k, data[k]]));
+          const snapshot = Object.fromEntries(selected.map(k => [k, data[k]]));
+          if (location.search === '?concurrent' && snapshot['v1:consent']) {
+            delete data['v1:consent'];
+            window.update?.({ 'v1:consent': {} }, 'local');
+          }
+          return snapshot;
         },
-      }, onChanged: { addListener(fn) { window.update = fn; } } },
+      }, session: { get: async () => {
+        if (location.search === '?concurrent') {
+          window.update?.({ 'v1:saveError': {newValue:true} }, 'session');
+        }
+        return {};
+      } }, onChanged: { addListener(fn) { window.update = fn; } } },
     };
   }, { language: 'en', 'v1:consent': crypto.randomUUID(), 'v1:origin:https://example.org': origin,
     ['daily:' + day(-29,date) + ':old.example']: { calls: 1, failures: 0, sessions: 1, unknown: 0, bytes: 3 },
     ['v1:daily:' + day(0,date) + ':' + origin]: row });
+  await page.goto('https://fixture.example/options.html?concurrent#settings');
+  await page.locator('#settings').waitFor();
+  assert.equal(await page.locator('#enabled').isChecked(), false);
+  assert.equal(await page.locator('#saveFailure').isVisible(), true);
   await page.goto('https://fixture.example/options.html#settings');
   await page.locator('#settings').waitFor();
   await page.locator('#legacy').waitFor();

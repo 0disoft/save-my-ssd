@@ -107,15 +107,32 @@ async function usage() {
 }
 
 let deferred = false;
+let reading: Set<string> | undefined;
+let errorRevision = 0;
 async function load(all = false) {
   const local = browser.storage.local;
-  const keys = !all && location.hash !== '#activity' && local.getKeys ? await local.getKeys() : null;
-  const partial = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
-  data = await local.get(partial ? keys.filter(k => !k.startsWith(dailyPrefix)) : null);
-  deferred = partial;
+  const changes = reading = new Set<string>();
+  try {
+    const keys = !all && location.hash !== '#activity' && local.getKeys ? await local.getKeys() : null;
+    const partial = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
+    const snapshot = await local.get(partial ? keys.filter(k => !k.startsWith(dailyPrefix)) : null);
+    if (reading !== changes) return;
+    for (const key of changes) {
+      if (Object.hasOwn(data, key)) snapshot[key] = data[key];
+      else delete snapshot[key];
+    }
+    data = snapshot;
+    deferred = partial;
+  } finally {
+    if (reading === changes) reading = undefined;
+  }
   renderSites();
   updateHistory(data);
-  if (browser.storage.session) id('saveFailure').hidden = !(await browser.storage.session.get(saveError).catch(() => null))?.[saveError];
+  if (browser.storage.session) {
+    const revision = ++errorRevision;
+    const saved = await browser.storage.session.get(saveError).catch(() => null);
+    if (revision === errorRevision) id('saveFailure').hidden = !saved?.[saveError];
+  }
   void usage();
 }
 
@@ -156,6 +173,21 @@ async function init() {
   query.oninput = renderSites;
   initHistory();
   await browser.runtime.sendMessage({ type: 'history', action: 'prune' });
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes[saveError]) {
+      errorRevision++;
+      id('saveFailure').hidden = !changes[saveError].newValue;
+    }
+    if (area !== 'local') return;
+    void usage();
+    for (const [key, change] of Object.entries(changes)) {
+      reading?.add(key);
+      if (change.newValue === undefined) delete data[key];
+      else data[key] = change.newValue;
+    }
+    if (Object.keys(changes).some(key => key.startsWith(prefix) || key.startsWith(pausePrefix) || key.startsWith(blockPrefix))) renderSites();
+    updateHistory(data, Object.keys(changes));
+  });
   await load();
   function navigate() {
     const stats = location.hash === '#activity' || (!location.hash && enabled.checked);
@@ -178,16 +210,5 @@ async function init() {
     void usage();
   });
   window.addEventListener('hashchange', navigate);
-  browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'session' && changes[saveError]) id('saveFailure').hidden = !changes[saveError].newValue;
-    if (area !== 'local') return;
-    void usage();
-    for (const [key, change] of Object.entries(changes)) {
-      if (change.newValue === undefined) delete data[key];
-      else data[key] = change.newValue;
-    }
-    if (Object.keys(changes).some(key => key.startsWith(prefix) || key.startsWith(pausePrefix) || key.startsWith(blockPrefix))) renderSites();
-    updateHistory(data, Object.keys(changes));
-  });
 }
 void init().catch(error);
