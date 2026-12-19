@@ -41,6 +41,15 @@ function verify(dir, expected) {
   return { version, digest };
 }
 
+function cleanBackup(required) {
+  try { rmSync(backup, { recursive:true }); }
+  catch (error) {
+    // A new switch needs the backup path, but the previous switch already committed.
+    if (required) throw error;
+    console.warn('Backup cleanup deferred:', error.message);
+  }
+}
+
 function stage(from, release, to, previous) {
   const temp = mkdtempSync(join(home, 'stage-'));
   try {
@@ -55,7 +64,7 @@ function stage(from, release, to, previous) {
       if (to === current && existsSync(backup)) renameSync(backup, current);
       throw error;
     }
-    if (to === current && existsSync(backup)) rmSync(backup, { recursive:true });
+    if (to === current && existsSync(backup)) cleanBackup(false);
   } finally { rmSync(temp, { recursive:true, force:true }); }
 }
 
@@ -75,7 +84,7 @@ async function run(command) {
       if (!existsSync(current)) renameSync(backup, current);
       else {
         verify(current, json(join(current, 'state.json')).release);
-        rmSync(backup, { recursive:true });
+        cleanBackup(command === 'update' || command === 'rollback');
       }
     }
     const state = existsSync(current) ? json(join(current, 'state.json')) : null;

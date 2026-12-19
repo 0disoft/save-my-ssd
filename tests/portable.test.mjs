@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -64,6 +64,34 @@ test('portable updates, rollback and integrity checks preserve dedicated profile
   next('rollback');
   assert.equal(active(),'1.78.0');
   assert.match(next('chrome'),/Active: 1\.78\.0/);
+  next('update');
+  const lockedBackup = command => spawnSync(process.execPath, ['--input-type=module','-e',`
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const remove = fs.rmSync;
+    fs.rmSync = (path, options) => {
+      if (path.endsWith('switch-backup')) throw Error('EBUSY: backup in use');
+      return remove(path, options);
+    };
+    syncBuiltinESMExports();
+    await import('./Manage.mjs');
+  `,'Manage.mjs',command], {
+    cwd:join(root,'1.79.0'), env:{...process.env,LOCALAPPDATA:root},encoding:'utf8',windowsHide:true,
+  });
+  const rolledBack = lockedBackup('rollback');
+  assert.equal(active(),'1.78.0');
+  assert.equal(rolledBack.status,0,rolledBack.stderr);
+  assert.match(rolledBack.stdout,/Active: 1\.78\.0 Previous: 1\.79\.0/);
+  assert.match(rolledBack.stderr,/EBUSY: backup in use/);
+  for (const command of ['status','chrome','firefox']) {
+    const result = lockedBackup(command);
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/Active: 1\.78\.0/);
+  }
+  assert.equal(lockedBackup('update').status,1);
+  assert.equal(active(),'1.78.0');
+  assert.match(old('status'),/Active: 1\.78\.0/);
+  assert.equal(existsSync(join(home,'switch-backup')),false);
   writeFileSync(join(home,'versions','1.79.0','Launch.cmd'),'changed');
   next('rollback',false);
   writeFileSync(join(root,'1.79.0','Chrome','extra.js'),'unexpected');
