@@ -37,6 +37,26 @@ test('portable updates, rollback and integrity checks preserve dedicated profile
   assert.match(old('chrome'),/Active: 1\.78\.0/);
   const markers = ['chrome','firefox'].map(name=>join(home,'profiles',name,'marker'));
   for (const path of markers) writeFileSync(path,'settings');
+  // Stop between the two renames, while another manager tries to enter.
+  const interrupted = spawnSync(process.execPath, ['--input-type=module','-e',`
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { spawnSync } from 'node:child_process';
+    const move = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      move(from, to);
+      if (to.endsWith('switch-backup')) {
+        const concurrent = spawnSync(process.execPath, ['Manage.mjs','status'], {windowsHide:true});
+        process.exit(concurrent.status === 1 && fs.existsSync(to) ? 42 : 43);
+      }
+    };
+    syncBuiltinESMExports();
+    await import('./Manage.mjs');
+  `,'Manage.mjs','update'], {
+    cwd:join(root,'1.79.0'), env:{...process.env,LOCALAPPDATA:root},encoding:'utf8',windowsHide:true,
+  });
+  assert.equal(interrupted.status,42,interrupted.stderr);
+  assert.match(old('status'),/Active: 1\.78\.0/);
   next('update');
   const active = () => readFileSync(join(home,'current','Launch.cmd'),'utf8');
   assert.equal(active(),'1.79.0');

@@ -1,3 +1,5 @@
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -57,12 +59,17 @@ function stage(from, release, to, previous) {
   } finally { rmSync(temp, { recursive:true, force:true }); }
 }
 
-function run(command) {
+async function run(command) {
   if (command === 'verify') return console.log('Verified', verify(source).version);
   if (!['','chrome','firefox','status','update','rollback'].includes(command)) throw Error('Unknown command');
   mkdirSync(versions, { recursive:true });
-  const lock = join(home, 'switch.lock');
-  mkdirSync(lock);
+  // The OS releases the named pipe when the manager exits, even mid-switch.
+  const name = 'save-my-ssd-' + createHash('sha256').update(home.toLowerCase()).digest('hex');
+  const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\' + name :
+    process.platform === 'linux' ? '\0' + name : join(home, 'switch.sock');
+  const lock = createServer(socket => socket.destroy());
+  lock.listen(endpoint);
+  await once(lock, 'listening');
   try {
     if (existsSync(backup)) {
       if (!existsSync(current)) renameSync(backup, current);
@@ -87,6 +94,6 @@ function run(command) {
     verify(current, release);
     for (const name of ['chrome','firefox']) mkdirSync(join(home, 'profiles', name), { recursive:true });
     console.log('Active:', release.version, 'Previous:', previous?.version ?? '-');
-  } finally { rmSync(lock, { recursive:true }); }
+  } finally { lock.close(); }
 }
-run((process.argv[2] ?? '').toLowerCase());
+await run((process.argv[2] ?? '').toLowerCase());
