@@ -81,7 +81,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.77.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.78.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -160,6 +160,9 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   assert.match(measured, /자동 최적화 중 · 1건 대기|조정 후 저장 미확인/);
   assert.doesNotMatch(measured, /조정 후 저장 확인|조정 후 저장 호출 완료/);
   await evaluatePopup(`
+    if (document.querySelector('#timers').open || document.body.innerText.includes('대상 저장')) throw Error('Expected collapsed draft details');
+    document.querySelector('#timers summary').click();
+    if (!document.querySelector('#writes').offsetWidth) throw Error('Missing draft counts');
     if (!['자동 최적화 중 · 1건 대기','조정 후 저장 미확인'].includes(document.querySelector('#status').textContent) ||
         !document.querySelector('#pilot-status').hidden ||
         document.querySelector('#writes').textContent!=='1' ||
@@ -186,7 +189,8 @@ test('Chromium diagnoses a generic HTTP origin without host grants', { timeout: 
   assert.doesNotMatch(text, /private|secret|간격 조정/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
   await page.evaluate(() => localStorage.setItem('key', 'hello'));
-  assert.match(await evaluatePopup("document.querySelector('#retry').click()"), /5 B/);
+  assert.doesNotMatch(await evaluatePopup("document.querySelector('#retry').click()"), /5 B/);
+  assert.match(await evaluatePopup("document.querySelector('#analysis summary').click()"), /5 B/);
 });
 
 // Test an approved synthetic origin without accepting any real permission prompt.
@@ -444,9 +448,11 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.locator('#empty').waitFor();
   await options.locator('#reset').click();
   assert.equal(await options.locator('#ranking strong').count(), 8);
+  await options.locator('#totals summary').click();
   assert.equal(await options.locator('#calls').innerText(), '693,000');
   await options.locator('#ranking .inspect').first().click();
   await options.locator('#profile').waitFor();
+  await options.locator('#profile > details:has(#activeDays) > summary').click();
   assert.equal(await options.locator('#activeDays').innerText(), '7 / 7');
   assert.equal(await options.locator('#above').innerText(), '0 / 7');
   assert.equal(await options.locator('#share').innerText(), '100%');
@@ -503,11 +509,14 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
     if (!i) await options.locator('#ranking .inspect').evaluate(button => button.click());
     if (i < 5) assert.equal(await options.locator('#rates').isVisible(), false);
   }
+  await options.waitForFunction(() => !document.querySelector('#rates').hidden);
+  assert.equal(await options.locator('#effect').textContent(), '');
+  assert.equal(await options.locator('#rates').isVisible(), false);
+  await options.locator('#impact summary').first().click();
   await options.locator('#rates').waitFor();
   assert.equal(await options.locator('#before').innerText(), '0.400');
   assert.equal(await options.locator('#after').innerText(), '0.200');
   assert.equal(await options.locator('#delta').innerText(), '-50%');
-  await options.locator('#impact summary').first().click();
   assert.match(await options.locator('#verdict').innerText(), /자료 부족|Insufficient/);
   assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
   assert.equal(await options.locator('#outcomes tr').count(), 2);
@@ -570,6 +579,7 @@ test('installed options separate legacy history, require consent and freeze new 
   await page.evaluate(() => localStorage.setItem('key', 'ok'));
   await evaluatePopup("document.querySelector('#toggle').click()");
   await options.locator('#ranking strong').waitFor();
+  await options.locator('#totals summary').click();
   assert.equal(await options.locator('#calls').innerText(), '1');
   await options.bringToFront();
   await options.locator('nav a[href="#settings"]').click();
@@ -634,6 +644,7 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.evaluate(() => window.dailyReads), 0);
   await page.locator('nav a[href="#activity"]').click();
   await page.locator('#ranking strong').waitFor();
+  await page.locator('#totals summary').click();
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
   assert.equal(await page.locator('#rows tr').count(), 0);
   await page.locator('#daily summary').click();
@@ -685,6 +696,7 @@ test('settings defers daily reads and narrow activity views render details on de
   await page.locator('nav a[href="#activity"]').click();
   await page.locator('#ranking strong').waitFor();
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
+  await page.locator('#totals summary').click();
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
 });
 
@@ -709,7 +721,10 @@ test('installed popup labels costly writes without granting an unreviewed site',
     for(let i=0;i<6;i++) localStorage.setItem('private-key','x'.repeat(100000)+i);
   });
   const text = await evaluatePopup("document.querySelector('#retry').click()");
-  assert.match(text,/localStorage 반복 저장/);
+  assert.doesNotMatch(text,/localStorage 반복 저장/);
+  const expanded = await evaluatePopup("document.querySelector('#analysis summary').click()");
+  assert.match(expanded,/localStorage 반복 저장/);
+  assert.doesNotMatch(expanded,/private-key|초안 간격 조정/);
   assert.doesNotMatch(text,/private-key|초안 간격 조정/);
   assert.equal(await page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](true).pilot.state),'off');
 });

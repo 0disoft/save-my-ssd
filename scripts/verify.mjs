@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { base, sources, hash } from './sources.mjs';
 
@@ -67,6 +67,7 @@ try {
     'See RELEASE.md for the bundling steps, PRIVACY.md for permissions and data handling.',
     'The Firefox draft timer experiments are excluded from this build.',
   ].join('\n')+'\n');
+  execFileSync(process.execPath, ['tools/windows/package.mjs',resolve(target)], { cwd, stdio:'inherit', windowsHide:true });
   console.log('Verified artifacts:', target);
 } finally {
   rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });

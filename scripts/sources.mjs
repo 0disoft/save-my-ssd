@@ -11,7 +11,7 @@ export function sources() {
     'package.json', 'package-lock.json', 'tsconfig.json', 'wxt.config.ts', 'sites.ts', 'readiness.ts',
     'README.md', 'STORAGE.md', 'PRIVACY.md', 'CHANGELOG.md', 'RELEASE.md',
     '{adapters,core,ui,observers,optimizers}/**/*.ts', 'entrypoints/**/*.{ts,html,css}', 'public/icon/*.png',
-    '{scripts,tests,benchmarks}/**/*.mjs', 'benchmarks/*.md',
+    '{scripts,tests,benchmarks}/**/*.mjs', 'benchmarks/*.md', 'tools/windows/*.{cmd,mjs,txt}',
   ]);
   return paths.map(p => p.replaceAll('\\', '/')).sort().map(name => {
     if (!lstatSync(name).isFile()) throw Error('Invalid source ' + name);

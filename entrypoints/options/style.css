@@ -127,7 +127,10 @@ meter::-moz-meter-bar { background:var(--accent); border-radius:5px }
 #results > details { margin:0 8px; padding:17px 0; border-bottom:1px solid var(--line) }
 #results > details > summary { font-size:15px; color:var(--text); gap:16px }
 #results > details > summary::after { margin-left:auto }
-#rates { margin-left:auto; font-weight:450; color:var(--muted) }
+#totals { margin:0 }
+#totals dl { margin-top:14px }
+#effect { color:var(--accent); font-size:18px }
+#rates { font-weight:450; color:var(--muted) }
 #impact > summary:has(#rates:not([hidden]))::after { margin-left:0 }
 #delta { margin-left:10px; font-weight:700 }
 .pager { justify-content:flex-end; color:var(--muted); font-size:13px; margin:10px 0 }

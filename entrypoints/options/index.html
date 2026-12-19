@@ -28,7 +28,7 @@
       </div>
       <div class="panel">
         <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
-        <p id="siteHint" data-en="Changes stop monitoring until the next visit.">설정을 바꾸면 자동 관측이 멈추고 다음 방문부터 적용됩니다.</p>
+        <p id="siteHint" data-en="Changes pause monitoring until your next visit.">변경하면 다음 방문까지 관측을 멈춥니다.</p>
         <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
         <div id="sites"></div>
         <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
@@ -84,11 +84,13 @@
         <p id="empty" data-en="No activity matches this view.">선택한 조건에 맞는 기록이 없습니다.</p>
         <div id="results" hidden>
           <div class="panel overview">
-            <dl>
-              <div><dt data-en="Est. completed">완료량 추정</dt><dd id="bytes"></dd></div>
-              <div><dt data-en="Write calls">저장 호출</dt><dd id="calls"></dd></div>
-              <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
-            </dl>
+            <details id="totals"><summary data-en="Storage totals">저장 합계</summary>
+              <dl>
+                <div><dt data-en="Est. completed">완료량 추정</dt><dd id="bytes"></dd></div>
+                <div><dt data-en="Write calls">저장 호출</dt><dd id="calls"></dd></div>
+                <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
+              </dl>
+            </details>
             <div id="chart" aria-hidden="true"></div>
             <div class="line dates"><span id="from"></span><span id="to"></span></div>
             <details class="help" id="coverage">
@@ -146,21 +148,13 @@
       <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
     </div>
     <details id="morePatterns" hidden><summary data-en="Other patterns">함께 감지한 패턴</summary><div></div></details>
-    <dl>
-      <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
-      <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
-      <div><dt data-en="Daily median">일별 중앙값</dt><dd id="middle"></dd></div>
-      <div><dt data-en="Prior period median">직전 기간 중앙값</dt><dd id="previous"></dd></div>
-      <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
-      <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
-    </dl>
     <details id="impact" hidden>
       <summary>
         <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
-        <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
+        <strong id="verdict"></strong><b id="effect"></b>
       </summary>
       <p data-en="Default timing → adjusted, matched within each day">같은 날의 기본 간격 → 간격 조정</p>
-      <strong id="verdict"></strong>
+        <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
       <p id="sample"></p>
       <p id="actual"></p>
       <p id="distribution"></p>
@@ -183,6 +177,14 @@
     </details>
     <details>
       <summary data-en="How to read this">분석 기준</summary>
+      <dl>
+        <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
+        <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
+        <div><dt data-en="Daily median">일별 중앙값</dt><dd id="middle"></dd></div>
+        <div><dt data-en="Prior period median">직전 기간 중앙값</dt><dd id="previous"></dd></div>
+        <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
+        <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
+      </dl>
       <p data-en="Days with calls count as active. Only settled days with complete size coverage contribute to estimates and patterns. Compare the same number of prior calendar days with at least two measured days per period. Host share includes other ports and protocols even when filtered.">호출이 있는 날이 활동일입니다. 완료량과 패턴은 종료·크기가 확인된 날로 계산합니다. 직전 같은 기간과 비교하려면 각 기간에 측정일이 이틀 이상 필요합니다. 비중은 필터와 무관하게 같은 호스트의 모든 포트와 프로토콜을 포함합니다.</p>
       <p data-en="Daily patterns do not establish why calls repeated or how much reached disk.">하루 합계만으로 재시도 원인이나 실제 디스크 쓰기량을 알 수는 없습니다.</p>
     </details>

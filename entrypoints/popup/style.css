@@ -129,3 +129,4 @@ main:has(#status[data-state=saved]) #toggle {background:var(--paper); color:var(
 #timing-actions:has(button:not([hidden])) {margin-block:14px}
 main:has(#quick:not([hidden])):has([value=off]:checked) #risk {display:none}
 #policy-feedback {color:var(--accent)}
+#timers:has(#pilot-counts[hidden]) { display:none }

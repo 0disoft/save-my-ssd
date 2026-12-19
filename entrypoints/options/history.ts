@@ -320,6 +320,7 @@ function showImpact(host: string) {
   setText('before', result?.monitor.toFixed(3) ?? '');
   setText('after', result?.adjusted.toFixed(3) ?? '');
   setText('delta', result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '');
+  setText('effect', verdict === 'effective' && result ? number(result.difference) + '%' : '');
   setText('actual', result ? labelText('comparison', lower, paired, number(result.beforeWrites),
     number(result.afterWrites), result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
 }
