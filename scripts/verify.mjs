@@ -34,8 +34,11 @@ try {
   execFileSync(process.execPath, ['benchmarks/adaptive-soak.mjs'], { cwd, stdio: 'inherit', windowsHide: true });
   const paired = process.argv.includes('--installed');
   if (paired) npm('run', 'installed:paired');
+  // The verified archive always uses the full suite, even if a local baseline exists.
+  npm('run','review:changes');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });
+  cpSync(join(cwd,'.output','compatibility-plan.json'),join(target,base+'-compatibility.json'));
   for (const suffix of ['draft-preview.zip','preview.json','modified-fixture.json','review-fixture.json','gecko-lifecycle.json',...(attended?['unmodified.json']:[]),'chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
     const name = base + '-' + suffix;
     cpSync(join(cwd, '.output', name), join(target, name));

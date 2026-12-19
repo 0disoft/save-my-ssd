@@ -1,7 +1,7 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "1.76.0",
+  "version": "1.77.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
@@ -14,6 +14,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "pretest": "npm run build",
     "bench": "node scripts/engine.mjs && node benchmarks/run.mjs",
+    "adapter:new": "node scripts/new-adapter.mjs",
+    "review:changes": "node scripts/changes.mjs",
     "review:services": "node scripts/engine.mjs && node benchmarks/services.mjs",
     "review:chat": "npm run build:preview && node benchmarks/accounts.mjs chrome --new-chat --compare",
     "review:accounts": "node scripts/engine.mjs && node benchmarks/accounts.mjs",

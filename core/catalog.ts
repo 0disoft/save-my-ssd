@@ -14,7 +14,7 @@ export {routeKey} from '../adapters/routes.ts';
 type Signature = {assetBase:string;scheduler:string;update:string;draft:string;callers:readonly string[];callback:string};
 type StorageContract = {storage:'indexedDB'; completion:'transaction'} |
   {storage:'localStorage'; completion:'return'};
-type Service = {
+export type Service = {
   contract: StorageContract & {
     route?: 'gemini-locale';
     benefit?: number;

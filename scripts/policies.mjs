@@ -24,7 +24,7 @@ export function geckoReady(review) {
 
 // A review applies to one engine, route, code path and exact asset builds.
 // Include shared matchers even when only a thin route factory is registered.
-export function fingerprint({policy:p,runtime,factory,signatures,contract},legacy=false) {
+export function fingerprintFiles({policy:p,runtime,contract},legacy=false) {
   const files = new Set([runtime,...contract.dependencies,
     'optimizers/scheduler.ts','optimizers/coordination.ts','optimizers/confirmation.ts','optimizers/receipts.ts',
     'optimizers/lifecycle.ts','core/engine.ts','core/lifecycle.ts','core/adaptive.ts','observers/hooks.ts','observers/indexeddb.ts']);
@@ -40,7 +40,12 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract},legac
     if(p.channel==='stable' && (p.browser==='firefox' || ['paired-throttle','debounce'].includes(contract.strategy)))files.add('scripts/trials.mjs');
     if(p.channel==='preview')files.add('adapters/preview-route.ts');
   }
-  const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
+  return [...files];
+}
+
+export function fingerprint(binding,legacy=false) {
+  const {policy:p,factory,signatures,contract}=binding;
+  const code = fingerprintFiles(binding,legacy).map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
   // The old single-route proof still pins its original file and signature list.
   if(legacy)return hash(JSON.stringify([grant(p),p.reviewed,factory,contract,signatures,code]));
   return hash(JSON.stringify(['runtime-v2',grant(p),p.browser,p.url,factory,contract,code]));
