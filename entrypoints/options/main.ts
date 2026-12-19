@@ -193,6 +193,7 @@ async function init() {
     const stats = location.hash === '#activity' || (!location.hash && enabled.checked);
     id('settings').hidden = stats;
     id('activity').hidden = !stats;
+    if (!stats) (id('profile') as HTMLDialogElement).close();
     if (stats && deferred) void load(true).catch(error);
     else if (stats) renderHistory();
     else void usage();

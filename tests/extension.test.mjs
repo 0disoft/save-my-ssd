@@ -712,6 +712,14 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
   await page.locator('#totals summary').click();
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
+
+  await page.locator('#ranking .inspect').first().click();
+  await page.locator('#profile').waitFor();
+  await page.goBack();
+  await page.locator('#settings').waitFor();
+  assert.equal(await page.locator('#profile').isVisible(), false);
+  await page.locator('#enabled').focus();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'enabled');
 });
 
 test('installed popup labels costly writes without granting an unreviewed site', async t => {
