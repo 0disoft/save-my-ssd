@@ -511,6 +511,37 @@ test('a failed final batch retries as one write and retires only the accepted ch
   assert.equal(data[key].calls, 20);
 });
 
+test('an unrelated checkpoint cannot cancel a finalized draft failure warning', async t => {
+  const data = {};
+  fixture(t, data);
+  await setHistory('enable');
+  const origin = 'https://chatgpt.com', date = day(), token = data[consent] + '//';
+  const identity = grant(draftPolicy) + '@';
+  for (const timing of [0, 1]) {
+    const failures = timing * 2;
+    const sample = { ...current, calls:28, indexedDB:20, failures, completed:28 - failures,
+      pilotSessions:timing, adjusted:timing };
+    const extra = { inputs:0, writes:20 - failures, idle:0, requests:20, failed:failures,
+      targetBytes:10, missing:0 };
+    assert.ok(await saveSummary(origin+'/', token, sample, crypto.randomUUID(), date, true,
+      false, extra, 'chrome', 1, identity));
+  }
+  assert.equal(await adaptiveLimit(origin, draftPolicy), 0);
+  const key = 'v1:daily:' + date + ':' + data['v1:origin:' + origin];
+  for (let i = 0; i < 17; i++) {
+    assert.ok(await saveSummary(origin+'/', token, current, crypto.randomUUID(), date, false));
+    assert.equal(regression(data[key].insight, identity), true);
+    assert.equal(await adaptiveLimit(origin, draftPolicy), 0);
+  }
+  assert.equal(data[key].partial, 1);
+  for (const id of Object.keys(data[key].open)) {
+    assert.ok(await saveSummary(origin+'/', token, current, id, date, true, true));
+  }
+  assert.equal(await adaptiveLimit(origin, draftPolicy), 0);
+  data[cycleKey(grant(draftPolicy))] = crypto.randomUUID();
+  assert.equal(await adaptiveLimit(origin, draftPolicy), 1000);
+});
+
 test('stored adaptive decisions use finalized rows only and disappear on reset or deletion', async t => {
   const data = {};
   fixture(t,data);

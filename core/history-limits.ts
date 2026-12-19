@@ -10,21 +10,20 @@ export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, 
   const local = browser.storage.local;
   const mapping = originPrefix + origin, cycle = cycleKey(grant(policy));
   keys.push(mapping, cycle, consent);
-  const data = await local.get([mapping, cycle]);
-  const id = data[mapping], version = data[cycle];
+  const { [mapping]: id, [cycle]: version } = await local.get([mapping, cycle]);
   if (!sessionId(id)) return policy.ceiling ?? 1000;
   const names=dayKeys(id);
   keys.push(...names);
   const days = await local.get(names);
   const rows = [], cycleId=sessionId(version) ? version : '';
-  for (const [i,key] of names.entries()) {
+  let age = 0;
+  for (const key of names) {
+    const expired = serviceEffects && policy.benefit && age++ >= 7;
     const row = readDaily(days[key]);
-    // Expire weak benefit estimates after a week, never a failure warning.
-    if(serviceEffects && policy.benefit && i>=7){
-      if(row?.version===3 && row.insight && regression(row.insight,cohort(policy,cycleId)))return 0;
-      continue;
-    }
-    if (row?.version === 3 && row.insight && !row.partial && !Object.keys(row.open).length) rows.push(row.insight);
+    if (row?.version !== 3 || !row.insight) continue;
+    // Only final receipts feed regression, even when other sessions are unfinished.
+    if (regression(row.insight, cohort(policy, cycleId))) return 0;
+    if (!expired && !row.partial && !Object.keys(row.open).length) rows.push(row.insight);
   }
   return compare(rows, policy, cycleId, false, true).limit;
 }
