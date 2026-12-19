@@ -1,0 +1,49 @@
+name: Firefox unlisted signing
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable release tag (vX.Y.Z)
+        type: string
+        required: true
+      verify_only:
+        description: Compare an existing GitHub XPI with Mozilla without submitting or uploading
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firefox-unlisted-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: >-
+      github.repository == '0disoft/save-my-ssd' &&
+      (github.event_name == 'release' && !github.event.release.prerelease ||
+       github.event_name != 'release' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Test signing and retry logic
+        run: python3 -B .github/firefox/test_sign.py
+      - name: Check release and Mozilla approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: python3 .github/firefox/sign.py

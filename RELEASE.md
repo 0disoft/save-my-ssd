@@ -108,4 +108,23 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 검증에 성공하면 .output/verified/save-my-ssd-1.78.0/distribution.json에 네 ZIP의 SHA-256이 기록됩니다.
 chrome-web-store/의 SHA256SUMS와 일치하는 Chrome ZIP만 웹 스토어에 제출합니다. 심사 설명은 동봉한 PRIVACY.md와 이 문서를 참조합니다.
 mozilla/에는 미서명 Firefox ZIP과 대응 소스, 빌드 안내가 있습니다. Windows ZIP 사용법은 tools/windows/README.txt에 있습니다.
-제출과 서명은 별도 승인 후 진행합니다. Draft Preview는 세 배포 경로에서 제외합니다.
+Chrome 웹 스토어 제출은 별도 승인 후 진행합니다. Draft Preview는 세 배포 경로에서 제외합니다.
+
+## Firefox 비공개 서명 자동화
+
+정식 GitHub Release를 게시하면 `.github/workflows/firefox-sign.yml`이 실행됩니다.
+태그는 `vX.Y.Z` 형식으로 지정하고 게시 전에 `save-my-ssd-X.Y.Z-firefox.zip`과
+`save-my-ssd-X.Y.Z-sources.zip`을 첨부하세요. 두 파일은 같은 검증 결과에서 가져옵니다.
+빌드 환경이 바뀌면 `.github/firefox/sign.py`의 심사용 빌드 안내도 갱신하세요.
+
+Mozilla 개발자 계정에서 발급한 JWT issuer와 secret은 저장소 Actions 시크릿
+`AMO_JWT_ISSUER`, `AMO_JWT_SECRET`으로 관리합니다. 워크플로는 기존 확장 ID로
+미등록 배포(unlisted)만 요청합니다. 소스 ZIP도 Mozilla에 전송됩니다.
+승인 후 원본과 서명본을 대조하고 `save-my-ssd-X.Y.Z-firefox.xpi`를 추가합니다.
+기존 XPI를 덮어쓰지 않습니다.
+
+최초 실행은 최대 10분간 승인을 기다립니다. 매시간 최근 릴리스 100개 중
+v1.78.0 이후 XPI가 없는 정식 버전을 다시 확인합니다. 승인 지연 시에도
+제출된 버전을 재사용합니다. 실패 내역은 Actions에서 확인하세요.
+수동 실행에서 태그를 지정하면 기본값으로 기존 XPI만 검증합니다.
+누락된 버전을 제출하거나 서명본을 다시 가져오려면 verify_only를 끄세요.
