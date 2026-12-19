@@ -92,7 +92,13 @@ export class HistoryIndex {
       get rows() {
         if (!ordered) return groups.flat();
         // Reuse the ordering across pages, keeping each caller's array independent.
-        details.rows ??= groups.flat().sort((a, b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
+        if (!details.rows) {
+          const byDate: Record<string, Entry[]> = Object.create(null);
+          for (const group of groups.sort((a, b) => a[0]!.host.localeCompare(b[0]!.host))) {
+            for (const row of group) (byDate[row.date] ??= []).push(row);
+          }
+          details.rows = Object.keys(byDate).sort().reverse().flatMap(date => byDate[date]!);
+        }
         return details.rows.slice();
       },
     };
@@ -100,20 +106,21 @@ export class HistoryIndex {
 }
 
 function score(rows: Entry[], sort: Sort) {
-  const h = { bytes: 0, ms: 0, legacy: 0, detailed: 0, repeats: 0, idle: 0, measured: 0 };
+  let bytes = 0, ms = 0, legacy = 0, detailed = 0, repeats = 0, idle = 0, measured = 0;
   for (const { item } of rows) {
-    h.bytes += (item.detail?.dbCompletedBytes ?? 0) + (item.detail?.localCompletedBytes ?? 0);
-    h.ms += item.detail?.durationMs ?? 0;
-    h.legacy += item.legacySessions;
-    h.detailed += item.insight?.detailedCalls ?? 0;
-    h.repeats += item.insight?.repeats ?? 0;
-    h.idle += item.insight?.idle ?? 0;
-    h.measured += item.insight?.sessions ?? 0;
+    const { detail, insight } = item;
+    bytes += (detail?.dbCompletedBytes ?? 0) + (detail?.localCompletedBytes ?? 0);
+    ms += detail?.durationMs ?? 0;
+    legacy += item.legacySessions;
+    detailed += insight?.detailedCalls ?? 0;
+    repeats += insight?.repeats ?? 0;
+    idle += insight?.idle ?? 0;
+    measured += insight?.sessions ?? 0;
   }
-  return sort === 'bytes' ? h.bytes :
-    sort === 'hour' ? !h.legacy && h.ms >= 60000 ? h.bytes * 3600000 / h.ms : null :
-    sort === 'idle' ? h.measured ? h.idle : null :
-    h.detailed ? h.repeats * 100 / h.detailed : null;
+  return sort === 'bytes' ? bytes :
+    sort === 'hour' ? !legacy && ms >= 60000 ? bytes * 3600000 / ms : null :
+    sort === 'idle' ? measured ? idle : null :
+    detailed ? repeats * 100 / detailed : null;
 }
 
 export function rank(entries: Iterable<Entry>, days: string[], query: string, sort: Sort) {

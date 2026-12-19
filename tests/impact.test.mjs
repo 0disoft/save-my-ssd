@@ -197,6 +197,29 @@ test('filter changes skip daily rows of excluded sites and restore their updated
   assert.ok(reads > 0);
 });
 
+test('daily details bucket sparse dates once per row and retain origin ordering across updates', () => {
+  const index = new HistoryIndex(), dates = [day(-2), day(), day(-1)];
+  const expected = [];
+  let reads = 0;
+  for (const host of ['https://z.example', 'https://a.example', 'https://a.example:8443']) {
+    for (const date of dates) {
+      if (host.endsWith('8443') && date === dates[1]) continue;
+      index.update(host, date, {host, get date() { reads++; return date; },
+        item:{ detail:{dbCompletedBytes: expected.length + 1} }});
+      expected.push({host,date});
+    }
+  }
+  expected.sort((a,b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
+  const snapshot = index.select(dates, '', 'bytes');
+  index.update(expected[0].host, expected[0].date);
+  reads = 0;
+  const rows = snapshot.rows;
+  assert.equal(reads,expected.length);
+  const keys = list => list.map(({host,date}) => ({host,date}));
+  assert.deepEqual(keys(rows),expected);
+  assert.deepEqual(keys(index.select(dates,'','bytes').rows),expected.slice(1));
+});
+
 test('daily pagination reuses sorted rows until the selection or records change', () => {
   const index = new HistoryIndex(), date = day();
   let reads = 0;
