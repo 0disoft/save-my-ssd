@@ -654,6 +654,20 @@ test('settings defers daily reads and narrow activity views render details on de
   await page.locator('#settings').waitFor();
   assert.equal(await page.locator('#enabled').isChecked(), false);
   assert.equal(await page.locator('#saveFailure').isVisible(), true);
+  await page.evaluate(() => {
+    window.update({'auto:https://chatgpt.com': {newValue: {monitoring:'diagnose', grants:[]}}}, 'local');
+    window.browser.runtime.sendMessage = () => new Promise(resolve => { window.finishSave = resolve; });
+  });
+  const rule = page.locator('.site input[type=checkbox]');
+  const apply = page.locator('.site button:not(.pause)');
+  await page.locator('.site select').selectOption('detailed');
+  await apply.click();
+  assert.equal(await rule.isDisabled(), true);
+  assert.equal(await apply.isDisabled(), true);
+  await page.evaluate(() => window.finishSave(false));
+  await page.waitForSelector('.site select:enabled');
+  assert.equal(await rule.isEnabled(), true);
+  assert.equal(await apply.isEnabled(), true);
   await page.goto('https://fixture.example/options.html#settings');
   await page.locator('#settings').waitFor();
   await page.locator('#legacy').waitFor();

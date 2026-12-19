@@ -23,8 +23,11 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
   });
   const previous = mode.value;
   const selected = () => choices.filter(c => c.checked && !c.disabled).map(c => c.value);
+  const disableChoices = (busy: boolean) => {
+    for (const c of choices) c.disabled = busy || locked || mode.value === 'off';
+  };
   const refresh = () => {
-    for (const c of choices) c.disabled = locked || mode.value === 'off';
+    disableChoices(false);
     save.disabled = previous === mode.value && choices.every(c => c.defaultChecked === c.checked);
   };
   for (const c of choices) c.onchange = refresh;
@@ -34,5 +37,5 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
     refresh();
   };
   refresh();
-  return selected;
+  return { selected, disableChoices };
 }

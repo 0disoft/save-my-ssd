@@ -60,18 +60,19 @@ function renderSites() {
     save.textContent = labelText('apply');
     save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
     save.disabled = true;
-    const selected = grantControls(actions, site, stored, select, save, data);
+    const { selected, disableChoices } = grantControls(actions, site, stored, select, save, data);
     save.onclick = async () => {
       const grants = selected();
       if (grants.length && !confirm(labelText('risk'))) return;
       save.disabled = select.disabled = true;
+      disableChoices(true);
       try {
         const ok = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: select.value, grants });
         if (!ok) throw Error();
         notice(site.origin + ' · ' + labelText(select.value));
         query.focus();
       } catch { error(); }
-      finally { select.disabled = save.disabled = false; }
+      finally { select.disabled = save.disabled = false; disableChoices(false); }
     };
     const paused = data[pauseKey(site)] === true;
     const pause = element('button');
