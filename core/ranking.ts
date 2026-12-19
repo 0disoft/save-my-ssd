@@ -54,7 +54,7 @@ export class HistoryIndex {
     }
   }
 
-  select(days: string[], query: string, sort: Sort) {
+  select(days: string[], query: string, sort: Sort, ordered = true) {
     const range = days.join() + sort, search = query.toLowerCase().trim();
     const reset = range !== this.#range || search !== this.#search;
     if (reset) {
@@ -90,6 +90,7 @@ export class HistoryIndex {
     const groups = ranking.map(r => this.cache.get(r.host)!.rows);
     return { ranking, values: [...this.#chart.values()], calls: this.#calls, bytes: this.#bytes, failures: this.#failures,
       get rows() {
+        if (!ordered) return groups.flat();
         // Reuse the ordering across pages, keeping each caller's array independent.
         details.rows ??= groups.flat().sort((a, b) => b.date.localeCompare(a.date) || a.host.localeCompare(b.host));
         return details.rows.slice();

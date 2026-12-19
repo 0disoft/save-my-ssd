@@ -207,7 +207,16 @@ test('daily pagination reuses sorted rows until the selection or records change'
   }
   const select = (query = '') => index.select([date], query, 'bytes');
   const snapshot = select();
+  reads = 0;
+  const summary = index.select([date], '', 'bytes', false);
+  const unsorted = summary.rows;
+  assert.equal(reads, 0, 'coverage must not compare dates');
+  assert.equal(unsorted.length, 50);
+  assert.deepEqual(unsorted.map(r => r.host), snapshot.ranking.map(r => r.host));
+  unsorted.pop();
   const rows = snapshot.rows;
+  assert.equal(rows.length, 50);
+  assert.equal(rows[0].host, 'site00');
   assert.ok(reads > 0);
   reads = 0;
   rows.reverse();

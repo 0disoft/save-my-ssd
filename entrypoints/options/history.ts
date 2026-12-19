@@ -173,8 +173,8 @@ function quality(rows: Entry[], calls: number, failures: number) {
     unknown += d.completedUnknown;
     sessions += item.sessions;
     unfinished += item.partial + Object.keys(item.open).length;
-    light += item.detail?.lightSessions ?? 0;
-    limited += item.detail?.limited ?? 0;
+    light += d.lightSessions;
+    limited += d.limited;
   }
   void showSegments(rows, sessions, unfinished);
   setText('quality', [
@@ -204,7 +204,8 @@ export function renderHistory() {
   const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
     .filter(d => d >= oldest);
   const mode = sort.value as Sort;
-  const view = index.select(days, filter.value, mode);
+  const daily = (id('daily') as HTMLDetailsElement).open;
+  const view = index.select(days, filter.value, mode, daily);
   const { ranking, values, calls, bytes, failures } = view;
   const profile = id('profile') as HTMLDialogElement;
   function inspect(host: string) {
@@ -229,7 +230,6 @@ export function renderHistory() {
   id('results').hidden = !ranking.length;
   id('empty').hidden = !!ranking.length;
   const expanded = (id('coverage') as HTMLDetailsElement).open;
-  const daily = (id('daily') as HTMLDetailsElement).open;
   const rows = expanded || daily ? view.rows : [];
   if (expanded) quality(rows, calls, failures);
   setText('calls', number(calls));
