@@ -1,6 +1,6 @@
 import {buildState,signatureId} from './build-selection.mjs';
 import { gaps } from './trials.mjs';
-import {services} from '../core/catalog.ts';
+import {services,pairedService,pairedRoute} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
 import { conversationUrl, routeKey } from '../adapters/conversation.ts';
@@ -36,6 +36,7 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract},legac
   if(!legacy){
     for(const path of ['core/runtime.ts','core/journal.ts','observers/estimator.ts','observers/web-storage.ts',
       'scripts/engine.mjs','scripts/compact.mjs','scripts/policies.mjs','scripts/build-selection.mjs'])files.add(path);
+    if(p.channel==='stable' && contract.strategy==='paired-throttle')files.add('scripts/trials.mjs');
     if(p.channel==='preview')files.add('adapters/preview-route.ts');
   }
   const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
@@ -72,10 +73,14 @@ export function plan(bindings) {
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
     const conversation = p.url === conversationUrl && p.scope === 'conversation';
-    const service = services.get(url.origin);
+    const paired=binding.contract?.strategy==='paired-throttle';
+    if(paired && (grant(p)!==grant(pairedRoute.policy) || p.channel!=='stable' ||
+      p.evidence!==pairedRoute.policy.evidence || p.reviewed!==pairedRoute.policy.reviewed))
+      throw Error('Invalid paired route evidence');
+    const service = paired ? pairedService : services.get(url.origin);
     if (!service) throw Error('Unknown policy route');
     const expected = service.resolve(p);
-    timingTuple(service.contract);
+    timingTuple(service.contract,false,binding);
     if (JSON.stringify(signatures)!==JSON.stringify(service.rules(p))) throw Error('Mismatched route rule evidence');
     if (binding.contract !== service.contract || runtime !== expected.runtime || factory !== expected.factory)
       throw Error('Invalid route or factory evidence');
@@ -115,9 +120,13 @@ export function plan(bindings) {
   return [...groups.values()];
 }
 
-export function timingTuple(c,preview=false) {
+export function timingTuple(c,preview=false,binding) {
   const throttle=c.strategy==='paired-throttle';
-  if (throttle ? !preview || c.storage!=='indexedDB' :
+  if (throttle && !preview && (c!==pairedService.contract || binding?.contract!==c ||
+    binding.factory!=='createLiveChat' || grant(binding.policy)!==grant(pairedRoute.policy) ||
+    !reviewedBuilds(binding) || gaps(binding).length))
+    throw Error('Unqualified paired timing strategy');
+  if (throttle ? c.storage!=='indexedDB' :
       c.strategy==='debounce' ? c.storage!=='localStorage' : c.strategy!=='single-throttle')
     throw Error('Invalid timing strategy');
   const [medium,maximum]=c.allowedDelaysMs;
@@ -139,10 +148,14 @@ export function timingTuple(c,preview=false) {
   return tuple;
 }
 export function entry(items, preview = false) {
+  if(!preview && items.some(b=>b.contract.strategy==='paired-throttle')){
+    if(items.some(b=>!b.policy.enabled))throw Error('Disabled route');
+    plan(items);
+  }
   const imports = ["import stage from '../core/runtime.ts'"];
   const routes = items.map(({ policy, runtime, factory, contract }, i) => {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
-    const timing=timingTuple(contract,preview);
+    const timing=timingTuple(contract,preview,items[i]);
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);

@@ -3,7 +3,7 @@ export function installMeter({origin,chat}){
   if(window!==top || location.origin!==origin)return;
   const atom='codex.browser.persistedAtomState',name='codex-browser-host';
   const seen=new WeakSet(),starts=[];
-  let marker,owner,commits=0,pending=0,failures=0;
+  let marker,owner,promptBytes=0,commits=0,pending=0,failures=0;
   function texts(record){
     const found=[];
     function walk(v,n){
@@ -24,10 +24,13 @@ export function installMeter({origin,chat}){
       const req=Reflect.apply(put,this,arguments);
       const tx=req.transaction;
       if(marker && key===atom && this.name==='records' && tx.db.name===name &&
-        !seen.has(tx) && texts(value).length){
+        !seen.has(tx)){
+        const [prompt]=texts(value);
+        if(!prompt)return req;
+        const bytes=new TextEncoder().encode(prompt).length;
         seen.add(tx);
         pending++;
-        tx.addEventListener('complete',()=>{pending--;commits++},{once:true});
+        tx.addEventListener('complete',()=>{pending--;commits++;promptBytes+=bytes},{once:true});
         tx.addEventListener('abort',()=>{pending--;failures++},{once:true});
       }
       return req;
@@ -67,7 +70,7 @@ export function installMeter({origin,chat}){
     start(value){marker=value},
     async sample(expected){
       const values=texts(await read());
-      return {commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
+      return {promptBytes:chat?promptBytes:undefined,commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
     }
   };
 }

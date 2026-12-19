@@ -40,6 +40,9 @@ export function gaps(binding) {
     for(const issue of new Set(checks.flatMap(r=>cadenceGaps(r,binding.review,binding.contract.nativeDelayMs,strategy))))
       out.push(issue);
   }
+  if(strategy==='paired-throttle' && binding.policy?.channel==='stable' &&
+    (!Array.isArray(rows) || !pairedReadiness(binding.review,binding.contract.nativeDelayMs)))
+    out.push('paired-release');
   return out;
 }
 
@@ -67,6 +70,7 @@ function drift(starts,gaps) {
 function metric(r,gaps) {
   return {
     inputs:r.inputs,commits:r.commits,adjusted:r.adjusted,
+    ...(r.promptBytes===undefined?{}:{promptBytes:r.promptBytes}),
     failures:r.failures??null,mismatches:r.mismatches??null,
     cpuMs:Number.isFinite(r.cpuSeconds)?Math.round(r.cpuSeconds*1000):null,
     processBytes:r.osWriteTransferBytes??null,profileGrowth:r.profileGrowth??null,
@@ -193,4 +197,40 @@ export function cadenceGaps(row,review,delay,strategy){
     !rapid.pairs.every(p=>classify(p)==='native-sufficient'))
     missing.push('rapid-native');
   return missing;
+}
+
+// One UTF-8 trial prompt per completed target transaction, matching chatMeter.
+// Never substitute write counts, serialized database size or OS transfers.
+export function promptTotals(row){
+  if(!Array.isArray(row?.pairs)||!row.pairs.length)return null;
+  let before=0,after=0;
+  for(const p of row.pairs){
+    const a=p?.control?.promptBytes,b=p?.active?.promptBytes;
+    if(!count(a)||!count(b)||!a||!b)return null;
+    before+=a;
+    after+=b;
+  }
+  if(!count(before*10)||!count(after*10))return null;
+  return {before,after,targetMet:after*10<=before*3};
+}
+
+export function pairedReadiness(review,delay){
+  return !!review?.builds?.length && review.builds.every(row=>{
+    if(!row || !verifiedCost(row) || !installedTrial(row,review))return false;
+    const normal=row.normal;
+    if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
+      normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
+      cadenceGaps(row,review,delay,'paired-throttle').length)return false;
+    const ids=new Set();
+    return [row,normal,row.rapid].every(r=>r.lanes===2 && r.engine===row.engine &&
+      r.scope===row.scope && r.signature===row.signature && r.build===row.build &&
+      r.pairs.every(p=>[p.control,p.active].every(s=>{
+        if(ids.has(s.startedAt))return false;
+        ids.add(s.startedAt);
+        return s.pending===0 && s.firstMatch===true && s.lateMatch===true &&
+          count(s.firstCommits) && s.firstCommits>0 && s.firstCommits<=s.commits &&
+          s.lateCommits===s.commits && count(s.lateDelayMs) && s.lateDelayMs>=3000 &&
+          (r!==normal || s.starts.slice(1).every((t,i)=>t-s.starts[i]>delay));
+      })));
+  });
 }

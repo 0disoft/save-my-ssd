@@ -81,7 +81,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.72.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.73.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -157,10 +157,12 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await page.locator('div').focus();
   await page.keyboard.insertText('test');
   const measured = await evaluatePopup("document.querySelector('#retry').click()");
-  assert.match(measured, /대기 중인 저장 예약 1건|저장 결과는 확인되지 않았습니다/);
-  assert.doesNotMatch(measured, /조정 후 저장 호출 완료/);
+  assert.match(measured, /자동 최적화 중 · 1건 대기|조정 후 저장 미확인/);
+  assert.doesNotMatch(measured, /조정 후 저장 확인|조정 후 저장 호출 완료/);
   await evaluatePopup(`
-    if (document.querySelector('#writes').textContent!=='1' ||
+    if (!['자동 최적화 중 · 1건 대기','조정 후 저장 미확인'].includes(document.querySelector('#status').textContent) ||
+        !document.querySelector('#pilot-status').hidden ||
+        document.querySelector('#writes').textContent!=='1' ||
         document.querySelector('#adjusted').textContent!=='1' ||
         document.querySelector('#merges').offsetWidth) throw Error('Unexpected timing counters');
   `);

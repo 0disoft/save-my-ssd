@@ -1,3 +1,4 @@
+import { timingLabel } from '../../ui/timing';
 import { id, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
 import { names, type Host } from '../../sites';
@@ -26,19 +27,6 @@ function status(state: Status) {
   id('status').dataset.state = state;
 }
 
-// A completed timer is not a receipt for the draft it scheduled.
-function timingLabel({running, automatic, pilot}: Snapshot) {
-  if (!running) return labelText('stopped');
-  if (pilot.state === 'off') return labelText('monitor-only');
-  if (pilot.state === 'paused') return labelText('timing-disabled');
-  if (pilot.pending) return labelText('waitingCount', pilot.pending);
-  if (pilot.confirmed) return labelText('confirmed');
-  if (pilot.adjusted) return labelText('waiting');
-  if (pilot.state === 'waiting') return labelText('checking');
-  return automatic && (id('mode') as HTMLSelectElement).value === 'adaptive'
-    ? labelText('adaptive') : labelText('verified');
-}
-
 function renderMetrics(stats: Snapshot, eligible: boolean) {
   if (stats.automatic && stats.running) {
     setText('source', stats.pilot.targetOnly ? labelText('db-only') : labelText('automatic'));
@@ -46,12 +34,10 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   }
   const { pilot } = stats;
   if (pilot.state !== 'off' || pilot.writes) {
-    setText('pilot-status', timingLabel(stats));
     setText('writes', String(pilot.writes));
     setText('adjusted', String(pilot.adjusted));
     setText('merges', pilot.merges ? String(pilot.merges) : '');
     id('pilot-counts').hidden = false;
-    id('pilot-status').hidden = false;
   }
   disable.hidden = !stats.running || (pilot.state !== 'active' && pilot.state !== 'waiting');
   if (pilot.reason) {
@@ -135,8 +121,8 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
-  if (stats.running && stats.intact && pilot.state === 'active')
-    setText('status', pilot.pending ? labelText('timing') : pilot.adjusted ? labelText('adjusted') : labelText('native'));
+  const label = timingLabel(stats);
+  if (label) setText('status', label === 'timing' ? labelText(label, pilot.pending) : labelText(label));
 }
 
 const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];

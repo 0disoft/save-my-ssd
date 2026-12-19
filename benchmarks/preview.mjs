@@ -136,8 +136,8 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal(await page.evaluate(()=>elapsed.length),3);
     assert.equal((await snap()).pilot.confirmed,false);
     const finished=await evaluatePopup("document.querySelector('#retry').click()");
-    assert.match(finished,/조정 이력 있음/);
-    assert.doesNotMatch(finished,/기본 간격|조정 후 저장 호출 완료|대기 중인 저장 예약/);
+    assert.match(finished,/조정 후 저장 미확인/);
+    assert.doesNotMatch(finished,/기본 간격|조정 후 저장 호출 완료|대기 중인 저장 예약|조정 후 저장 확인|자동 최적화 중/);
     await evaluatePopup(`
       if (document.querySelector('#adjusted').textContent!=='7' ||
           document.body.scrollWidth>innerWidth) throw Error('Incorrect timing readout');
@@ -158,7 +158,7 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
   else {
     const native=await evaluatePopup("document.querySelector('#retry').click()");
     assert.match(native,/기본 간격/);
-    assert.doesNotMatch(native,/조정 이력 있음|최적화 중/);
+    assert.doesNotMatch(native,/조정 이력 있음|최적화 중|조정 후 저장/);
     assert.equal((await snap()).pilot.writes,3);
     assert.equal((await snap()).localStorage.sets,3);
     await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_2','changed'));

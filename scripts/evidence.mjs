@@ -3,7 +3,7 @@ import {grant} from '../core/catalog.ts';
 import {fingerprint} from './policies.mjs';
 import {buildId,inventoryFor} from './build-selection.mjs';
 import {previewPins} from './build-pins.mjs';
-import {installedTrial,verifiedCost,cadenceGaps} from './trials.mjs';
+import {promptTotals,installedTrial,verifiedCost,cadenceGaps} from './trials.mjs';
 
 export function indexEvidence(data,bindings){
   if(!Array.isArray(data?.results)||!data.results.length||hash(JSON.stringify(data.results))!==data.digest)
@@ -51,6 +51,6 @@ export function assess(binding,result,archive){
   if(!verifiedCost(normal)||!normal.pairs.every(p=>[p.control,p.active].every(s=>
     s.starts.slice(1).every((t,i)=>t-s.starts[i]>delay))))missing.push('normal-saves');
   missing.push(...cadenceGaps({...mixed,rapid},review,delay,contract.strategy));
-  return {source:mixed?.source,version:mixed?.version,archive:mixed?.archive,signature,build:mixed?.build,
+  return {mixedPromptBytes:lanes===2?promptTotals(mixed):undefined,source:mixed?.source,version:mixed?.version,archive:mixed?.archive,signature,build:mixed?.build,
     browserVersion:mixed?.browserVersion,missing:[...new Set(missing)],status:missing.length?'incomplete':'awaiting-review'};
 }

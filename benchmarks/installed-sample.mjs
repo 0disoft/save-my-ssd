@@ -76,7 +76,7 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
     let cpuSeconds=0;
     for(const [id,time] of after.cpu)if(before.cpu.has(id))cpuSeconds+=Math.max(0,time-before.cpu.get(id));
     return {tabs:1,kib:10,version:page.context().browser().version(),startedAt,interval,
-      inputs:interval.length+1,commits:late.commits,adjusted:state?.adjusted??0,failures:late.failures,
+      inputs:interval.length+1,commits:late.commits,promptBytes:late.promptBytes,adjusted:state?.adjusted??0,failures:late.failures,
       mismatches,cpuSeconds,osWriteTransferBytes:transferDelta(before.os,after.os),
       profileGrowth:positiveGrowth(before.sizes,after.sizes),inputP95Ms:times.sort((a,b)=>a-b)[Math.ceil(times.length*.95)-1],
       starts:late.starts,firstMatch:first.match,lateMatch:late.match,firstCommits:first.commits,

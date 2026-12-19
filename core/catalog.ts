@@ -76,6 +76,19 @@ export function deployments(entries: readonly (readonly [string, Deployment])[])
   return { release: select('release'), preview: select('preview') };
 }
 
+const paired = {
+  contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]},
+  rules:()=>liveRules, resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
+} as const;
+
+// This identity stays stable during review. No preview or legacy grant transfers.
+export const pairedService: Service = {
+  ...paired,
+  routes:[{...draftPolicy,id:'chat-paired',revision:'1',channel:'stable',risk:'observed',
+    storage:'indexedDB',enabled:true,reviewed:'2026-12-19',evidence:'benchmarks/paired-v1.73.md'}],
+};
+export const pairedRoute = catalog([['https://chatgpt.com',pairedService]]).bindings[0]!;
+
 const matrix = deployments([
   ['https://chatgpt.com', {
     release: {
@@ -83,8 +96,7 @@ const matrix = deployments([
       rules:p=>p.browser==='firefox'?firefoxSignatures:signatures,
     },
     preview: {
-      contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]},
-      rules:()=>liveRules, resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
+      ...paired,
       routes:[{...trial,revision:'8',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
     },
   }],
@@ -96,9 +108,17 @@ const matrix = deployments([
     },
   }],
 ]);
-export const { services, bindings } = matrix.release;
+export const { services } = matrix.release;
+export function selectRelease(legacy: typeof matrix.release.bindings, review?: unknown) {
+  if (!review) return legacy;
+  const route = pairedRoute;
+  return [...legacy.filter(b=>b.policy!==draftPolicy), {...route,review}];
+}
+export const bindings = selectRelease(matrix.release.bindings);
 export const previewCatalog = matrix.preview;
-export const reviewBindings = [...bindings, ...previewCatalog.bindings];
+export const reviewBindings = [...bindings, ...previewCatalog.bindings,
+  ...bindings.some(b=>b.policy===pairedRoute.policy)?[]:[{...pairedRoute,channel:'candidate' as const,
+    policy:{...pairedRoute.policy,enabled:false}}]];
 // Preserve SPA diagnosis on browsers without an approved optimizer.
 export const passiveRoutes = [{browser:'firefox', origin:new URL(draftPolicy.url).origin, strategy:'observe-only'}] as const;
 export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled && p.channel !== 'preview');
