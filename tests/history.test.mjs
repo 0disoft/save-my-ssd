@@ -558,3 +558,29 @@ test('adaptive limits coalesce concurrent reads, expire selectively and evict fa
  for(let i=0;i<8;i++)await get(String(i));
  await get('a');assert.equal(reads,14);
 });
+
+test('recent benefit limits expire separately from failure evidence and persistent mismatch blocks',async t=>{
+  const data={};
+  fixture(t,data);
+  await setHistory('enable');
+  const origin='https://chatgpt.com';
+  const policy={...draftPolicy,benefit:25,ceiling:2100};
+  const totals={...current,indexedDB:20,calls:28,completed:28,durationMs:20000,failures:0,
+    repeats:0,candidateBytes:0,unknown:0,completedUnknown:0};
+  const extra={inputs:20,idle:0,writes:20,requests:20,failed:0,targetBytes:10,missing:0};
+  for(const d of [-9,-8,-7])for(let i=0;i<4;i++)for(const flag of [0,1]){
+    const receipt={...totals,lightSessions:flag,pilotSessions:flag,adjusted:flag};
+    assert.ok(await saveSummary(origin+'/',data[consent]+'//',receipt,crypto.randomUUID(),day(d),
+      true,false,extra,'chrome',undefined,grant(policy)+'@'));
+  }
+  const block='v1:block:'+grant(policy);
+  data[block]='mismatch';
+  assert.equal(await adaptiveLimit(origin,draftPolicy),0);
+  assert.equal(await adaptiveLimit(origin,policy),2100);
+  assert.equal(data[block],'mismatch');
+  const failed={...totals,lightSessions:1,pilotSessions:1,adjusted:1,completed:26,failures:2};
+  assert.ok(await saveSummary(origin+'/',data[consent]+'//',failed,crypto.randomUUID(),day(-8),
+    true,false,{...extra,failed:2,writes:18},'chrome',undefined,grant(policy)+'@'));
+  assert.equal(await adaptiveLimit(origin,policy),0);
+  assert.equal(data[block],'mismatch');
+});

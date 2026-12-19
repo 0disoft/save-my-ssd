@@ -1,5 +1,6 @@
 import type { Target } from './journal.ts';
 import type { Totals } from './daily.ts';
+import { serviceEffects } from './catalog.ts';
 import { grant, type OptimizationPolicy } from './registry.ts';
 
 type Sample = { sessions: number; inputs: number; writes: number; ms: number; bytes: number; unknown: number };
@@ -161,11 +162,18 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
   const coverage = count ? Math.min(1,covered / count) : 0;
   const sparse = incomplete || coverage < .5 || peak * 2 > matched || matched < 10 || days < 3;
   const uncertain = unknown || outcomes.some(o => o?.failed || o?.pending || o?.incomplete || o?.other || o?.missing);
+  // Count and byte reductions are independent. Grant revisions separate
+  // transaction samples from synchronous returns and older cohorts.
+  const required = serviceEffects && policy.benefit;
+  const effective = adjusted <= monitor * (required ? 1-required/100 : .8) + 1e-12 &&
+    (!required || beforeBytes>0 && afterBytes<=beforeBytes*(1-required/100)+1e-9);
   const verdict = warnings ? 'warning' : sparse ? 'insufficient' :
-    uncertain || consistent * 2 <= matched || lower * 2 <= days || adjusted > monitor * 0.8 + 1e-12
+    uncertain || consistent * 2 <= matched || lower * 2 <= days || !effective
       ? 'unclear' : 'effective';
   // Only narrow the approved ceiling. Require agreement across days to stop.
-  const limit = warnings ? 0 : sparse || uncertain || adjusted <= monitor * .8 + 1e-12 ? policy.ceiling ?? 1000 :
+  const limit = warnings ? 0 : sparse ? policy.ceiling ?? 1000 :
+    serviceEffects && required && uncertain ? 500 :
+    uncertain || effective ? policy.ceiling ?? 1000 :
     adjusted > monitor * .95 + 1e-12 && daily.filter(n => n > -.05 + 1e-12).length * 2 > days ? 0 : 500;
   return { reliable: !sparse && !uncertain, control, limit, daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,

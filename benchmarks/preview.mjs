@@ -336,3 +336,42 @@ test('Chromium saves the explicit grant after the toolbar popup closes',async t=
   assert.equal(await pause(false),true);
   assert.match(await again.evaluatePopup("document.querySelector('#retry').click()"),/Allow adaptive timing for new chats/);
 });
+
+test('generated ChatGPT route bridges one large commit and compares drained activity without a direct receipt',async t=>{
+  const {chromium}=await import('playwright');
+  const {grant}=await import('../core/catalog.ts');
+  const {stage0,observePage}=await import('../.generated/preview-observer.js');
+  const {items:[binding]}=previewGroups.find(g=>g.origin==='https://chatgpt.com');
+  const rule=binding.signatures.findLast(r=>r.nested);
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await setupDraftFixture(page,{...rule,nestedCaller:true});
+  await page.evaluate(()=>{
+    const box=document.querySelector('div');
+    box.oninput=null;
+    const editor=new EventTarget();
+    editor.addEventListener('prosemirrorDispatchTransaction',()=>nestedCaller());
+    document.addEventListener('input',()=>{
+      if(!window.initial){window.initial=write('save',box.textContent);return}
+      caller();
+      editor.dispatchEvent(new Event('prosemirrorDispatchTransaction'));
+    },true);
+    window.k=()=>{window.saved=write('async',box.textContent)};
+    addEventListener('receipt',e=>{if(e.detail.startsWith('F'))window.summary=JSON.parse(e.detail.slice(1))});
+    box.focus();
+  });
+  await page.evaluate(stage0,'test-stage');
+  await page.evaluate('('+observePage+')("chatgpt.com","start",'+JSON.stringify(grant(binding.policy))+',"https:",true,"receipt",true,"test-stage",true,2100)');
+  await page.keyboard.insertText('x'.repeat(40000));
+  assert.ok(await page.evaluate(()=>initial));
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active');
+  await page.waitForTimeout(380);
+  await page.keyboard.insertText('a');
+  const snap=end=>page.evaluate(stop=>window[Symbol.for('save-my-ssd.observer.v7')](stop).pilot,end);
+  assert.equal((await snap(false)).pending,2);
+  await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.writes===3);
+  assert.ok(await page.evaluate(async()=>await readDraft()===document.querySelector('div').textContent));
+  assert.equal((await snap(true)).confirmed,false);
+  assert.deepEqual(await page.evaluate(()=>[summary.inputs,summary.writes,summary.failed]),[2,3,0]);
+});

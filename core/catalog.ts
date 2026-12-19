@@ -16,6 +16,8 @@ type StorageContract = {storage:'indexedDB'; completion:'transaction'} |
 type Service = {
   contract: StorageContract & {
     route?: 'gemini-locale';
+    benefit?: number;
+    latencyMs?: number;
     rapid?: 'native-sufficient';
     strategy: import('./adaptive.ts').Strategy;
     pressure?: readonly [number,number,number,number];
@@ -28,6 +30,7 @@ type Service = {
   routes: readonly OptimizationPolicy[];
 };
 
+export const serviceEffects = true;
 export const channels = { stable:true, preview:true, candidate:false, suspended:false } as const;
 
 export function catalog(entries: readonly (readonly [string, Service])[]) {
@@ -79,26 +82,26 @@ export function deployments(entries: readonly (readonly [string, Deployment])[])
 }
 
 const paired = {
-  contract:{...chatContract,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]},
+  contract:{...chatContract,benefit:25,latencyMs:125,strategy:'paired-throttle',allowedDelaysMs:[500,2100],pressure:[3000,4,20,10000]},
   rules:()=>liveRules, resolve:()=>({factory:'createLiveChat',runtime:'adapters/live-chat.ts'}),
 } as const;
 
 // This identity stays stable during review. No preview or legacy grant transfers.
 export const pairedService: Service = {
   ...paired,
-  routes:[{...draftPolicy,id:'chat-paired',revision:'1',channel:'stable',risk:'observed',
+  routes:[{...draftPolicy,id:'chat-paired',revision:'2',channel:'stable',risk:'observed',
     storage:'indexedDB',enabled:true,reviewed:'2026-12-19',evidence:'benchmarks/paired-v1.73.md'}],
 };
 export const pairedRoute = catalog([['https://chatgpt.com',pairedService]]).bindings[0]!;
 
 const gemini = {
-  contract:{...geminiContract,rapid:'native-sufficient'}, rules:()=>geminiRules,
+  contract:{...geminiContract,benefit:30,latencyMs:16,rapid:'native-sufficient'}, rules:()=>geminiRules,
   resolve:()=>({factory:'createLiveGemini',runtime:'adapters/live-gemini.ts'}),
 } as const;
 const geminiPolicy = {...draftPolicy,url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'} as const;
 export const geminiService: Service = {
   ...gemini,
-  routes:[{...geminiPolicy,id:'gemini-draft',revision:'1',channel:'stable',
+  routes:[{...geminiPolicy,id:'gemini-draft',revision:'2',channel:'stable',
     reviewed:'2026-12-19',evidence:'benchmarks/gemini-v1.74.md'}],
 };
 export const geminiCandidate = catalog([['https://gemini.google.com',geminiService]]).bindings[0]!;
@@ -111,13 +114,13 @@ const matrix = deployments([
     },
     preview: {
       ...paired,
-      routes:[{...trial,revision:'8',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
+      routes:[{...trial,revision:'9',id:'chat-preview',storage:'indexedDB',risk:'observed'}],
     },
   }],
   ['https://gemini.google.com', {
     preview: {
       ...gemini,
-      routes:[{...geminiPolicy,channel:'preview',reviewed:trial.reviewed,evidence:trial.evidence,revision:'5',id:'gemini-preview'}],
+      routes:[{...geminiPolicy,channel:'preview',reviewed:trial.reviewed,evidence:trial.evidence,revision:'6',id:'gemini-preview'}],
     },
   }],
 ]);
@@ -133,7 +136,7 @@ export const reviewBindings = [...bindings, ...previewCatalog.bindings,
     .map(route=>({...route,channel:'candidate' as const,policy:{...route.policy,enabled:false}}))];
 // Preserve SPA diagnosis on browsers without an approved optimizer.
 export const passiveRoutes = [{browser:'firefox', origin:new URL(draftPolicy.url).origin, strategy:'observe-only'}] as const;
-export const policies: readonly OptimizationPolicy[] = bindings.map(b => b.policy).filter(p => p.enabled && p.channel !== 'preview');
+export const policies: readonly OptimizationPolicy[] = bindings.map(({policy,contract}) => contract.benefit ? {...policy,benefit:contract.benefit,ceiling:contract.allowedDelaysMs[1]} : policy).filter(p => p.enabled && p.channel !== 'preview');
 
 export function grant(p: OptimizationPolicy) {
   if(p.risk || p.channel==='preview' || p.storage==='localStorage')

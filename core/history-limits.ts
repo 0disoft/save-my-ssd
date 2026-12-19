@@ -1,4 +1,5 @@
-import { compare } from './impact.ts';
+import { serviceEffects } from './catalog.ts';
+import { compare, regression, cohort } from './impact.ts';
 import { cycleKey, grant, type OptimizationPolicy } from './registry.ts';
 import { readDaily, sessionId } from './daily.ts';
 import { consent, day, dayKeys, originPrefix } from './history-schema.ts';
@@ -15,12 +16,17 @@ export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, 
   const names=dayKeys(id);
   keys.push(...names);
   const days = await local.get(names);
-  const rows = [];
-  for (const value of Object.values(days)) {
-    const row = readDaily(value);
+  const rows = [], cycleId=sessionId(version) ? version : '';
+  for (const [i,key] of names.entries()) {
+    const row = readDaily(days[key]);
+    // Expire weak benefit estimates after a week, never a failure warning.
+    if(serviceEffects && policy.benefit && i>=7){
+      if(row?.version===3 && row.insight && regression(row.insight,cohort(policy,cycleId)))return 0;
+      continue;
+    }
     if (row?.version === 3 && row.insight && !row.partial && !Object.keys(row.open).length) rows.push(row.insight);
   }
-  return compare(rows, policy, sessionId(version) ? version : '', false, true).limit;
+  return compare(rows, policy, cycleId, false, true).limit;
 }
 
 export function limitCache(read=adaptiveLimit) {

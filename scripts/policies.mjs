@@ -36,6 +36,7 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract},legac
   if(!legacy){
     for(const path of ['core/runtime.ts','core/journal.ts','observers/estimator.ts','observers/web-storage.ts',
       'scripts/engine.mjs','scripts/compact.mjs','scripts/policies.mjs','scripts/build-selection.mjs'])files.add(path);
+    if(contract.benefit)for(const path of ['core/draft-pressure.ts','core/impact.ts','core/history-limits.ts'])files.add(path);
     if(p.channel==='stable' && ['paired-throttle','debounce'].includes(contract.strategy))files.add('scripts/trials.mjs');
     if(p.channel==='preview')files.add('adapters/preview-route.ts');
   }
@@ -159,6 +160,12 @@ export function timingTuple(c,preview=false,binding) {
   if(c.strategy!=='single-throttle'){
     if(!c.pressure)tuple.push(3000,5,20,10000);
     tuple.push(c.strategy);
+    if(c.benefit!==undefined){
+      if(!Number.isInteger(c.benefit)||c.benefit<20||c.benefit>100||
+        !Number.isInteger(c.latencyMs)||c.latencyMs<1||c.latencyMs>c.nativeDelayMs)
+        throw Error('Invalid effect thresholds');
+      tuple.push(c.latencyMs);
+    }
   }
   return tuple;
 }

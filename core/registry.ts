@@ -16,6 +16,7 @@ export interface OptimizationPolicy {
   channel?: keyof typeof import('./catalog.ts').channels;
   // Generated only for active routes with a non-default ceiling.
   ceiling?: number;
+  benefit?: number;
   risk?: 'observed'|'synchronous';
   storage?: 'indexedDB'|'localStorage';
 }

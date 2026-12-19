@@ -13,8 +13,14 @@ const privateKeys=/^(?:matchTimer|nativeMs|delayMs|database|validRecord|resets|l
 async function bundle(input, name, {items=all, minify=false, staged=false}={}) {
   const strategies=new Set(items.map(i=>i.contract.strategy));
   const adapter=name==='adapter';
+  const modern=items.some(i=>i.contract.benefit);
+  const pressurePlugin={name:'draft-pressure',resolveId(source,importer){
+    if(source==='./adaptive.ts' && importer?.replaceAll('\\','/').endsWith('/core/engine.ts'))
+      return this.resolve('./draft-pressure.ts',importer);
+  }};
   const { output } = await build({
     transform: { define: {
+      __HAS_SINGLE__: String(strategies.has('single-throttle')),
       __STAGED_JOURNAL__: String(staged),
       __OMIT_LEGACY__: String(adapter && !strategies.has('single-throttle')),
       __HAS_PAIRS__: String(strategies.has('paired-throttle')),
@@ -24,7 +30,7 @@ async function bundle(input, name, {items=all, minify=false, staged=false}={}) {
     } },
     plugins:adapter?[{name:'selected-builds',load(id){
       if(id.replaceAll('\\','/').endsWith('/adapters/build-data.ts'))return buildData(items);
-    }}]:[],
+    }}]:modern?[pressurePlugin]:[],
     input, write: false, platform: 'browser', tsconfig: false,
     output: { format:'iife', comments:false, minify:minify || staged ? {mangleProps:{include:privateKeys}} : false, name, exports: 'default' },
   });
@@ -48,14 +54,14 @@ const assets=['chrome','firefox'].map(browser=>({browser,relativeDest:'journal.j
 for (const browser of ['chrome','firefox']) {
   const routes=groups.filter(g=>g.browser===browser);
   const catalog=routes.flatMap(g=>g.items.map(({policy,contract})=>({
-    ...policy,ceiling:contract.allowedDelaysMs[1]===1000?undefined:contract.allowedDelaysMs[1],
+    ...policy,benefit:contract.benefit,ceiling:contract.allowedDelaysMs[1]===1000?undefined:contract.allowedDelaysMs[1],
   })));
   const origins=new Set(routes.map(g=>g.origin));
   for(const route of passiveRoutes) if(route.browser===browser)origins.add(route.origin);
   await writeFile('.generated/'+prefix+browser+'-origins.json',JSON.stringify([...origins]));
-  await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const grant = p => p.approval;export const policies = ' +
+  await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const serviceEffects = '+catalog.some(p=>p.benefit)+';export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
-      reviewed:p.reviewed,ceiling:p.ceiling,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
+      reviewed:p.reviewed,benefit:p.benefit,ceiling:p.ceiling,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
     (routes.some(g=>g.items.some(i=>i.contract.route==='gemini-locale')) ?
       (catalog.some(p=>p.scope==='conversation') ? ";export {routeKey} from '../adapters/routes.ts'" :
         ";export {geminiRoute as routeKey} from '../adapters/preview-route.ts'") : catalog.some(p => p.scope === 'conversation')

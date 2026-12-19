@@ -5,7 +5,7 @@ import { apply, type Call, type Hooks, type Method } from './hooks.ts';
 import type { Meter } from './estimator.ts';
 
 declare const __IDB_ONLY__: boolean;
-export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure, record, fingerprint, lightTime, stringSet }: Meter,
+export function installWeb(stats: Snapshot, { hook, replace, gate }: Hooks, { measure, record, fingerprint, lightTime, stringSet }: Meter,
   { pause, storageError, webKey, webCommit }: PolicyHandle, now: () => number, log: Journal) {
   function storage(key: 'localStorage' | 'sessionStorage') {
     try { return window[key]; } catch { return undefined; }
@@ -33,8 +33,11 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
           typeof args[0] === 'string' && typeof args[1] === 'string') {
         try { equal = apply(getItem, receiver, [args[0]]) === args[1]; } catch { /* skip comparison */ }
       }
+      const clock = !__IDB_ONLY__ && matched && method==='sets' && gate && 'sync' in gate && typeof gate.sync==='function' ? gate.sync : undefined;
+      const start=clock ? now() : 0;
       try {
         const result = apply(target, receiver, args);
+        const elapsed=clock ? now()-start : 0;
         row.succeeded++;
         if (t) t.completed++;
         if (matched && method!=='sets') pause('reset');
@@ -58,7 +61,7 @@ export function installWeb(stats: Snapshot, { hook, replace }: Hooks, { measure,
                 else if(!equal)draft.targetBytes+=bytes;
               }
               if(typeof args[1]!=='string') pause('schema');
-              else webCommit?.(bytes);
+              else { webCommit?.(bytes); clock?.(elapsed); }
             }
             if (t && segment) {
               if (bytes === undefined) { t.unknown++; t.completedUnknown++; }

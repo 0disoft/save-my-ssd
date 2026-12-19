@@ -53,6 +53,7 @@ export function activity(writer:()=>string) {
   const observed=new WeakSet<IDBRequest>();
   const transactions=new WeakSet<IDBTransaction>();
   return {
+    idle:()=>!outstanding,
     invoke(call:()=>unknown,run:number,fail:()=>void) {
       if(outstanding>=16){fail();call();return;}
       outstanding++;
@@ -80,7 +81,11 @@ export function activity(writer:()=>string) {
 
 export const createLiveChat:Factory=(stats,hooks,now)=>{
   const lanes=draftLanes();
+  const links=activity(lanes.writer);
   const runtime=createDraftRuntime(stats,hooks,now,draftUrl,
-    lanes,undefined,activity(lanes.writer),hooks.gate?.maximum);
-  return {...runtime,comparable:()=>false};
+    lanes,undefined,links,hooks.gate?.maximum);
+  // Only a drained adaptive session can contribute to aggregate comparisons.
+  // Never treat asynchronous liveness as a receipt for an individual edit.
+  const gate: (typeof hooks.gate & {samples?:number}) | undefined=hooks.gate;
+  return {...runtime,comparable:()=>gate?.samples===stats.pilot.writes && !stats.pilot.pending && links.idle()};
 };
