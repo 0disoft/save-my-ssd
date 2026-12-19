@@ -1,6 +1,6 @@
 import {buildState,signatureId} from './build-selection.mjs';
 import { gaps } from './trials.mjs';
-import {services,pairedService,pairedRoute,geminiService,geminiCandidate} from '../core/catalog.ts';
+import {geckoCatalog,services,pairedService,pairedRoute,geminiService,geminiCandidate} from '../core/catalog.ts';
 import { readFileSync } from 'node:fs';
 import { hash } from './sources.mjs';
 import { conversationUrl, routeKey } from '../adapters/conversation.ts';
@@ -37,7 +37,7 @@ export function fingerprint({policy:p,runtime,factory,signatures,contract},legac
     for(const path of ['core/runtime.ts','core/journal.ts','observers/estimator.ts','observers/web-storage.ts',
       'scripts/engine.mjs','scripts/compact.mjs','scripts/policies.mjs','scripts/build-selection.mjs'])files.add(path);
     if(contract.benefit)for(const path of ['core/draft-pressure.ts','core/impact.ts','core/history-limits.ts'])files.add(path);
-    if(p.channel==='stable' && ['paired-throttle','debounce'].includes(contract.strategy))files.add('scripts/trials.mjs');
+    if(p.channel==='stable' && (p.browser==='firefox' || ['paired-throttle','debounce'].includes(contract.strategy)))files.add('scripts/trials.mjs');
     if(p.channel==='preview')files.add('adapters/preview-route.ts');
   }
   const code = [...files].map(file => [file,hash(readFileSync(file,'utf8').replaceAll('\r',''))]);
@@ -74,15 +74,19 @@ export function plan(bindings) {
     if (p.enabled !== true) throw Error('Missing activation state');
     const url = new URL(p.url);
     const conversation = p.url === conversationUrl && p.scope === 'conversation';
+    const gecko=geckoCatalog.bindings.find(b=>grant(b.policy)===grant(p));
+    if(gecko && (p.channel!=='stable' || p.reviewed!==gecko.policy.reviewed ||
+      p.evidence!==gecko.policy.evidence || !signatures?.length))
+      throw Error('Missing Firefox route evidence');
     const paired=binding.contract?.strategy==='paired-throttle';
     if(paired && (grant(p)!==grant(pairedRoute.policy) || p.channel!=='stable' ||
       p.evidence!==pairedRoute.policy.evidence || p.reviewed!==pairedRoute.policy.reviewed))
       throw Error('Invalid paired route evidence');
     const gemini=binding.contract?.strategy==='debounce';
-    if(gemini && (grant(p)!==grant(geminiCandidate.policy) || p.channel!=='stable' ||
+    if(gemini && !gecko && (grant(p)!==grant(geminiCandidate.policy) || p.channel!=='stable' ||
       p.evidence!==geminiCandidate.policy.evidence || p.reviewed!==geminiCandidate.policy.reviewed))
       throw Error('Invalid Gemini route evidence');
-    const service = paired ? pairedService : gemini ? geminiService : services.get(url.origin);
+    const service = gecko ? geckoCatalog.services.get(url.origin) : paired ? pairedService : gemini ? geminiService : services.get(url.origin);
     if (!service) throw Error('Unknown policy route');
     const expected = service.resolve(p);
     timingTuple(service.contract,false,binding);
@@ -131,7 +135,13 @@ export function timingTuple(c,preview=false,binding) {
     binding.factory!=='createLiveChat' || grant(binding.policy)!==grant(pairedRoute.policy) ||
     !reviewedBuilds(binding) || gaps(binding).length))
     throw Error('Unqualified paired timing strategy');
-  if (binding && !preview && c.strategy==='debounce' && (c!==geminiService.contract ||
+  const gecko=binding?.policy.browser==='firefox' && binding?.runtime==='adapters/gecko-live.ts';
+  if (gecko && !preview){
+    const candidate=geckoCatalog.bindings.find(b=>grant(b.policy)===grant(binding.policy));
+    if(!candidate || c!==candidate.contract || c!==binding.contract || candidate.factory!==binding.factory ||
+       !reviewedBuilds(binding) || gaps(binding).length)throw Error('Unqualified Firefox timing evidence');
+  }
+  if (binding && !gecko && !preview && c.strategy==='debounce' && (c!==geminiService.contract ||
     binding.contract!==c || binding.factory!=='createLiveGemini' || grant(binding.policy)!==grant(geminiCandidate.policy) ||
     !reviewedBuilds(binding) || gaps(binding).length))
     throw Error('Unqualified Gemini timing strategy');
@@ -170,7 +180,7 @@ export function timingTuple(c,preview=false,binding) {
   return tuple;
 }
 export function entry(items, preview = false) {
-  if(!preview && items.some(b=>['paired-throttle','debounce'].includes(b.contract.strategy))){
+  if(!preview && items.some(b=>b.runtime==='adapters/gecko-live.ts'||['paired-throttle','debounce'].includes(b.contract.strategy))){
     if(items.some(b=>!b.policy.enabled))throw Error('Disabled route');
     plan(items);
   }

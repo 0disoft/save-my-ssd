@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { firefox } from 'playwright';
 
-export async function openFirefox(t, installed = true, previous) {
+export async function openFirefox(t, installed = true, previous, executable = process.env.FIREFOX_BIN || firefox.executablePath()) {
   const profile = await mkdtemp(join(tmpdir(), 'sms-ff-'));
   const uuid = randomUUID();
   const id = 'save-my-ssd@save-my-ssd.local';
@@ -25,7 +25,7 @@ export async function openFirefox(t, installed = true, previous) {
   };
   await writeFile(join(profile, 'user.js'), Object.entries(prefs).map(([k,v]) =>
     'user_pref(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + ');').join('\n'));
-  const proc = spawn(process.env.FIREFOX_BIN || firefox.executablePath(),
+  const proc = spawn(executable,
     ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', '0', 'about:blank'],
     { windowsHide: true, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
   let socket;

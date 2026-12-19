@@ -1,3 +1,4 @@
+import {geckoChatRules,geckoGeminiRules} from '../adapters/gecko-live.ts';
 import {liveRules} from '../adapters/live-chat.ts';
 import {geminiContract,geminiRules} from '../adapters/live-gemini.ts';
 import { chatRuntime, chatContract } from '../adapters/chatgpt-contract.ts';
@@ -106,6 +107,22 @@ export const geminiService: Service = {
 };
 export const geminiCandidate = catalog([['https://gemini.google.com',geminiService]]).bindings[0]!;
 
+const firefoxReview = {browser:'firefox',reviewed:'2026-12-19',revision:'1',
+  channel:'stable',evidence:'benchmarks/firefox-v1.76.md'} as const;
+const firefoxDependencies=['adapters/firefox-runtime.ts','adapters/live-gemini.ts','adapters/preview-route.ts'];
+export const geckoCatalog = catalog([
+  ['https://chatgpt.com',{
+    contract:{...chatContract,dependencies:[...chatContract.dependencies,...firefoxDependencies]},
+    resolve:()=>({factory:'createGeckoChat',runtime:'adapters/gecko-live.ts'}),rules:()=>geckoChatRules,
+    routes:[{...draftPolicy,...firefoxReview,id:'gecko-chat',storage:'indexedDB',risk:'observed'}],
+  }],
+  ['https://gemini.google.com',{
+    contract:{...gemini.contract,dependencies:firefoxDependencies},
+    resolve:()=>({factory:'createGeckoGemini',runtime:'adapters/gecko-live.ts'}),rules:()=>geckoGeminiRules,
+    routes:[{...geminiPolicy,...firefoxReview,id:'gecko-gemini'}],
+  }],
+]);
+
 const matrix = deployments([
   ['https://chatgpt.com', {
     release: {
@@ -129,10 +146,18 @@ export function selectRelease(legacy: typeof matrix.release.bindings, review?: u
   const chat = review ? [...legacy.filter(b=>b.policy!==draftPolicy), {...pairedRoute,review}] : legacy;
   return geminiReview ? [...chat,{...geminiCandidate,review:geminiReview}] : chat;
 }
-export const bindings = selectRelease(matrix.release.bindings);
+export function selectGecko(reviews:ReadonlyMap<string,unknown>){
+  return geckoCatalog.bindings.flatMap(b=>{
+    const review=reviews.get(grant(b.policy));
+    return review ? [{...b,review}] : [];
+  });
+}
+// Only explicitly reviewed Gecko dossiers may enter the package plan.
+const geckoReviews = new Map<string,unknown>();
+export const bindings = [...selectRelease(matrix.release.bindings),...selectGecko(geckoReviews)];
 export const previewCatalog = matrix.preview;
 export const reviewBindings = [...bindings, ...previewCatalog.bindings,
-  ...[pairedRoute,geminiCandidate].filter(route=>!bindings.some(b=>b.policy===route.policy))
+  ...[pairedRoute,geminiCandidate,...geckoCatalog.bindings].filter(route=>!bindings.some(b=>b.policy===route.policy))
     .map(route=>({...route,channel:'candidate' as const,policy:{...route.policy,enabled:false}}))];
 // Preserve SPA diagnosis on browsers without an approved optimizer.
 export const passiveRoutes = [{browser:'firefox', origin:new URL(draftPolicy.url).origin, strategy:'observe-only'}] as const;

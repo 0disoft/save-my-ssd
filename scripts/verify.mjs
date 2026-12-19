@@ -20,6 +20,7 @@ try {
   npm('run', 'check');
   npm('test'); // pretest builds both packages from this clean directory
   npm('run', 'audit:packages');
+  npm('run','review:gecko');
   npm('run','test:preview');
   execFileSync(process.execPath,['benchmarks/archive-trial.mjs','--fixture'],{cwd,stdio:'inherit',windowsHide:true});
   npm('run','review:fixture');
@@ -35,7 +36,7 @@ try {
   if (paired) npm('run', 'installed:paired');
   const target = join('.output', 'verified', base);
   mkdirSync(target, { recursive: true });
-  for (const suffix of ['draft-preview.zip','preview.json','modified-fixture.json','review-fixture.json',...(attended?['unmodified.json']:[]),'chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
+  for (const suffix of ['draft-preview.zip','preview.json','modified-fixture.json','review-fixture.json','gecko-lifecycle.json',...(attended?['unmodified.json']:[]),'chrome.zip', 'firefox.zip', 'sources.zip', 'sha256.txt', 'performance.json', 'sizes.json', ...(paired ? ['paired.json'] : [])]) {
     const name = base + '-' + suffix;
     cpSync(join(cwd, '.output', name), join(target, name));
   }

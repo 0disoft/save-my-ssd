@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {geckoCatalog,bindings,grant,previewCatalog,selectGecko} from '../core/catalog.ts';
+import {gaps,geckoTransitions} from '../scripts/trials.mjs';
+import {entry,plan} from '../scripts/policies.mjs';
+import {include,compare} from '../core/impact.ts';
+
+for(const candidate of geckoCatalog.bindings){
+  const {policy,contract}=candidate;
+  test(policy.id+' isolates the Firefox channel and refuses fixtures and unverified routes',()=>{
+    assert.equal(policy.browser,'firefox');
+    assert.equal(candidate.signatures.length,0);
+    assert.ok(gaps(candidate).includes('no-live-build'));
+    if(policy.storage==='indexedDB')assert.ok(gaps(candidate).includes('gecko-close-unresolved'));
+    assert.ok(gaps(candidate).includes('gecko-transitions'));
+    assert.equal(bindings.some(b=>b.policy.enabled && b.policy.browser==='firefox'),false);
+    const preview=previewCatalog.bindings.find(b=>b.policy.url===policy.url);
+    assert.deepEqual(selectGecko(new Map([[grant(preview.policy),{}]])),[]);
+    const selected=selectGecko(new Map([[grant(policy),{}]]));
+    assert.equal(selected.length,1);
+    assert.throws(()=>entry(selected),/Firefox route evidence/);
+    assert.throws(()=>plan([{...candidate,signatures:preview.signatures}]),/Firefox timing evidence/);
+  });
+
+  test(policy.id+' requires exact independent transition receipts including late reads',()=>{
+    const clean={trials:3,adjustedTrials:3,restored:3,lateMatches:3,mismatches:0,pending:0,limited:0};
+    const row={engine:'firefox',browserVersion:'162',source:'live',install:'unmodified',
+      completion:contract.completion,background:clean,close:clean,reload:clean,back:clean,
+      account:clean,tabs:clean,syncRead:clean,delete:clean,clear:clean};
+    assert.ok(geckoTransitions(row,contract));
+    for(const patch of [{engine:'chrome'},{source:'fixture'},{source:'guest'},{completion:null},
+      {background:{...clean,limited:1}},{back:{...clean,restored:2}},{close:{...clean,lateMatches:2}},
+      {reload:{...clean,adjustedTrials:0}},{account:{...clean,mismatches:1}},{tabs:{...clean,pending:1}}])
+      assert.ok(!geckoTransitions({...row,...patch},contract));
+    if(policy.storage==='localStorage')for(const key of ['syncRead','delete','clear'])
+      assert.ok(!geckoTransitions({...row,[key]:undefined},contract));
+  });
+
+  test(policy.id+' recovered limited reports never contribute efficacy samples',()=>{
+    const totals={calls:12,completed:12,failures:0,limited:1,paused:0,lightSessions:1,
+      pilotSessions:1,adjusted:3,durationMs:30000,repeats:0};
+    const extra={inputs:20,requests:12,writes:12,failed:0,targetBytes:10000,missing:0,idle:0};
+    const row=include(undefined,totals,extra,policy);
+    assert.deepEqual(row.groups,{});
+    assert.equal(Object.values(row.targets)[0].incomplete,1);
+    assert.equal(compare([row,row,row],policy,'',false,true).reliable,false);
+  });
+}

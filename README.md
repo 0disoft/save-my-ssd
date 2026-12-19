@@ -2,7 +2,9 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-**v1.75 적용 범위** · [ChatGPT 이중 타이머](benchmarks/paired-v1.73.md)와 [Gemini 초안 조정](benchmarks/gemini-v1.74.md)은 정식 승인 대기 중입니다. 팝업의 ‘조정 후 저장 확인’은 해당 탭에서 조정한 예약의 저장 완료를 뜻합니다. 저장량 감소율은 별도 비교 시험에서만 확인합니다.
+**v1.76 적용 범위** · [Firefox 검증 결과](benchmarks/firefox-v1.76.md) 기준으로 Firefox는 두 서비스 모두 진단만 지원합니다.
+
+**Chrome** · [ChatGPT 이중 타이머](benchmarks/paired-v1.73.md)와 [Gemini 초안 조정](benchmarks/gemini-v1.74.md)은 정식 승인 대기 중입니다. 팝업의 ‘조정 후 저장 확인’은 해당 탭에서 조정한 예약의 저장 완료를 뜻합니다. 저장량 감소율은 별도 비교 시험에서만 확인합니다.
 
 **두 서비스 자동 조정 시험판** · `npm run test:preview`로 Chrome용 Draft Preview를 빌드합니다. 확장 관리 화면에서 `.output/preview/chrome-mv3`를 로드하고, ChatGPT와 Gemini의 새 채팅에서 각각 팝업의 **새 채팅 자동 조정 허용**을 누른 뒤 새로고침하세요. 기존 Save My SSD와 동시에 실행하지 마세요. 사이트별 권한은 별도로 요청하며, 강제 종료 시 최근 입력을 잃을 수 있습니다. v1.74 시험판에서 업데이트할 때는 두 서비스의 조정을 다시 허용해야 합니다.
 
@@ -16,7 +18,7 @@ v1.68에서 ChatGPT 새 채팅의 저장 완료 횟수를 두 번 확인했습�
 
 v1.67 시험판에 Gemini 새 채팅 빌드를 추가했습니다. Ego Lite에서 불규칙 입력 두 쌍의 저장 호출은 합계 14회에서 5회로 줄었습니다. 빠른 연속 입력은 기본과 조정 모두 1회였습니다. [실측 조건과 한계](benchmarks/gemini-v1.67.md)
 
-**v1.75.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.76.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 

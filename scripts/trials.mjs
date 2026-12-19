@@ -23,6 +23,19 @@ export function paired(row) {
   return before===row.before && after===row.after && row.failureDelta===0 &&
     wins*5>=pairs.length*4 && cpu<=0 && written<0;
 }
+// Each transition must have exercised a real pending adjustment, with
+// matching fresh and delayed reads. Restored partial summaries do not count.
+export function geckoTransitions(row,contract){
+  const clean=sample=>count(sample?.trials) && sample.trials>0 && sample.mismatches===0 &&
+    sample.pending===0 && sample.limited===0 && sample.lateMatches===sample.trials;
+  return row?.engine==='firefox' && row.source==='live' && row.install==='unmodified' &&
+    row.completion===contract.completion && !!row.browserVersion &&
+    ['background','reload','back','close'].every(key=>clean(row[key]) &&
+      row[key].adjustedTrials===row[key].trials && row[key].restored===row[key].trials) &&
+    clean(row.tabs) && clean(row.account) &&
+    (contract.storage!=='localStorage'||['syncRead','delete','clear'].every(key=>clean(row[key])));
+}
+
 export function gaps(binding) {
   const live=binding.signatures.filter(s=>!s.assetBase?.includes('/test-fixture/'));
   const out=[];
@@ -34,6 +47,11 @@ export function gaps(binding) {
     if(!rows.every(verifiedCost))out.push('paired-cost');
     if(!rows.every(r=>installedTrial(r,binding.review)))out.push('installed-provenance');
   }
+  if(binding.policy?.browser==='firefox' && (!Array.isArray(rows)||!rows.length ||
+     !rows.every(r=>geckoTransitions(r,binding.contract))))out.push('gecko-transitions');
+  // A pending write was lost in the v1.76 stock Firefox close rehearsal.
+  // A later green run cannot clear this incident automatically.
+  if(binding.factory==='createGeckoChat')out.push('gecko-close-unresolved');
   const strategy=binding.contract?.strategy;
   if(strategy==='debounce'||strategy==='paired-throttle'){
     const checks=Array.isArray(rows)&&rows.length?rows:[null];
