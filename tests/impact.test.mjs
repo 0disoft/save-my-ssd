@@ -81,6 +81,33 @@ test('safety denominators include failed, paused and unresolved runs without mix
   }
 });
 
+test('draft warning stops adaptive timing only at the exact request, failure and rate thresholds', () => {
+  function add(row, timing, [requests, failed, pending = 0]) {
+    const totals = { ...(timing ? pilot : monitor), indexedDB: requests, calls: requests,
+      completed: requests - failed - pending, failures: failed };
+    const evidence = { ...normal, requests, writes: totals.completed, failed };
+    assert.ok(validExtra(evidence, totals));
+    return include(row, totals, evidence, draftPolicy);
+  }
+  for (const [before, after, warning] of [
+    [[20, 0], [20, 2], true],
+    [[19, 0], [20, 2], false],
+    [[20, 0], [19, 2], false],
+    [[20, 0], [20, 1], false],
+    [[20, 0, 1], [20, 2], false],
+    [[20, 0], [20, 2, 1], false],
+    // 1/50 vs 3/100 is exactly one percentage point. One more success falls below it.
+    [[50, 1], [100, 3], true],
+    [[50, 1], [101, 3], false],
+    [[20, 1], [100, 3], false],
+  ]) {
+    const row = add(add(undefined, false, before), true, after);
+    const result = comparePolicy([row], draftPolicy, '', false, true);
+    assert.deepEqual([result.warnings, result.verdict, result.limit],
+      warning ? [1, 'warning', 0] : [0, 'insufficient', 1000], JSON.stringify({before, after}));
+  }
+});
+
 test('policy verdict requires ten matches, three days and complete outcomes for the current grant', () => {
   function paired(n, writes = 12) {
     let row;
