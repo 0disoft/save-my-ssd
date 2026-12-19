@@ -136,6 +136,7 @@ async function load(all = false) {
   void usage();
 }
 
+let nextNotice = '';
 async function changeHistory(action: 'enable' | 'disable' | 'clear') {
   if (action !== 'enable' && !confirm(labelText('clearPrompt'))) {
     renderHistory();
@@ -145,9 +146,11 @@ async function changeHistory(action: 'enable' | 'disable' | 'clear') {
   try {
     if (!await browser.runtime.sendMessage({ type: 'history', action })) throw Error();
     await load();
-    if (action === 'enable') location.hash = 'activity';
-    notice(action === 'enable' ? labelText('enabled') :
-      labelText('history-deleted'));
+    const message = labelText(action === 'enable' ? 'enabled' : 'history-deleted');
+    if (action === 'enable' && location.hash !== '#activity') {
+      nextNotice = message;
+      location.hash = 'activity';
+    } else notice(message);
   } catch { renderHistory(); error(); }
   finally { enabled.disabled = false; }
 }
@@ -201,7 +204,8 @@ async function init() {
       if (link.hash === (stats ? '#activity' : '#settings')) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    notice('');
+    notice(stats ? nextNotice : '');
+    nextNotice = '';
     window.scrollTo(0, 0);
   }
   navigate();

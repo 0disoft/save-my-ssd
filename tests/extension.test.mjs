@@ -358,6 +358,13 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
     await options.locator('#sites p').waitFor();
     await options.locator('#enabled').check();
     await options.locator('#history').waitFor();
+    assert.equal(await options.locator('#notice').innerText(), 'New sessions will be recorded.');
+    await options.locator('nav a[href="#settings"]').click();
+    await options.locator('#settings').waitFor();
+    assert.equal(await options.locator('#notice').textContent(), '');
+    await options.locator('nav a[href="#activity"]').click();
+    await options.locator('#history').waitFor();
+    assert.equal(await options.locator('#notice').textContent(), '');
     await options.evaluate(() => {
       window.changes = 0;
       chrome.storage.onChanged.addListener(changes => {
