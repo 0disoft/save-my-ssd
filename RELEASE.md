@@ -112,7 +112,38 @@ Chrome 웹 스토어 제출은 별도 승인 후 진행합니다. Draft Preview�
 
 ## Firefox 비공개 서명 자동화
 
-### 다른 Windows PC로 이전하거나 포맷 후 복구
+### 기본 실행 환경
+
+GitHub Actions의 `.github/workflows/firefox-sign.yml`이 정식 릴리스 게시 시 실행됩니다.
+어느 기기에서든 배포할 수 있으며 배포 PC의 로그인 상태나 로컬 키에 의존하지 않습니다.
+저장소 Actions 시크릿 `AMO_JWT_ISSUER`, `AMO_JWT_SECRET`을 사용합니다.
+키를 갱신한 뒤에는 수동 실행에서 v1.78.0과 verify_only를 선택해 확인하세요.
+
+태그는 `vX.Y.Z` 형식으로 지정하고 게시 전에 `save-my-ssd-X.Y.Z-firefox.zip`과
+`save-my-ssd-X.Y.Z-sources.zip`을 첨부하세요. 두 파일은 같은 검증 결과에서 가져옵니다.
+빌드 환경이 바뀌면 `.github/firefox/sign.py`의 심사용 빌드 안내도 갱신하세요.
+
+기존 확장 ID로 비공개 배포(unlisted)만 요청합니다. 소스 ZIP도 Mozilla에 전송됩니다.
+승인 후 원본과 서명본을 대조하고 `save-my-ssd-X.Y.Z-firefox.xpi`를 추가합니다.
+기존 XPI를 덮어쓰지 않습니다.
+
+예약 검사는 최근 릴리스 100개 중
+v1.78.0 이후 XPI가 없는 정식 버전을 다시 확인합니다. 승인 지연 시에도
+제출된 버전을 재사용합니다.
+
+Actions는 릴리스 게시 시 최대 10분간 승인을 기다리고 매시간 누락분을 확인합니다.
+수동 실행에서 태그를 지정하면 기본값으로 기존 XPI만 검증합니다.
+누락된 버전을 제출하거나 서명본을 다시 가져오려면 verify_only를 끄세요.
+
+### 비상용 Windows 서명 작업
+
+GitHub Actions를 사용할 수 없는 경우에만 아래 절차를 따릅니다. 먼저 GitHub의
+Firefox unlisted signing 워크플로를 비활성화하고 진행 중인 작업이 끝났는지 확인하세요.
+기존에 등록해 둔 작업이 비활성 상태라면 `Enable-ScheduledTask -TaskName SaveMySSD-Signing`으로
+다시 켤 수 있습니다. Actions로 복귀할 때는 로컬 서명 작업을 먼저 중지하세요.
+브라우저 설치본을 갱신하는 `SaveMySSD-Updates`는 별개입니다.
+
+#### 다른 Windows PC로 이전하거나 포맷 후 복구
 
 어느 기기에서 릴리스를 게시해도 됩니다. 서명 작업은 한 기기에서만 실행하세요.
 이전 PC를 계속 사용하는 경우 `Disable-ScheduledTask -TaskName SaveMySSD-Signing`으로
@@ -129,9 +160,9 @@ powershell.exe -NoProfile -File .github\firefox\Install.ps1
 설치기는 v1.78.0 서명본과 GitHub 파일이 일치하는지 확인한 뒤 예약 작업을 등록합니다.
 이 작업은 릴리스 서명 전용이며 브라우저 확장을 설치하지 않습니다.
 
-### 운영 및 키 갱신
+#### 로컬 운영 및 키 갱신
 
-현재는 배포 PC의 Windows 작업 `SaveMySSD-Signing`이 로그인 시와 15분마다
+비상 운영 중에는 배포 PC의 Windows 작업 `SaveMySSD-Signing`이 로그인 시와 15분마다
 정식 GitHub Release를 확인합니다. 이 작업은 Windows 사용자 로그인과 GitHub CLI의
 저장소 쓰기 권한이 필요합니다. Mozilla 키는 해당 Windows 사용자의 DPAPI로 보호합니다.
 키를 등록하거나 갱신할 때는 PowerShell에서 아래 명령을 실행합니다.
@@ -144,26 +175,4 @@ Get-Content "$dir\signing.log" -Tail 10
 
 로컬 실행기는 `.github/firefox/sign.py`의 검증된 사본을 사용합니다. 서명 로직을 수정한 뒤에는
 테스트를 통과한 파일을 위 디렉터리에 복사하고 `Run.ps1 -Verify`로 v1.78.0을 대조합니다.
-PC가 꺼져 있으면 다음 로그인 시 재개됩니다. GitHub Actions 실행 한도 문제로
-`.github/workflows/firefox-sign.yml`은 비활성화해 두었습니다.
-
-태그는 `vX.Y.Z` 형식으로 지정하고 게시 전에 `save-my-ssd-X.Y.Z-firefox.zip`과
-`save-my-ssd-X.Y.Z-sources.zip`을 첨부하세요. 두 파일은 같은 검증 결과에서 가져옵니다.
-빌드 환경이 바뀌면 `.github/firefox/sign.py`의 심사용 빌드 안내도 갱신하세요.
-
-기존 확장 ID로 비공개 배포(unlisted)만 요청합니다. 소스 ZIP도 Mozilla에 전송됩니다.
-승인 후 원본과 서명본을 대조하고 `save-my-ssd-X.Y.Z-firefox.xpi`를 추가합니다.
-기존 XPI를 덮어쓰지 않습니다.
-
-예약 검사는 최근 릴리스 100개 중
-v1.78.0 이후 XPI가 없는 정식 버전을 다시 확인합니다. 승인 지연 시에도
-제출된 버전을 재사용합니다.
-
-### GitHub Actions로 전환할 때
-
-실행 한도 문제를 해결하고 Mozilla 개발자 계정에서 발급한 JWT issuer와 secret을
-저장소 Actions 시크릿 `AMO_JWT_ISSUER`, `AMO_JWT_SECRET`에 등록합니다.
-중복 제출을 피하려면 로컬 서명 작업을 중지한 후 워크플로를 활성화합니다.
-Actions는 릴리스 게시 시 최대 10분간 승인을 기다리고 매시간 누락분을 확인합니다.
-수동 실행에서 태그를 지정하면 기본값으로 기존 XPI만 검증합니다.
-누락된 버전을 제출하거나 서명본을 다시 가져오려면 verify_only를 끄세요.
+PC가 꺼져 있으면 다음 로그인 시 재개됩니다.
