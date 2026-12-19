@@ -132,7 +132,7 @@ async function load(all = false) {
   if (browser.storage.session) {
     const revision = ++errorRevision;
     const saved = await browser.storage.session.get(saveError).catch(() => null);
-    if (revision === errorRevision) id('saveFailure').hidden = !saved?.[saveError];
+    if (saved && revision === errorRevision) id('saveFailure').hidden = !saved[saveError];
   }
   void usage();
 }

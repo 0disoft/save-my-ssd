@@ -677,8 +677,24 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.locator('#oldRows p').count(), 0);
   await page.clock.setFixedTime(date);
   assert.equal(await page.evaluate(() => window.dailyReads), 0);
+  await page.evaluate(() => {
+    window.update({'v1:saveError': {newValue:true}}, 'session');
+    const session = window.browser.storage.session;
+    const read = session.get;
+    session.get = async key => {
+      if (key !== 'v1:saveError') return read(key);
+      session.get = read;
+      window.warningReadFailed = true;
+      throw Error('session unavailable');
+    };
+  });
+  assert.equal(await page.locator('#saveFailure').isVisible(), true);
   await page.locator('nav a[href="#activity"]').click();
   await page.locator('#ranking strong').waitFor();
+  assert.equal(await page.evaluate(() => window.warningReadFailed), true);
+  assert.equal(await page.locator('#saveFailure').isVisible(), true);
+  await page.evaluate(() => window.update({'v1:saveError': {oldValue:true}}, 'session'));
+  assert.equal(await page.locator('#saveFailure').isVisible(), false);
   await page.locator('#totals summary').click();
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
   assert.equal(await page.locator('#rows tr').count(), 0);
