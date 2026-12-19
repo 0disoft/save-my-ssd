@@ -1,16 +1,16 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { chromium } from 'playwright';
 import { base, hash } from '../../scripts/sources.mjs';
+import { checkedArchive, checksums, finishDistribution } from '../../scripts/distribution.mjs';
 
 const directory = process.argv[2] ?? join('.output', 'verified', base);
-const checks = readFileSync(join(directory, base + '-sha256.txt'), 'utf8').split(/\r?\n/);
+const checks = checksums(directory);
 const files = {};
 for (const browser of ['Chrome', 'Firefox']) {
   const name = base + '-' + browser.toLowerCase() + '.zip';
-  const bytes = readFileSync(join(directory, name));
-  if (!checks.includes(hash(bytes) + '  ' + name)) throw Error('Checksum mismatch: ' + name);
+  const { bytes } = checkedArchive(directory, name, checks);
   for (const [path, data] of Object.entries(unzipSync(bytes))) {
     if (path.includes('..') || /[:\\]/.test(path) || path.startsWith('/')) throw Error(path);
     files[browser + '/' + path] = data;
@@ -33,22 +33,4 @@ files['checks.json'] = strToU8(JSON.stringify({
 const target = join(process.argv[2] ?? '.output', base + '-windows.zip');
 writeFileSync(target, zipSync(files, { level: 9, mtime: new Date(2000, 0, 1) }));
 console.log(hash(readFileSync(target)), target);
-if (process.argv[2]) {
-  const store = join(directory, 'chrome-web-store');
-  mkdirSync(store, { recursive:true });
-  const chrome = base + '-chrome.zip';
-  cpSync(join(directory, chrome), join(store, chrome));
-  const sums = {};
-  for (const suffix of ['chrome','firefox','sources','windows']) {
-    const name = base + '-' + suffix + '.zip';
-    sums[name] = hash(readFileSync(join(directory, name)));
-    const copy = suffix === 'chrome' ? store : join(directory, 'mozilla');
-    if (suffix !== 'windows' && (hash(readFileSync(join(copy, name))) !== sums[name] ||
-        !checks.includes(sums[name] + '  ' + name))) throw Error('Staging mismatch: ' + name);
-  }
-  writeFileSync(join(store, 'SHA256SUMS'), sums[chrome] + '  ' + chrome + '\n');
-  for (const file of ['PRIVACY.md','RELEASE.md']) cpSync(file, join(store, file));
-  writeFileSync(join(directory, 'distribution.json'), JSON.stringify({
-    release: base, chrome: 'not-submitted', firefox: 'unsigned', sha256: sums,
-  }, null, 2) + '\n');
-}
+if (process.argv[2]) finishDistribution(directory, checks);
