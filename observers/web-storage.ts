@@ -114,6 +114,7 @@ export function installWeb(stats: Snapshot, { hook, replace, gate }: Hooks, { me
         try { result = put(key, value); }
         catch (error) {
           row.failed++;
+          record(area);
           pause(storageError(error));
           throw error;
         }

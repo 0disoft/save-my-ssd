@@ -152,6 +152,35 @@ for (const engine of [chromium, firefox]) {
 }
 
 for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' failed string writes break only the affected storage sequence', async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route('**/*', r => r.fulfill({ contentType:'text/html', body:'<main></main>' }));
+    await page.goto('https://notes.example/');
+    await page.evaluate(() => Object.defineProperty(performance, 'now', { value: () => 100 }));
+    await page.evaluate('(' + observe + ')("notes.example","start")');
+    const result = await page.evaluate(() => {
+      localStorage.setItem('draft', 'first');
+      sessionStorage.setItem('draft', 'one');
+      let failure;
+      try { localStorage.setItem(Symbol(), 'bad'); } catch (error) { failure = error.name; }
+      localStorage.setItem('draft', 'next');
+      sessionStorage.setItem('draft', 'two');
+      return { failure, value:localStorage.getItem('draft'),
+        stats:window[Symbol.for('save-my-ssd.observer.v7')](true) };
+    });
+    const { stats } = result;
+    assert.equal(result.failure, 'TypeError');
+    assert.equal(result.value, 'next');
+    assert.ok(isSnapshot(stats));
+    assert.equal(stats.localStorage.failed, 1);
+    assert.equal(stats.traffic.localStorage.repeats, 0);
+    assert.equal(stats.traffic.localStorage.candidates, 0);
+    assert.equal(stats.traffic.sessionStorage.repeats, 1);
+    assert.deepEqual(stats.simulation, [1,3,1,3,1,3,0,0]);
+  });
+
   test(engine.name() + ' simulates independent windows without changing stored values', async t => {
     const browser = await engine.launch();
     t.after(() => browser.close());

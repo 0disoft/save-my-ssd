@@ -2,49 +2,49 @@
 export const previewPins=[
   {
     "signature": "42aacc76aa7e18fc008c3cc51fa9e5eab29d8ba05cf9dcc4d53ec6bd1ca703b5",
-    "build": "a16d91ed0b27191dc5ae4d233c56b234fe0e32feb32d500672216d666946b05a",
+    "build": "edae77a7e2ac2470256928e6d49587f481d8bb51c0e881c42f63e344a9179805",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "10405e4f765631ee39e4679dfc3b84d00014d7cba25699487c4fc88d521b4bf9",
-    "build": "d334bc3edc8fda99a88936f3c0091bc242ec1d760021aba7a7f9e1adfba0bb2e",
+    "build": "4111c090d051a91056a5e8433e4c173a0548a0f501e63055a2200a704cf1b2e9",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "11f66a19b13e6ba996976c141c61c4372e5efe6cfb09d4e1411265967024cbbd",
-    "build": "e6623a0dd82661678d6c1bd4172528d00884322b1e9a04162b6ae076f70c0fd9",
+    "build": "624613228b746533f591806eaf1bb5ef6a2c100d3d4a36a9cc0bcae06f588d31",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "d5fde9fc357a39dba54087f37d815cd56b2efb2fbb96152a8342ab81a7653e45",
-    "build": "841c86d5362ecda457f47b5f5e99001f2e30cc8c60e1423a59d18515e81c7696",
+    "build": "1be852646f8dbb7ad2d10c2f97084050db9072229a911087424146a83cb5c0d4",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "2289334525b65fd38b1f9a6c9a2860db258bfaf8275c513d43b54e1de3167137",
-    "build": "49f551fa7bf4c53ac6352c9f719bbe3feaeff820a744f64e3ad2ca3f09073ef7",
+    "build": "b2f8404ca3a267f4c2bd20e2ad8ab98b19736a5b99dee6754eb73401f654e7fb",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "a6e8de6092ba85b35d7c65c884645d201af6a552d49206295b969cd9551a147e",
-    "build": "2400222e32870cfc527ca0277058ada6c29bec7aaabb338213e2fe3f3c4155fa",
+    "build": "57e285503e625b5b5b1609ace29cf8feac6fe1d34d4fb6a6d1e06ae741d18882",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
   },
   {
     "signature": "91afa2b27d71452643f761aa56614ea437a1e781b7bfbb2568d1a59671cb258e",
-    "build": "146a41d59ce81d8b61fe7168c47d1f34231199a32c144561bb767dd61ee6bcf5",
+    "build": "c162e6bece9a456ea8ab57623e0a7002edaef44274088c5532596b8908df8615",
     "date": "2026-12-17",
     "expires": null,
     "status": "preview"
