@@ -306,6 +306,50 @@ test('a second regression day locks timing even when later receipts dilute the s
   assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
 });
 
+test('retry commits the second warning day, lock and revocation together exactly once', async t => {
+  const origin = 'https://chatgpt.com', approval = grant(draftPolicy);
+  const auto = 'auto:' + origin, lock = 'v1:block:' + approval;
+  const data = { [auto]: { monitoring: 'detailed', grants: [approval] } };
+  const session = fixture(t, data);
+  await setHistory('enable');
+  const now = new Date(), today = day(0, now);
+  const pair = () => [0, 1].map(timing => ({
+    id: crypto.randomUUID(),
+    totals: { ...current, calls: 28, indexedDB: 20, completed: 28 - 2 * timing,
+      failures: 2 * timing, pilotSessions: timing, adjusted: timing },
+    extra: { inputs: 20, idle: 0, requests: 20, writes: 20 - 2 * timing,
+      failed: 2 * timing, targetBytes: 10, missing: 0 },
+  }));
+  const send = (date, reports) => persistBatch(origin + '/', data[consent] + '//', date,
+    true, 'chrome', 1, approval + '@', reports);
+  assert.equal(await send(day(-1, now), pair()), true);
+  assert.equal(data[lock], undefined);
+  const key = 'v1:daily:' + today + ':' + data['v1:origin:' + origin];
+  const local = browser.storage.local, write = local.set;
+  const attempts = [];
+  local.set = async changes => {
+    attempts.push(structuredClone(changes));
+    if (attempts.length === 1) throw Error('quota');
+    return write(changes);
+  };
+  const reports = pair();
+  assert.equal(await send(today, reports), true);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[1], attempts[0]);
+  assert.deepEqual(Object.keys(attempts[1]).sort(), [key, lock, auto].sort());
+  assert.equal(data[lock], 'target');
+  assert.deepEqual(data[auto], { monitoring: 'detailed', grants: [] });
+  assert.equal(data[key].sessions, 2);
+  assert.equal(data[key].calls, 56);
+  assert.equal(data[key].failures, 2);
+  assert.deepEqual(data[key].closed, reports.map(r => r.id));
+  assert.equal(session[saveError], undefined);
+  assert.equal(await send(today, reports), false);
+  assert.deepEqual(reports.map(r => r.accepted), [false, false]);
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(data[key], attempts[1][key]);
+});
+
 test('checkpoint metadata is bounded, independent of v3 counters and safe across session restart', async t => {
   const data = {};
   const session = fixture(t, data);
