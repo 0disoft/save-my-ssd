@@ -1,6 +1,7 @@
 import { id, element, setText } from '../../ui/dom';
 import { activity } from '../../core/activity';
-import { readDaily, sessionId, tracked } from '../../core/daily';
+import { renderQuality } from './quality';
+import { readDaily, sessionId } from '../../core/daily';
 import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
@@ -138,53 +139,6 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
   for (const el of old.values()) el.remove();
 }
 
-let revision = 0;
-async function showSegments(rows: Entry[], sessions: number, unfinished: number) {
-  const current = ++revision;
-  const counts = [sessions - unfinished, 0, unfinished, 0];
-  const cells = id('segments').querySelectorAll('b');
-  cells.forEach(el => el.textContent = '…');
-  const pending = rows.filter(r => tracked(r.item)?.length);
-  if (pending.length) {
-    const data = await browser.storage.session.get(pending.map(r => r.key)).catch(() => null);
-    if (data) await Promise.all(pending.map(async ({ key, item }) => {
-      const tabs = data[key] as Record<string, number>;
-      for (const receipt of tracked(item)!) {
-        const tab = tabs?.[receipt];
-        const live = tab != null && await browser.tabs.sendMessage(tab, receipt, { frameId: 0 }).catch(() => false);
-        if (live === true) counts[1]!++;
-        else counts[3]!++;
-        counts[2]!--;
-      }
-    }));
-  }
-  if (revision === current) cells.forEach((el, i) => el.textContent = number(counts[i]!));
-}
-
-function quality(rows: Entry[], calls: number, failures: number) {
-  let light = 0, sessions = 0, unfinished = 0, limited = 0;
-  let requested = 0, completed = 0, unchanged = 0, untested = 0, unknown = 0;
-  for (const { item } of rows) {
-    const d = item.detail!;
-    requested += item.bytes;
-    completed += d.completed;
-    unchanged += d.unchanged;
-    untested += d.equalityUnknown;
-    unknown += d.completedUnknown;
-    sessions += item.sessions;
-    unfinished += item.partial + Object.keys(item.open).length;
-    light += d.lightSessions;
-    limited += d.limited;
-  }
-  void showSegments(rows, sessions, unfinished);
-  setText('quality', [
-    labelText('totals', size(requested), number(completed), number(calls - failures - completed),
-      number(unchanged), number(untested), number(unknown), number(sessions)),
-    light ? labelText('lightCount', number(light)) : '',
-    limited ? labelText('limitedCount', number(limited)) : '',
-  ].filter(Boolean).join(' · '));
-}
-
 export function renderHistory() {
   enabled.checked = active;
   id('off').hidden = active;
@@ -231,7 +185,7 @@ export function renderHistory() {
   id('empty').hidden = !!ranking.length;
   const expanded = (id('coverage') as HTMLDetailsElement).open;
   const rows = expanded || daily ? view.rows : [];
-  if (expanded) quality(rows, calls, failures);
+  if (expanded) renderQuality(rows, calls, failures, number);
   setText('calls', number(calls));
   setText('bytes', size(bytes));
   setText('failures', number(failures));
