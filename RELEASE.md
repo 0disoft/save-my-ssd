@@ -112,6 +112,25 @@ Chrome 웹 스토어 제출은 별도 승인 후 진행합니다. Draft Preview�
 
 ## Firefox 비공개 서명 자동화
 
+### 다른 Windows PC로 이전하거나 포맷 후 복구
+
+어느 기기에서 릴리스를 게시해도 됩니다. 서명 작업은 한 기기에서만 실행하세요.
+이전 PC를 계속 사용하는 경우 `Disable-ScheduledTask -TaskName SaveMySSD-Signing`으로
+서명을 중지합니다. 새 PC에 Python 3.10 이상과 GitHub CLI를 설치하고
+`gh auth login`으로 저장소 쓰기 권한이 있는 계정에 로그인합니다.
+저장소의 최신 main을 받은 뒤 루트에서 다음을 실행합니다.
+
+```powershell
+powershell.exe -NoProfile -File .github\firefox\Install.ps1
+```
+
+기존 PC의 암호화 파일을 복사할 필요가 없습니다. 입력 창에 해당 확장의 Mozilla 개발자
+계정에서 발급한 JWT issuer와 secret을 입력하세요. 키를 잃었다면 Mozilla에서 다시 발급받으세요.
+설치기는 v1.78.0 서명본과 GitHub 파일이 일치하는지 확인한 뒤 예약 작업을 등록합니다.
+이 작업은 릴리스 서명 전용이며 브라우저 확장을 설치하지 않습니다.
+
+### 운영 및 키 갱신
+
 현재는 배포 PC의 Windows 작업 `SaveMySSD-Signing`이 로그인 시와 15분마다
 정식 GitHub Release를 확인합니다. 이 작업은 Windows 사용자 로그인과 GitHub CLI의
 저장소 쓰기 권한이 필요합니다. Mozilla 키는 해당 Windows 사용자의 DPAPI로 보호합니다.
