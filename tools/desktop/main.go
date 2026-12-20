@@ -1,0 +1,309 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"go/version"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"time"
+)
+
+type config struct {
+	Chrome, Firefox, Profile string
+	Regular                  bool
+}
+
+func exists(p string) bool { _, e := os.Stat(p); return e == nil }
+func flags(iso bool) string {
+	if iso {
+		return "-isolated"
+	}
+	return ""
+}
+func launch(bin string, args ...string) error {
+	c := exec.Command(bin, args...)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	return c.Process.Release()
+}
+func replaceFile(dst string, b []byte, perm os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(dst), "tmp-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(b)
+	ce := f.Close()
+	if err != nil {
+		return err
+	}
+	if ce != nil {
+		return ce
+	}
+	if err = os.Chmod(f.Name(), perm); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), dst)
+}
+func (c config) open(root, browser string) error {
+	switch browser {
+	case "chrome":
+		if c.Regular {
+			return launch(c.Chrome)
+		}
+		return launch(c.Chrome, chromeArgs(filepath.Join(root, "ChromeProfile"), filepath.Join(root, "Chrome"))...)
+	case "firefox":
+		if c.Profile == filepath.Join(root, "FirefoxProfile") {
+			return launch(c.Firefox, "-no-remote", "-profile", c.Profile)
+		}
+		return launch(c.Firefox)
+	}
+	return fmt.Errorf("unknown browser")
+}
+func latest() (release, error) {
+	var r release
+	err := fetchJSON("https://api.github.com/repos/"+repo+"/releases/latest", &r)
+	if err == nil && (!stable.MatchString(r.Tag) || r.Draft || r.Prerelease) {
+		err = fmt.Errorf("invalid public release")
+	}
+	return r, err
+}
+func setupFF(root string, c config, r release, auto bool) error {
+	installed, err := registeredFF(c.Profile)
+	if err != nil {
+		return err
+	}
+	if installed != "" && version.Compare("go"+installed, "go"+r.Tag[1:]) >= 0 {
+		fmt.Println("Firefox active", installed)
+		return nil
+	}
+	if auto && installed == "" {
+		return fmt.Errorf("Firefox extension removed; rerun setup to restore")
+	}
+	file, err := r.packageFile(root, "firefox.xpi")
+	if err != nil {
+		return err
+	}
+	if busy(c.Firefox, c.Profile) {
+		return fmt.Errorf("close Firefox and retry; scheduled updates wait until closed")
+	}
+	if err = os.MkdirAll(c.Profile, 0700); err != nil {
+		return err
+	}
+	if err = installFirefox(c.Firefox, c.Profile, file); err != nil {
+		return err
+	}
+	active, err := registeredFF(c.Profile)
+	if err != nil {
+		return err
+	}
+	if active != r.Tag[1:] {
+		return fmt.Errorf("Firefox active version %q", active)
+	}
+	fmt.Println("Firefox signed and active", active)
+	return nil
+}
+func setupChrome(root string, c config, r release, auto bool) error {
+	folder := filepath.Join(root, "Chrome")
+	profile := filepath.Join(root, "ChromeProfile")
+	prefs := filepath.Join(profile, "Default")
+	if c.Regular {
+		prefs = regularProfile()
+	}
+	id, active := registeredChrome(prefs, folder)
+	expected := r.Tag[1:]
+	var disk manifest
+	data, _ := os.ReadFile(filepath.Join(folder, "manifest.json"))
+	json.Unmarshal(data, &disk)
+	if active == expected && disk.Version == expected {
+		fmt.Println("Chrome active", active)
+		return nil
+	}
+	if version.Compare("go"+disk.Version, "go"+expected) > 0 {
+		return fmt.Errorf("refusing Chrome downgrade")
+	}
+	if !c.Regular && busy(c.Chrome, profile) {
+		return fmt.Errorf("close Chrome for Testing and retry; updates wait until closed")
+	}
+	if c.Regular && auto && id == "" {
+		return fmt.Errorf("check Chrome registration")
+	}
+	if disk.Version != expected {
+		file, err := r.packageFile(root, "chrome.zip")
+		if err != nil {
+			return err
+		}
+		tmp, err := os.MkdirTemp(root, "chrome-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		if err = unpack(file, tmp); err != nil {
+			return err
+		}
+		old := filepath.Join(root, "Chrome.previous")
+		if exists(folder) {
+			if err = os.RemoveAll(old); err != nil {
+				return err
+			}
+			if err = os.Rename(folder, old); err != nil {
+				return err
+			}
+		}
+		if err = os.Rename(tmp, folder); err != nil {
+			if exists(old) {
+				os.Rename(old, folder)
+			}
+			return err
+		}
+	}
+	if c.Regular {
+		if err := activateRegular(c.Chrome, prefs, folder, id, expected, auto); err != nil {
+			return err
+		}
+	} else {
+		if err := refreshChrome(c.Chrome, profile, folder, expected); err != nil {
+			return err
+		}
+	}
+	fmt.Println("Chrome worker active", expected)
+	return nil
+}
+func run() error {
+	iso := flag.Bool("isolated", false, "use separate Firefox and testing profiles")
+	auto := flag.Bool("update", false, "check installed extensions")
+	regular := flag.Bool("regular", false, "use installed Google Chrome (one manual registration)")
+	noOpen := flag.Bool("no-open", false, "do not open browser windows after setup")
+	unschedule := flag.Bool("stop", false, "remove update schedule and shortcuts")
+	open := flag.String("open", "", "open chrome or firefox")
+	flag.Parse()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	root := filepath.Join(home, ".local", "share", "save-my-ssd")
+	if runtime.GOOS == "windows" {
+		root = filepath.Join(os.Getenv("LOCALAPPDATA"), "SaveMySSD", "Public")
+	}
+	if *iso {
+		root += "-isolated"
+	}
+	if err = os.MkdirAll(root, 0700); err != nil {
+		return err
+	}
+	exe := filepath.Join(root, "save-my-ssd"+suffix)
+	if *unschedule {
+		return integrate(root, exe, *iso, true)
+	}
+	settings := filepath.Join(root, "settings.json")
+	var c config
+	if b, err := os.ReadFile(settings); err == nil {
+		if err = json.Unmarshal(b, &c); err != nil {
+			return err
+		}
+	} else if *auto || *open != "" {
+		return err
+	}
+	if *open != "" {
+		if err = prepareRuntime(root); err != nil {
+			return err
+		}
+		return c.open(root, *open)
+	}
+	lock := filepath.Join(root, "install.lock")
+	if st, e := os.Stat(lock); e == nil && time.Since(st.ModTime()) > 30*time.Minute {
+		os.Remove(lock)
+	}
+	if err = os.Mkdir(lock, 0700); err != nil {
+		return err
+	}
+	defer os.Remove(lock)
+	if *auto {
+		log, err := os.OpenFile(filepath.Join(root, "updates.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			return err
+		}
+		os.Stdout = log
+		os.Stderr = log
+		fmt.Println(time.Now())
+	} else {
+		if c.Chrome != "" && c.Regular != *regular {
+			return fmt.Errorf("use the original Chrome mode or a separate -isolated install")
+		}
+		c.Regular = *regular
+	}
+	if err = prepareRuntime(root); err != nil {
+		return err
+	}
+	r, err := latest()
+	if err != nil {
+		return err
+	}
+	fmt.Println("Save My SSD", r.Tag, root)
+	if !exists(c.Firefox) {
+		c.Firefox, err = findFirefox(root)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Profile == "" {
+		c.Profile = firefoxProfile(home, root, *iso || filepath.Dir(c.Firefox) == filepath.Join(root, "firefox"))
+	}
+	if c.Regular {
+		c.Chrome, err = findRegular()
+	} else if !exists(c.Chrome) || !busy(c.Chrome, filepath.Join(root, "ChromeProfile")) {
+		c.Chrome, err = testingChrome(root)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Println("Firefox profile:", c.Profile)
+	ffErr := setupFF(root, c, r, *auto)
+	chromeErr := setupChrome(root, c, r, *auto)
+	if err = errors.Join(ffErr, chromeErr); err != nil {
+		return err
+	}
+	b, _ := json.Marshal(c)
+	if err = replaceFile(settings, b, 0600); err != nil {
+		return err
+	}
+	if *auto {
+		return nil
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if self != exe {
+		data, err := os.ReadFile(self)
+		if err != nil {
+			return err
+		}
+		if err = replaceFile(exe, data, 0700); err != nil {
+			return err
+		}
+	}
+	if err = integrate(root, exe, *iso, false); err != nil {
+		return err
+	}
+	fmt.Println("Automatic updates enabled (30 min)")
+	if !*noOpen {
+		if err = c.open(root, "chrome"); err != nil {
+			return err
+		}
+		return c.open(root, "firefox")
+	}
+	return nil
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
