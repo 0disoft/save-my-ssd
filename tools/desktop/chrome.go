@@ -92,52 +92,81 @@ func refreshChrome(bin, profile, folder, version string) error {
 		return fmt.Errorf("Chrome for Testing failed to initialize")
 	}
 	defer ws.Close()
-	ws.SetReadDeadline(time.Now().Add(30 * time.Second))
-	const reload = `(async()=>{
- const get=(node,selector)=>node?.shadowRoot?.querySelector(selector);
- const manager=document.querySelector('extensions-manager');
- for(let i=0;i<100;i++){
-   const dev=get(get(manager,'extensions-toolbar'),'#devMode');
-   const items=get(manager,'extensions-item-list')?.shadowRoot?.querySelectorAll('extensions-item')||[];
-   const item=[...items].find(el=>el.data?.name==='Save My SSD');
-   if(dev && item){
-     if(!dev.checked){dev.click();await new Promise(r=>setTimeout(r,400))}
-     const reload=get(item,'#dev-reload-button');
-     if(reload){reload.click();return true}
-   }
-   await new Promise(r=>setTimeout(r,150))
- }
- return false
-})()`
-	err := ws.WriteJSON(map[string]any{"id": 1, "method": "Runtime.evaluate", "params": map[string]any{"expression": reload, "awaitPromise": true, "returnByValue": true}})
-	if err != nil {
-		return err
-	}
-	var reply struct {
-		ID     int
-		Result struct{ Result struct{ Value bool } }
-	}
-	for reply.ID != 1 {
-		if err := ws.ReadJSON(&reply); err != nil {
-			return err
+	// Chrome can replace the initial document during Runtime.evaluate. A lost
+	// response must not cause an immediate shutdown before worker registration.
+	reloadErr := reloadChromeExtension(ws, time.Now().Add(15*time.Second))
+	for i := 0; i < 20; i++ {
+		time.Sleep(time.Second)
+		if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v == version {
+			break
 		}
 	}
-	if reply.Result.Result.Value {
-		for i := 0; i < 20; i++ {
-			time.Sleep(time.Second)
-			if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v == version {
-				break
-			}
-		}
-	}
-	ws.WriteJSON(map[string]any{"id": 2, "method": "Browser.close"})
+	ws.WriteJSON(map[string]any{"id": 0, "method": "Browser.close"})
 	select {
 	case <-done:
 	case <-time.After(12 * time.Second):
 		return fmt.Errorf("Chrome shutdown pending")
 	}
 	if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v != version {
+		if reloadErr != nil {
+			return fmt.Errorf("Chrome worker is %q, expected %s: %w", v, version, reloadErr)
+		}
 		return fmt.Errorf("Chrome worker is %q, expected %s", v, version)
 	}
 	return nil
+}
+
+func reloadChromeExtension(ws *websocket.Conn, deadline time.Time) error {
+	const reload = `(()=>{
+ if(document.readyState!=='complete')return 'loading';
+ const get=(node,selector)=>node?.shadowRoot?.querySelector(selector);
+ const manager=document.querySelector('extensions-manager');
+ const dev=get(get(manager,'extensions-toolbar'),'#devMode');
+ const items=get(manager,'extensions-item-list')?.shadowRoot?.querySelectorAll('extensions-item')||[];
+ const item=[...items].find(el=>el.data?.name==='Save My SSD');
+ if(!dev||!item)return 'waiting for extension';
+ if(!dev.checked){dev.click();return 'enabling developer mode'}
+ const reload=get(item,'#dev-reload-button');
+ if(!reload||reload.disabled)return 'waiting for reload button';
+ reload.click();
+ return 'clicked'
+})()`
+	ws.SetReadDeadline(deadline)
+	last := "waiting for extension settings"
+	for id := 1; time.Now().Before(deadline); id++ {
+		if err := ws.WriteJSON(map[string]any{"id": id, "method": "Runtime.evaluate", "params": map[string]any{"expression": reload, "returnByValue": true}}); err != nil {
+			return err
+		}
+		var reply struct {
+			ID    int
+			Error *struct {
+				Code    int
+				Message string
+			}
+			Result struct {
+				ExceptionDetails json.RawMessage
+				Result           struct{ Value string }
+			}
+		}
+		for reply.ID != id {
+			if err := ws.ReadJSON(&reply); err != nil {
+				return fmt.Errorf("Chrome reload (%s): %w", last, err)
+			}
+		}
+		switch {
+		case reply.Error != nil:
+			if reply.Error.Code != -32000 {
+				return fmt.Errorf("Chrome reload: %s", reply.Error.Message)
+			}
+			last = reply.Error.Message
+		case len(reply.Result.ExceptionDetails) > 0:
+			return fmt.Errorf("Chrome reload script failed")
+		case reply.Result.Result.Value == "clicked":
+			return nil
+		default:
+			last = reply.Result.Result.Value
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return fmt.Errorf("Chrome reload timed out: %s", last)
 }
