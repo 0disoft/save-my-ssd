@@ -19,6 +19,19 @@ type config struct {
 }
 
 func exists(p string) bool { _, e := os.Stat(p); return e == nil }
+
+var errInstallBusy = errors.New("another installation or update is running")
+
+func acquireInstallLock(root string) (*os.File, error) {
+	// Reuse the empty directory left by legacy builds. Ownership belongs
+	// to the open file, never to the age or existence of either path.
+	dir := filepath.Join(root, "install.lock")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	return lockFile(filepath.Join(dir, "owner"))
+}
+
 func flags(iso bool) string {
 	if iso {
 		return "-isolated"
@@ -201,6 +214,14 @@ func run() error {
 	if *unschedule {
 		return integrate(root, exe, *iso, true)
 	}
+	if *open == "" {
+		lock, err := acquireInstallLock(root)
+		if err != nil {
+			return err
+		}
+		// Never unlink the file: contenders must all lock the same object.
+		defer lock.Close()
+	}
 	settings := filepath.Join(root, "settings.json")
 	var c config
 	if b, err := os.ReadFile(settings); err == nil {
@@ -216,14 +237,6 @@ func run() error {
 		}
 		return c.open(root, *open)
 	}
-	lock := filepath.Join(root, "install.lock")
-	if st, e := os.Stat(lock); e == nil && time.Since(st.ModTime()) > 30*time.Minute {
-		os.Remove(lock)
-	}
-	if err = os.Mkdir(lock, 0700); err != nil {
-		return err
-	}
-	defer os.Remove(lock)
 	if *auto {
 		log, err := os.OpenFile(filepath.Join(root, "updates.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
