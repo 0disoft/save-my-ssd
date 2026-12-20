@@ -155,13 +155,89 @@ func (m *marionette) call(method string, params any, dst any) error {
 	}
 	return nil
 }
-func installFirefox(bin, profile, xpi string) error {
-	addr := "127.0.0.1:2828"
-	probe, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("Firefox automation port busy")
+func firefoxReady(path string, previous os.FileInfo) (bool, error) {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false, nil
 	}
-	probe.Close()
+	if err != nil {
+		return false, err
+	}
+	if previous != nil && os.SameFile(previous, info) && previous.ModTime().Equal(info.ModTime()) {
+		return false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(data)) == firefoxPort, nil
+}
+
+const firefoxPort = "2828"
+
+func waitFirefoxPort(addr string, deadline time.Time) error {
+	for {
+		probe, err := net.Listen("tcp", addr)
+		if err == nil {
+			return probe.Close()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("Firefox automation port busy: %w", err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func connectFirefox(addr, portFile string, previous os.FileInfo, done <-chan error) (*marionette, error) {
+	deadline := time.Now().Add(42 * time.Second)
+	err := fmt.Errorf("waiting for a new MarionetteActivePort on port %s", firefoxPort)
+	for time.Now().Before(deadline) {
+		select {
+		case <-done:
+			return nil, fmt.Errorf("Firefox exited before handshake: %w", err)
+		case <-time.After(400 * time.Millisecond):
+		}
+		ready, readErr := firefoxReady(portFile, previous)
+		if readErr != nil {
+			err = readErr
+			continue
+		}
+		if !ready {
+			continue
+		}
+		conn, dialErr := net.DialTimeout("tcp", addr, 300*time.Millisecond)
+		if dialErr != nil {
+			err = dialErr
+			continue
+		}
+		candidate := &marionette{conn, bufio.NewReader(conn), 0}
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		var hello struct{ MarionetteProtocol int }
+		if readErr = candidate.read(&hello); readErr != nil {
+			conn.Close()
+			err = fmt.Errorf("reading Firefox greeting: %w", readErr)
+			continue
+		}
+		if hello.MarionetteProtocol != 3 {
+			conn.Close()
+			return nil, fmt.Errorf("unexpected Firefox protocol %d", hello.MarionetteProtocol)
+		}
+		return candidate, nil
+	}
+	return nil, fmt.Errorf("Firefox did not start: %w", err)
+}
+
+func installFirefox(bin, profile, xpi string) error {
+	addr := "127.0.0.1:" + firefoxPort
+	if err := waitFirefoxPort(addr, time.Now().Add(15*time.Second)); err != nil {
+		return err
+	}
+	// A WSL localhost forwarder can accept connections before this Firefox starts.
+	portFile := filepath.Join(profile, "MarionetteActivePort")
+	previous, err := os.Stat(portFile)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "-headless", "-no-remote", "-profile", profile, "-marionette", "about:blank")
@@ -172,28 +248,12 @@ func installFirefox(bin, profile, xpi string) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	var conn net.Conn
-	for i := 0; i < 60; i++ {
-		select {
-		case <-done:
-			return fmt.Errorf("close Firefox and retry")
-		case <-time.After(400 * time.Millisecond):
-		}
-		conn, err = net.DialTimeout("tcp", addr, 300*time.Millisecond)
-		if err == nil {
-			break
-		}
-	}
+	m, err := connectFirefox(addr, portFile, previous, done)
 	if err != nil {
-		return fmt.Errorf("Firefox did not start: %w", err)
+		return err
 	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(50 * time.Second))
-	m := marionette{conn, bufio.NewReader(conn), 0}
-	var hello struct{ MarionetteProtocol int }
-	if m.read(&hello) != nil || hello.MarionetteProtocol != 3 {
-		return fmt.Errorf("unexpected Firefox protocol")
-	}
+	defer m.Close()
+	m.SetDeadline(time.Now().Add(50 * time.Second))
 	var s struct {
 		Capabilities struct {
 			Profile string `json:"moz:profile"`
