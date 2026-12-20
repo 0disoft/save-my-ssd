@@ -10,6 +10,22 @@ import (
 
 const suffix = ".exe"
 
+func installReplacement(exe, next, previous string) error {
+	// ReplaceFileW preserves the task's path even while the old image runs.
+	return powershell(`try {
+  [IO.File]::Replace($env:SMS_NEXT,$env:SMS_TARGET,$env:SMS_BACKUP)
+} catch {
+  if (![IO.File]::Exists($env:SMS_TARGET) -and [IO.File]::Exists($env:SMS_BACKUP)) {
+    [IO.File]::Move($env:SMS_BACKUP,$env:SMS_TARGET)
+  }
+  throw
+}`, "SMS_NEXT="+next, "SMS_TARGET="+exe, "SMS_BACKUP="+previous)
+}
+
+func restoreInstaller(exe, previous string) error {
+	return installReplacement(exe, previous, exe+".failed")
+}
+
 func lockFile(path string) (*os.File, error) {
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {

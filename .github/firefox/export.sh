@@ -32,11 +32,11 @@ done
   cd tools/desktop
   export CGO_ENABLED=0 GOARCH=amd64
   go test ./...
-  GOOS=windows go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/SaveMySSD-Setup.exe" .
-  GOOS=linux go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$out/save-my-ssd-linux-amd64" .
+  GOOS=windows go build -trimpath -buildvcs=false -ldflags="-s -w -X main.buildTag=$tag" -o "$out/SaveMySSD-Setup.exe" .
+  GOOS=linux go build -trimpath -buildvcs=false -ldflags="-s -w -X main.buildTag=$tag" -o "$out/save-my-ssd-linux-amd64" .
+  bash sign-checksums.sh "$tag" "$out"
 )
 cd "$out"
-sha256sum SaveMySSD-Setup.exe save-my-ssd-linux-amd64 "$name-chrome.zip" "$name-firefox.xpi" > SHA256SUMS
 git add -A -- .
 git -c user.name='Save My SSD' -c user.email='noreply@github.com' commit -m "Publish $tag"
 git tag "$tag"

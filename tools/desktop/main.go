@@ -189,6 +189,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 	return nil
 }
 func run() error {
+	printVersion := flag.Bool("version", false, "print the desktop release tag and exit")
 	iso := flag.Bool("isolated", false, "use separate Firefox and testing profiles")
 	auto := flag.Bool("update", false, "check installed extensions")
 	regular := flag.Bool("regular", false, "use installed Google Chrome (one manual registration)")
@@ -196,6 +197,10 @@ func run() error {
 	unschedule := flag.Bool("stop", false, "remove update schedule and shortcuts")
 	open := flag.String("open", "", "open chrome or firefox")
 	flag.Parse()
+	if *printVersion {
+		fmt.Println(buildTag)
+		return nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -251,14 +256,19 @@ func run() error {
 		}
 		c.Regular = *regular
 	}
-	if err = prepareRuntime(root); err != nil {
-		return err
-	}
 	r, err := latest()
 	if err != nil {
 		return err
 	}
 	fmt.Println("Save My SSD", r.Tag, root)
+	if *auto {
+		if err = selfUpdate(exe, r); err != nil {
+			return err
+		}
+	}
+	if err = prepareRuntime(root); err != nil {
+		return err
+	}
 	if !exists(c.Firefox) {
 		c.Firefox, err = findFirefox(root)
 		if err != nil {

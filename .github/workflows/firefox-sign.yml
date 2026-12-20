@@ -57,4 +57,5 @@ jobs:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
           DIST_DEPLOY_KEY: ${{ secrets.DIST_DEPLOY_KEY }}
+          DESKTOP_ED25519_KEY: ${{ secrets.DESKTOP_ED25519_KEY }}
         run: bash .github/firefox/export.sh

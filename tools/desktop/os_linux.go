@@ -11,6 +11,20 @@ import (
 
 const suffix = ""
 
+func installReplacement(exe, next, previous string) error {
+	if err := os.Remove(previous); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.Link(exe, previous); err != nil {
+		return err
+	}
+	return os.Rename(next, exe)
+}
+
+func restoreInstaller(exe, previous string) error {
+	return os.Rename(previous, exe)
+}
+
 func lockFile(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
