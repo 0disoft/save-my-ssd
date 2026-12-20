@@ -110,6 +110,22 @@ chrome-web-store/의 SHA256SUMS와 일치하는 Chrome ZIP만 웹 스토어에 �
 mozilla/에는 미서명 Firefox ZIP과 대응 소스, 빌드 안내가 있습니다. Windows ZIP 사용법은 tools/windows/README.txt에 있습니다.
 Chrome 웹 스토어 제출은 별도 승인 후 진행합니다. Draft Preview는 세 배포 경로에서 제외합니다.
 
+## 공개 설치 파일 배포
+
+비공개 저장소의 최신 정식 릴리스에 서명 XPI가 준비되면 `.github/firefox/export.sh`가
+Mozilla 서명본과 GitHub 첨부 파일을 다시 대조합니다. 공개 배포 저장소에만 쓰기 가능한
+`DIST_DEPLOY_KEY`로 별도의 Git 이력에 Windows와 Linux 실행 파일, Chrome ZIP, 서명 XPI,
+SHA256SUMS를 게시합니다. 공개 저장소는 태그 푸시를 받아 GitHub Release를 생성합니다.
+원본 소스 ZIP과 미서명 Firefox ZIP은 공개하지 않습니다. 배포된 확장 JavaScript는 열람 가능합니다.
+
+동일 태그는 다시 내보내지 않습니다. 공개 태그가 존재하고 공개 릴리스 생성만 실패했으면
+공개 저장소의 Publish downloads 작업을 재실행하세요. 설치 프로그램 자체를 변경하면
+새 버전으로 배포하세요. 기존 예약 작업의 자동 업데이트 대상은 브라우저 확장입니다.
+
+설치기 개발 시 `tools/desktop`에서 `go test ./...`와 `go vet ./...`를 실행합니다.
+`SMS_TEST_RELEASE`에 1.78.1 Chrome ZIP과 서명 XPI가 있는 디렉터리의 절대 경로를 지정하면
+브라우저를 실제 실행하는 테스트도 동작합니다.
+
 ## Firefox 비공개 서명 자동화
 
 ### 기본 실행 환경

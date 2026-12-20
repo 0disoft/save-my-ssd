@@ -2,7 +2,9 @@
 
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
-Windows에서는 [한 줄 설치 및 자동 업데이트](tools/setup/README.md)로 일반 Chrome 또는 Chrome for Testing과 Firefox에 설치할 수 있습니다. [휴대용 패키지](tools/windows/README.txt)는 별도 프로필과 수동 버전 전환을 사용합니다.
+[Windows와 Linux 공개 설치 파일 및 한 줄 명령](https://github.com/0disoft/save-my-ssd-releases#readme)으로 Chrome for Testing과 Firefox에 설치합니다. GitHub 로그인과 개발 도구가 필요 없습니다. 일반 Chrome은 `-regular` 옵션과 최초 수동 등록이 필요합니다.
+
+이전 [Windows 개발자용 설치기](tools/setup/README.md)와 [휴대용 패키지](tools/windows/README.txt)는 공개 설치기와 별개입니다.
 
 **v1.78 적용 범위** · [Firefox 검증 결과](benchmarks/firefox-v1.76.md) 기준으로 Firefox는 두 서비스 모두 진단만 지원합니다.
 
