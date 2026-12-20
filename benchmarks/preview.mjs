@@ -111,9 +111,18 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
     });
     await page.waitForTimeout(300);
-    await page.keyboard.type('cdefgh',{delay:180});
+    // Schedule from the first key so slow automation round trips don't
+    // accumulate on top of the 180 ms input cadence.
+    const start=performance.now();
+    for(const [index,key] of [...'cdefgh'].entries()){
+      const remaining=start+index*180-performance.now();
+      if(remaining>0)await page.waitForTimeout(remaining);
+      await page.keyboard.type(key);
+    }
     await page.waitForFunction(()=>elapsed.length===2,null,{timeout:1800});
-    assert.ok(await page.evaluate(()=>elapsed.every(ms=>ms>=1250 && ms<1800)));
+    const elapsedPair=await page.evaluate(()=>elapsed);
+    assert.equal(elapsedPair.length,2);
+    assert.ok(elapsedPair.every(ms=>ms>=1250 && ms<1800),JSON.stringify(elapsedPair));
     assert.equal((await snap()).pilot.pending,0);
     assert.equal((await snap()).pilot.adjusted,6);
     await page.evaluate(()=>saved);
