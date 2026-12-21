@@ -23,7 +23,7 @@ test('paired identity replaces only legacy, with no inherited approval or execut
 
 function dossier(route=pairedRoute){
   const runtime=fingerprint(route);
-  const review={archive:'a'.repeat(64),version:'1.78.4',fingerprint:runtime};
+  const review={archive:'a'.repeat(64),version:'1.78.5',fingerprint:runtime};
   const clean={trials:1,mismatches:0};
   const builds=route.signatures.map(rule=>{
     const signature=signatureId(rule),build=buildId(runtime,signature);
