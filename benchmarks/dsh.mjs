@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { createDshDraft } from "../optimizers/dsh-draft.ts";
+const trial = process.argv.includes("--trial");
 if (process.platform !== "win32")
   throw Error(
     "DSH measurements require Windows and an installed DeepSeek Harness.",
@@ -210,11 +212,12 @@ async function startStub() {
   });
 }
 // Track only the disposable profile. No keys, payloads or URLs in the report.
-function installMeter() {
+function installMeter(factory) {
   const prefix = "dsh.conversation.";
   const native = Storage.prototype.setItem;
   const encoder = new TextEncoder();
   let row, active, lastInput, previous;
+  let plainInput = false;
   function reset() {
     previous = lastInput = null;
     row = {
@@ -242,6 +245,14 @@ function installMeter() {
     "input",
     (e) => {
       if (e.target.closest?.("[data-composer-input=true]")) {
+        plainInput =
+          e.isTrusted &&
+          !e.isComposing &&
+          e.inputType === "insertText" &&
+          e.data?.length === 1;
+        setTimeout(() => {
+          plainInput = false;
+        }, 0);
         row.inputs++;
         if (e.isComposing) row.compositions++;
         lastInput = performance.now();
@@ -278,7 +289,35 @@ function installMeter() {
     }
     row.valueBytes += encoder.encode(value).length;
   };
+  const write = Storage.prototype.setItem;
+  const engine = factory?.({
+    read: (key) => localStorage.getItem(key),
+    write: (key, value) => write.call(localStorage, key, value),
+    now: () => performance.now(),
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    cancel: (id) => clearTimeout(id),
+    onFailure: () => row.failures++,
+  });
+  if (engine) {
+    Storage.prototype.setItem = function (key, value) {
+      if (
+        this !== localStorage ||
+        typeof key !== "string" ||
+        !key.startsWith(prefix) ||
+        typeof value !== "string"
+      )
+        return write.apply(this, arguments);
+      engine.bind(key);
+      const plain = plainInput;
+      plainInput = false;
+      engine.save(key, value, plain);
+    };
+    window.addEventListener("pagehide", engine.flush);
+  }
   window.smsMeter = {
+    get pending() {
+      return !!engine?.pending;
+    },
     reset,
     get row() {
       return row;
@@ -338,7 +377,9 @@ async function measure(page, kind, stub, root) {
   const box = page.locator(editor).first();
   await page.keyboard.press("Escape");
   await box.focus();
-  await page.evaluate(installMeter);
+  await page.evaluate(
+    trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
+  );
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const cpu = async () =>
@@ -353,6 +394,10 @@ async function measure(page, kind, stub, root) {
     await fn();
     const ms = performance.now() - start;
     await sleep(350);
+    if (trial)
+      await page.waitForFunction(() => !smsMeter.pending, null, {
+        timeout: 4000,
+      });
     const after = await cpu();
     const { gaps, setMs, inputToWriteMs, ...row } = await page.evaluate(
       () => smsMeter.row,
@@ -424,9 +469,15 @@ async function measure(page, kind, stub, root) {
   for (const size of [1024, 10240, 102400, 1048576]) {
     const base = "x".repeat(size);
     for (const [name, gaps] of Object.entries(cadence)) {
-      await replace(base);
-      if ((await box.evaluate((e) => e.textContent.length)) !== size)
-        throw Error("seed size mismatch " + size);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await replace(base);
+        const seed = await page.evaluate(
+          (text) => smsMeter.snapshot(text),
+          base,
+        );
+        if (seed.editorMatch && seed.storedMatch) break;
+        if (attempt === 2) throw Error("seed mismatch " + size);
+      }
       const row = await collect(name + "-" + size, base + marker, async () => {
         for (let i = 0; i < marker.length; i++) {
           if (i) await sleep(gaps[(i - 1) % gaps.length]);
@@ -533,7 +584,9 @@ async function measure(page, kind, stub, root) {
   await page.reload();
   await page.locator(editor).first().waitFor();
   await sleep(1250);
-  await page.evaluate(installMeter);
+  await page.evaluate(
+    trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
+  );
   await box.focus();
   await page.keyboard.press("Control+End");
   const file = await collect("reference-restored", "@probe.txt edit", () =>
@@ -542,7 +595,7 @@ async function measure(page, kind, stub, root) {
   assert.equal(file.refs, 1);
   return rows;
 }
-const kinds = process.argv.slice(2);
+const kinds = process.argv.slice(2).filter((arg) => arg !== "--trial");
 if (!kinds.length) kinds.push("web", "desktop");
 assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
@@ -552,7 +605,7 @@ try {
     const report = await run(kind, stub);
     assert.equal(report.rows.length, 21);
     writeFileSync(
-      ".output/dsh-" + kind + ".json",
+      ".output/dsh-" + (trial ? "trial-" : "") + kind + ".json",
       JSON.stringify(report, null, 2),
     );
   }

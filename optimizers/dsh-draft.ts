@@ -1,0 +1,148 @@
+type DraftIO = {
+  read: (key: string) => string | null;
+  write: (key: string, value: string) => void;
+  now: () => number;
+  schedule: (callback: () => void, ms: number) => number;
+  cancel: (timer: number) => void;
+  onFailure: (reason: "conflict" | "storage", error?: unknown) => void;
+};
+
+// One instance per bound conversation. Only the host can attest to a plain input.
+export function createDshDraft(io: DraftIO) {
+  let key = "";
+  let base: string | null = null;
+  let previous: string | null = null;
+  let pending: string | null = null;
+  let timer: number | undefined;
+  let generation = 0;
+  let first = 0;
+  let last: number | undefined;
+  let disabled = false;
+  let mixed = false;
+
+  function plain(raw: string | null): string | null {
+    if (!raw) return null;
+    try {
+      const state = JSON.parse(raw);
+      const draft = state?.draft;
+      if (
+        state?.view !== null ||
+        state.viewRequest !== null ||
+        Object.keys(state).length !== 3 ||
+        typeof draft?.text !== "string" ||
+        !Array.isArray(draft.references) ||
+        draft.references.length ||
+        Object.keys(draft).length !== 2
+      )
+        return null;
+      return draft.text;
+    } catch {
+      return null;
+    }
+  }
+
+  function discard() {
+    generation++;
+    if (timer !== undefined) io.cancel(timer);
+    timer = undefined;
+    pending = previous = base = null;
+    last = undefined;
+    mixed = false;
+  }
+
+  function flush() {
+    const value = pending;
+    const expected = base;
+    discard();
+    if (value === null) return;
+    try {
+      if (io.read(key) !== expected) {
+        disabled = true;
+        io.onFailure("conflict");
+        return;
+      }
+      io.write(key, value);
+    } catch (error) {
+      disabled = true;
+      io.onFailure("storage", error);
+      throw error;
+    }
+  }
+
+  function bind(next: string) {
+    if (!/^dsh\.conversation\..+$/.test(next))
+      throw Error("Invalid DSH conversation");
+    if (next === key) return;
+    flush();
+    key = next;
+  }
+
+  function save(target: string, value: string, plainInput: boolean) {
+    if (!key || target !== key || disabled) {
+      if (target !== key) flush();
+      return io.write(target, value);
+    }
+    const text = plainInput ? plain(value) : null;
+    if (text !== null && text.length > 4096) {
+      if (pending === null) {
+        try {
+          base = io.read(key);
+          previous = plain(base);
+        } catch (error) {
+          disabled = true;
+          io.onFailure("storage", error);
+          return io.write(target, value);
+        }
+      }
+      if (
+        previous !== null &&
+        text.length === previous.length + 1 &&
+        text.startsWith(previous)
+      ) {
+        const now = io.now();
+        if (pending === null) first = now;
+        const gap = last === undefined ? 0 : now - last;
+        mixed ||= gap >= 240;
+        const delay = mixed
+          ? 900
+          : gap < 90 || text.length >= 262144
+            ? 600
+            : 300;
+        last = now;
+        previous = text;
+        pending = value;
+        const ticket = ++generation;
+        if (timer !== undefined) io.cancel(timer);
+        timer = io.schedule(
+          () => {
+            if (ticket === generation) flush();
+          },
+          Math.min(delay, Math.max(0, first + 2000 - now)),
+        );
+        return;
+      }
+    }
+    // A complete new snapshot supersedes any queued edit, including on send.
+    discard();
+    try {
+      io.write(target, value);
+    } catch (error) {
+      disabled = true;
+      io.onFailure("storage", error);
+      throw error;
+    }
+  }
+
+  return {
+    bind,
+    save,
+    flush,
+    discard,
+    get pending() {
+      return pending !== null;
+    },
+    get disabled() {
+      return disabled;
+    },
+  };
+}
