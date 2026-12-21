@@ -31,6 +31,7 @@ export type Service = {
   routes: readonly OptimizationPolicy[];
 };
 
+export const hasExperiment = false;
 export const serviceEffects = true;
 export const channels = { stable:true, preview:true, candidate:false, suspended:false } as const;
 

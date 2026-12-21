@@ -1,7 +1,10 @@
 import type { Factory } from './registry.ts';
 
+type Timing = import('./adaptive.ts').Timing;
+type StageTiming = Timing | readonly [...Required<Timing>, latencyMs: number];
+
 // The first runtime on an origin coordinates off-route tabs without approval.
-export default function stagePolicy(key: string, routes: [string, string, Factory, import('./adaptive.ts').Timing?][], resolve?: (url: string) => string | undefined) {
+export default function stagePolicy(key: string, routes: [string, string, Factory, StageTiming?][], resolve?: (url: string) => string | undefined) {
   if (location.origin !== new URL(routes[0]![0]).origin || window !== window.top) return;
   const href = location.href;
   Object.defineProperty(window, key, { configurable: true, value: (approval?: string) => {

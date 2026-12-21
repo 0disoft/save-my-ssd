@@ -62,17 +62,28 @@ export async function footprint(engine, groups, files) {
   return { ...pathsFor(scripts, routes, pages), injections, scripts };
 }
 
+// The mixed Chrome worker carries both IDB throttling and Web Storage debounce.
+// Only one origin adapter is injected per tab.
+export function scriptLimits(origins) {
+  const mixed = origins.length === 2 && origins.includes('https://chatgpt.com') &&
+    origins.includes('https://gemini.google.com');
+  return mixed
+    ? { adapters: 14500, core: 71000, site: 49000, defaultSite: 45200, ui: 29200 }
+    : { adapters: 7500, core: 68000, site: 46000, defaultSite: 43500, ui: 28500 };
+}
+
 export function checkBudgets(report) {
+  const limits = scriptLimits(report.policies.map(p => p.origin));
   const { total, adapters, policies, site, defaultSite, uiOnly, injections } = report;
   assert.equal(injections.filter(i => i.policy).length, policies.length);
-  assert.ok(adapters <= 7500);
-  assert.ok(total - adapters <= 68000);
-  assert.ok(site <= 46000);
-  assert.ok(defaultSite <= 43500);
-  assert.ok(uiOnly <= 28500);
+  assert.ok(adapters <= limits.adapters);
+  assert.ok(total - adapters <= limits.core);
+  assert.ok(site <= limits.site);
+  assert.ok(defaultSite <= limits.defaultSite);
+  assert.ok(uiOnly <= limits.ui);
   assert.ok(injections.every(i => i.bytes <= 15000));
-  for (const page of Object.values(report.ui)) assert.ok(page.bytes <= 27075, 'UI entry exceeds 95% of 28,500 B');
+  for (const page of Object.values(report.ui)) assert.ok(page.bytes <= limits.ui * 0.95, 'UI entry exceeds 95% of its budget');
   for (const route of policies) {
-    assert.ok(route.bytes <= 7500 && route.withHistory <= 46000, route.origin);
+    assert.ok(route.bytes <= 7500 && route.withHistory <= limits.site, route.origin);
   }
 }

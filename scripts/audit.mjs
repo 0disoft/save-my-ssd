@@ -1,7 +1,7 @@
 import { footprint, checkBudgets } from './footprint.mjs';
 import {auditRules} from './rule-audit.mjs';
 import { bindings } from '../core/catalog.ts';
-import { plan } from './policies.mjs';
+import { packageGroups } from './preview-catalog.mjs';
 import { relative } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, globSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
 const sums = [], sizes = {};
-const groups = plan(bindings);
+const groups = packageGroups();
 function archive(kind, expected) {
   const name = base + '-' + kind + '.zip';
   const bytes = readFileSync('.output/' + name);

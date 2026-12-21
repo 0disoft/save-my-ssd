@@ -35,9 +35,9 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     }
     mode.value = active;
     const paused = data[pauseKey(site)];
-    title.textContent = labelText('site-settings') + (paused ? labelText('paused') : mode.selectedOptions[0]?.textContent);
     choices.replaceChildren();
     const { selected, disableChoices } = grantControls(choices, site, stored, mode, apply, data, disableOnly);
+    title.textContent = labelText('site-settings') + (paused ? labelText('paused') : mode.selectedOptions[0]?.textContent);
     risk.hidden = !choices.childElementCount;
     mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.disabled = disableOnly || risk.hidden;
     const quick = id('quick');

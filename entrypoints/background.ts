@@ -1,3 +1,4 @@
+import { hasExperiment } from '../core/catalog';
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
 import { webSite, type WebSite } from '../adapters/generic';
@@ -154,7 +155,7 @@ async function manualStart(tabId: number, origin: string, command: 'start' | 'co
   const policy = policyFor(tab.url!, engine);
   const id = policy && grant(policy);
   const block = id && blockKey(id);
-  const permitted = block && approval === id && !(await local.get(block))[block] &&
+  const permitted = (!hasExperiment || !policy?.experimental) && block && approval === id && !(await local.get(block))[block] &&
     (await scripting.executeScript({ target: { tabId }, func: watchLock, args: [block] }))[0]?.result;
   const event = tab.incognito ? null : await prepareSummary(tabId, origin, policy);
   const [frame] = await scripting.executeScript({

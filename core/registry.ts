@@ -14,6 +14,7 @@ export interface OptimizationPolicy {
   url: string;
   enabled: boolean;
   channel?: keyof typeof import('./catalog.ts').channels;
+  experimental?: boolean;
   // Generated only for active routes with a non-default ceiling.
   ceiling?: number;
   benefit?: number;

@@ -1,3 +1,4 @@
+import { hasExperiment } from '../../core/catalog';
 import { timingLabel } from '../../ui/timing';
 import { id, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
@@ -203,7 +204,7 @@ async function refresh(command: Command = 'read') {
     }
     toggle.hidden = !running && result.state === 'blocked';
     id('options').hidden = toggle.hidden || running;
-    id('experiment').hidden = !eligible || running;
+    id('experiment').hidden = !eligible || running || (hasExperiment && !!policy?.experimental);
     optimize.checked = false;
     toggle.textContent = running ? labelText('stop-monitoring') : labelText('start-monitoring');
     retry.textContent = running ? labelText('refresh-results') : labelText('retry');

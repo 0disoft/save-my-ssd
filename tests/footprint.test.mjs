@@ -81,3 +81,14 @@ for (const browserName of ['chrome','firefox']) {
     assert.equal(await prepareSummary(1,origin),null);
   });
 }
+
+test('mixed Chrome package budgets keep per-site adapters bounded',()=>{
+  const policies=['https://chatgpt.com','https://gemini.google.com'].map(origin=>({origin,bytes:7000,withHistory:49000}));
+  const report={policies,site:49000,defaultSite:45200,adapters:14000,total:85000,uiOnly:29200,
+    ui:{options:{bytes:27740}},injections:policies.map(p=>({...p,policy:true}))};
+  checkBudgets(report);
+  for(const patch of [{site:49001},{defaultSite:45201},{adapters:14501},{total:85001},{uiOnly:29201},
+    {policies:[policies[0],{...policies[1],bytes:7501}]},
+    {policies:[policies[0],{...policies[1],origin:'https://other.example'}]}])
+    assert.throws(()=>checkBudgets({...report,...patch}));
+});

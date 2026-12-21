@@ -1,3 +1,4 @@
+import { hasExperiment } from './catalog.ts';
 import { webSite, type WebSite } from '../adapters/generic.ts';
 import { available, grant } from './registry.ts';
 import { prefix, pausePrefix, keyFor } from './site-keys.ts';
@@ -24,7 +25,7 @@ export function approvals(site: WebSite, value: unknown, browser: string) {
   if (settings?.monitoring === 'adaptive' && settings.timing !== adaptiveTimingVersion) return [];
   const list = settings?.grants;
   if (!Array.isArray(list) || savedMode(site, value) === 'off') return [];
-  return available(site.origin, browser).map(grant).filter(g => list.includes(g));
+  return available(site.origin, browser).filter(p => (!hasExperiment || !p.experimental || settings?.monitoring === 'adaptive') && list.includes(grant(p))).map(grant);
 }
 
 export async function readSiteSettings(includePaused = true) {

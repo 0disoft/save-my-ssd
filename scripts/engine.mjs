@@ -1,5 +1,5 @@
-import { bindings, grant, passiveRoutes } from '../core/catalog.ts';
-import { entry, plan } from './policies.mjs';
+import { grant, passiveRoutes } from '../core/catalog.ts';
+import { entry } from './policies.mjs';
 import {buildData} from './build-selection.mjs';
 import {compact} from './compact.mjs';
 import { build } from 'rolldown';
@@ -43,7 +43,8 @@ async function bundle(input, name, {items=all, minify=false, staged=false}={}) {
 await mkdir('.generated', { recursive: true });
 const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
 const prefix=trialBuild?'preview-':'';
-const groups = trialBuild?(await import('./preview-catalog.mjs')).previewGroups:plan(bindings);
+const {previewGroups,packageGroups}=await import('./preview-catalog.mjs');
+const groups = trialBuild ? previewGroups : packageGroups();
 if(trialBuild&&!groups.length)throw Error('No eligible preview builds. Run review:policies.');
 const all=groups.flatMap(g=>g.items);
 const common = await bundle('core/engine.ts', 'common');
@@ -59,9 +60,9 @@ for (const browser of ['chrome','firefox']) {
   const origins=new Set(routes.map(g=>g.origin));
   for(const route of passiveRoutes) if(route.browser===browser)origins.add(route.origin);
   await writeFile('.generated/'+prefix+browser+'-origins.json',JSON.stringify([...origins]));
-  await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const serviceEffects = '+catalog.some(p=>p.benefit)+';export const grant = p => p.approval;export const policies = ' +
+  await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const hasExperiment = '+catalog.some(p=>p.experimental)+';export const serviceEffects = '+catalog.some(p=>p.benefit)+';export const grant = p => p.approval;export const policies = ' +
     JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
-      reviewed:p.reviewed,benefit:p.benefit,ceiling:p.ceiling,storage:p.storage,risk:p.risk,approval:grant(p)}))) +
+      reviewed:p.reviewed,benefit:p.benefit,ceiling:p.ceiling,storage:p.storage,risk:p.risk,experimental:p.experimental,approval:grant(p)}))) +
     (routes.some(g=>g.items.some(i=>i.contract.route==='gemini-locale')) ?
       (catalog.some(p=>p.scope==='conversation') ? ";export {routeKey} from '../adapters/routes.ts'" :
         ";export {geminiRoute as routeKey} from '../adapters/preview-route.ts'") : catalog.some(p => p.scope === 'conversation')
@@ -72,7 +73,7 @@ const bundles=trialBuild ? [{browser:'chrome',items:all,
   origins:groups.map(g=>g.origin)}] : groups.map(g=>({...g,origins:[g.origin]}));
 for (const [i, group] of bundles.entries()) {
   const src = './.generated/'+prefix+'policy-' + i + '.ts';
-  await writeFile(src,entry(group.items,trialBuild));
+  await writeFile(src,entry(group.items,trialBuild || group.items.every(i=>i.policy.experimental)));
   const adapter = await bundle(src, 'adapter',{items:group.items});
   const name = 'stage' + i;
   const origins = JSON.stringify(group.origins);

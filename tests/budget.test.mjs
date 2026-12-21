@@ -1,5 +1,5 @@
-import {bindings} from '../core/catalog.ts';
-import {plan} from '../scripts/policies.mjs';
+import {scriptLimits} from '../scripts/footprint.mjs';
+import {packageGroups} from '../scripts/preview-catalog.mjs';
 import { repeatedOverruns } from '../benchmarks/cost.mjs';
 import { worker, injectionSizes } from '../scripts/worker.mjs';
 import test from 'node:test';
@@ -24,7 +24,9 @@ for (const browser of ['chrome', 'firefox']) {
     for (const script of scripts) total += (await stat(join(dir, script))).size;
     const background = (await worker(browser)).bytes;
     const bootstrap = (await stat(join(dir, 'content-scripts/auto.js'))).size;
-    const paths=plan(bindings).flatMap((g,i)=>g.browser===browser?['policies/'+i+'.js']:[]);
+    const groups=packageGroups();
+    const limits=scriptLimits(groups.filter(g=>g.browser===browser).map(g=>g.origin));
+    const paths=groups.flatMap((g,i)=>g.browser===browser?['policies/'+i+'.js']:[]);
     const sizes=await Promise.all(paths.map(async p=>(await stat(join(dir,p))).size));
     const journal=(await stat(join(dir,'journal.js'))).size;
     const receiver=(await stat(join(dir,'receiver.js'))).size;
@@ -40,11 +42,12 @@ for (const browser of ['chrome', 'firefox']) {
     t.diagnostic(JSON.stringify({core:total-adapters,adapters,injections}));
     // Account separately for the isolated policy, never deduct it from the loaded worker.
     assert.equal(policies.length,paths.length);
-    assert.ok(adapters <= 7_500);
-    assert.ok(total-adapters <= 68_000);
-    assert.ok(site <= 46_000);
-    assert.ok(defaultSite <= 43_500);
-    assert.ok(uiOnly <= 28_500);
+    assert.ok(policies.every(p => p.bytes <= 7500));
+    assert.ok(adapters <= limits.adapters);
+    assert.ok(total-adapters <= limits.core);
+    assert.ok(site <= limits.site);
+    assert.ok(defaultSite <= limits.defaultSite);
+    assert.ok(uiOnly <= limits.ui);
     assert.ok(injections.every(i=>i.bytes<=15_000));
     assert.ok(command <= 512);
   });
