@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -95,6 +96,25 @@ func waitChromeSettings(ctx context.Context, portFile string, done <-chan struct
 
 // Use a loopback DevTools connection only in the dedicated test browser.
 func refreshChrome(bin, profile, folder, version string) error {
+	if err := chromeSession(bin, profile, folder, version, ""); err != nil {
+		return err
+	}
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	// A reload can persist the new version before the next cold startup
+	// rebuilds the worker registration. Exercise that startup without reloading.
+	id, v := registeredChrome(filepath.Join(profile, "Default"), folder)
+	if id == "" || v != version {
+		return fmt.Errorf("Chrome registration changed before restart")
+	}
+	if busy(bin, profile) {
+		return fmt.Errorf("Chrome is in use before worker verification")
+	}
+	return chromeSession(bin, profile, folder, version, id)
+}
+
+func chromeSession(bin, profile, folder, version, verifyID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chromeStartupTimeout+time.Minute)
 	defer cancel()
 	portFile := filepath.Join(profile, "DevToolsActivePort")
@@ -121,13 +141,18 @@ func refreshChrome(bin, profile, folder, version string) error {
 		return err
 	}
 	defer ws.Close()
-	// Chrome can replace the initial document during Runtime.evaluate. A lost
-	// response must not cause an immediate shutdown before worker registration.
-	reloadErr := reloadChromeExtension(ws, time.Now().Add(15*time.Second))
-	for i := 0; i < 20; i++ {
-		time.Sleep(time.Second)
-		if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v == version {
-			break
+	var reloadErr, workerErr error
+	if verifyID != "" {
+		workerErr = waitChromeWorker(ws, verifyID, time.Now().Add(20*time.Second))
+	} else {
+		// Chrome can replace the initial document during Runtime.evaluate. A lost
+		// response must not cause an immediate shutdown before worker registration.
+		reloadErr = reloadChromeExtension(ws, time.Now().Add(15*time.Second))
+		for i := 0; i < 20; i++ {
+			time.Sleep(time.Second)
+			if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v == version {
+				break
+			}
 		}
 	}
 	ws.WriteJSON(map[string]any{"id": 0, "method": "Browser.close"})
@@ -136,13 +161,50 @@ func refreshChrome(bin, profile, folder, version string) error {
 	case <-time.After(12 * time.Second):
 		return fmt.Errorf("Chrome shutdown pending")
 	}
-	if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v != version {
+	if workerErr != nil {
+		return workerErr
+	}
+	if id, v := registeredChrome(filepath.Join(profile, "Default"), folder); v != version || (verifyID != "" && id != verifyID) {
 		if reloadErr != nil {
 			return fmt.Errorf("Chrome worker is %q, expected %s: %w", v, version, reloadErr)
 		}
 		return fmt.Errorf("Chrome worker is %q, expected %s", v, version)
 	}
 	return nil
+}
+
+func waitChromeWorker(ws *websocket.Conn, extensionID string, deadline time.Time) error {
+	prefix := "chrome-extension://" + extensionID + "/"
+	ws.SetReadDeadline(deadline)
+	for id := 1; time.Now().Before(deadline); id++ {
+		if err := ws.WriteJSON(map[string]any{"id": id, "method": "Target.getTargets"}); err != nil {
+			return err
+		}
+		for {
+			var reply struct {
+				ID     int
+				Error  *struct{ Message string }
+				Result struct{ TargetInfos []struct{ Type, URL string } }
+			}
+			if err := ws.ReadJSON(&reply); err != nil {
+				return fmt.Errorf("Chrome worker startup: %w", err)
+			}
+			if reply.ID != id {
+				continue
+			}
+			if reply.Error != nil {
+				return fmt.Errorf("Chrome worker lookup: %s", reply.Error.Message)
+			}
+			for _, target := range reply.Result.TargetInfos {
+				if target.Type == "service_worker" && strings.HasPrefix(target.URL, prefix) {
+					return nil
+				}
+			}
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return fmt.Errorf("Chrome extension worker did not start after restart")
 }
 
 func reloadChromeExtension(ws *websocket.Conn, deadline time.Time) error {

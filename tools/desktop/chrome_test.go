@@ -122,3 +122,56 @@ func TestChromeStartupStopsOnExitOrDeadline(t *testing.T) {
 		t.Fatalf("unexpected deadline error: %v", err)
 	}
 }
+
+func TestChromeWorkerWaitsForMatchingExtension(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer ws.Close()
+		for id := 1; id <= 2; id++ {
+			var req struct {
+				ID     int
+				Method string
+			}
+			if err := ws.ReadJSON(&req); err != nil {
+				t.Error(err)
+				return
+			}
+			if req.ID != id || req.Method != "Target.getTargets" {
+				t.Errorf("unexpected request: %+v", req)
+				return
+			}
+			if err := ws.WriteJSON(map[string]string{"method": "Target.targetCreated"}); err != nil {
+				t.Error(err)
+				return
+			}
+			targets := []map[string]string{
+				{"type": "service_worker", "url": "chrome-extension://other/background.js"},
+				{"type": "page", "url": "chrome-extension://expected/options.html"},
+			}
+			if id == 2 {
+				targets = append(targets, map[string]string{"type": "service_worker", "url": "chrome-extension://expected/background.js"})
+			}
+			if err := ws.WriteJSON(map[string]any{"id": id, "result": map[string]any{"targetInfos": targets}}); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}))
+	defer server.Close()
+	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	if err := waitChromeWorker(ws, "expected", time.Now().Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitChromeWorker(ws, "expected", time.Now().Add(-time.Second)); err == nil {
+		t.Fatal("expired deadline accepted")
+	}
+}
