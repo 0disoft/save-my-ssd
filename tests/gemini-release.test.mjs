@@ -36,6 +36,16 @@ test('Gemini locale mapping agrees in runtime and policy lookup and excludes acc
   }
 });
 
+test('Gemini account switch URLs cannot inherit the default account grant',()=>{
+  for(const path of ['/u/0/app','/u/1/app','/u/1/app?hl=ko','/u/1/app?pageId=example&pli=1']){
+    const url=new URL(path,policy.url).href;
+    assert.equal(geminiRoute(url),url);
+    for(const rule of [policy,preview.policy]){
+      assert.equal(policyFor(url,'chrome',[rule]),undefined);
+    }
+  }
+});
+
 test('Gemini keeps native timing during a fast burst under prior pressure, bridges mixed gaps and expires',()=>{
   const tuple=timingTuple(preview.contract,true);
   assert.deepEqual(tuple.slice(0,3),[300,300,900]);
