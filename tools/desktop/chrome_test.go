@@ -124,54 +124,73 @@ func TestChromeStartupStopsOnExitOrDeadline(t *testing.T) {
 }
 
 func TestChromeWorkerWaitsForMatchingExtension(t *testing.T) {
-	upgrader := websocket.Upgrader{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ws, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer ws.Close()
-		for id := 1; id <= 2; id++ {
-			var req struct {
-				ID     int
-				Method string
+	const ready = `{"method":"ServiceWorker.workerVersionUpdated","params":{"versions":[{"scriptURL":"chrome-extension://expected/background.js","status":"activated","runningStatus":"running"}]}}`
+	const starting = `{"method":"ServiceWorker.workerVersionUpdated","params":{"versions":[
+ {"scriptURL":"chrome-extension://other/background.js","status":"activated","runningStatus":"running"},
+ {"scriptURL":"chrome-extension://expected/background.js","status":"installing","runningStatus":"running","targetId":"early"},
+ {"scriptURL":"chrome-extension://expected/background.js","status":"activated","runningStatus":"starting"}]}}`
+	for _, tc := range []struct {
+		name    string
+		replies []string
+		wantErr string
+	}{
+		{"activation", []string{starting, ready}, ""},
+		{"snapshot before reply", []string{ready}, ""},
+		{"not active before disconnect", []string{starting}, "activated/starting"},
+		{"subscription rejected", []string{`{"id":1,"error":{"message":"unavailable"}}`}, "unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upgrader := websocket.Upgrader{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ws, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer ws.Close()
+				var req struct {
+					ID     int
+					Method string
+				}
+				if err := ws.ReadJSON(&req); err != nil {
+					t.Error(err)
+					return
+				}
+				if req.ID != 1 || req.Method != "ServiceWorker.enable" {
+					t.Errorf("unexpected request: %+v", req)
+					return
+				}
+				if err := ws.WriteJSON(map[string]string{"method": "Target.targetCreated"}); err != nil {
+					t.Error(err)
+					return
+				}
+				for _, message := range tc.replies {
+					if err := ws.WriteMessage(websocket.TextMessage, []byte(message)); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			}))
+			defer server.Close()
+			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if err := ws.ReadJSON(&req); err != nil {
-				t.Error(err)
-				return
+			defer ws.Close()
+			err = waitChromeWorker(ws, "expected", time.Now().Add(5*time.Second))
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected %q, got %v", tc.wantErr, err)
 			}
-			if req.ID != id || req.Method != "Target.getTargets" {
-				t.Errorf("unexpected request: %+v", req)
-				return
-			}
-			if err := ws.WriteJSON(map[string]string{"method": "Target.targetCreated"}); err != nil {
-				t.Error(err)
-				return
-			}
-			targets := []map[string]string{
-				{"type": "service_worker", "url": "chrome-extension://other/background.js"},
-				{"type": "page", "url": "chrome-extension://expected/options.html"},
-			}
-			if id == 2 {
-				targets = append(targets, map[string]string{"type": "service_worker", "url": "chrome-extension://expected/background.js"})
-			}
-			if err := ws.WriteJSON(map[string]any{"id": id, "result": map[string]any{"targetInfos": targets}}); err != nil {
-				t.Error(err)
-				return
-			}
-		}
-	}))
-	defer server.Close()
-	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
+		})
 	}
-	defer ws.Close()
-	if err := waitChromeWorker(ws, "expected", time.Now().Add(5*time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if err := waitChromeWorker(ws, "expected", time.Now().Add(-time.Second)); err == nil {
-		t.Fatal("expired deadline accepted")
+}
+
+func TestChromeWorkerRejectsExpiredDeadline(t *testing.T) {
+	if err := waitChromeWorker(nil, "expected", time.Now().Add(-time.Second)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expired deadline: %v", err)
 	}
 }

@@ -108,9 +108,6 @@ func refreshChrome(bin, profile, folder, version string) error {
 	if id == "" || v != version {
 		return fmt.Errorf("Chrome registration changed before restart")
 	}
-	if busy(bin, profile) {
-		return fmt.Errorf("Chrome is in use before worker verification")
-	}
 	return chromeSession(bin, profile, folder, version, id)
 }
 
@@ -164,6 +161,17 @@ func chromeSession(bin, profile, folder, version, verifyID string) error {
 	if workerErr != nil {
 		return workerErr
 	}
+	// The browser process can exit before its Linux helpers release the
+	// profile. Do not hand it to the next startup while it is still busy.
+	if runtime.GOOS == "linux" {
+		deadline := time.Now().Add(2 * time.Second)
+		for busy(bin, profile) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("Chrome still in use after worker shutdown")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	if id, v := registeredChrome(filepath.Join(profile, "Default"), folder); v != version || (verifyID != "" && id != verifyID) {
 		if reloadErr != nil {
 			return fmt.Errorf("Chrome worker is %q, expected %s: %w", v, version, reloadErr)
@@ -173,38 +181,47 @@ func chromeSession(bin, profile, folder, version, verifyID string) error {
 	return nil
 }
 
+// A DevTools target already exists while Chrome is installing the worker.
+// Closing then can leave the next launch without a persisted registration.
 func waitChromeWorker(ws *websocket.Conn, extensionID string, deadline time.Time) error {
+	if !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
 	prefix := "chrome-extension://" + extensionID + "/"
 	ws.SetReadDeadline(deadline)
-	for id := 1; time.Now().Before(deadline); id++ {
-		if err := ws.WriteJSON(map[string]any{"id": id, "method": "Target.getTargets"}); err != nil {
-			return err
+	if err := ws.WriteJSON(map[string]any{"id": 1, "method": "ServiceWorker.enable"}); err != nil {
+		return err
+	}
+	last := "no matching worker"
+	for time.Now().Before(deadline) {
+		var event struct {
+			ID     int
+			Error  *struct{ Message string }
+			Method string
+			Params struct {
+				Versions []struct{ ScriptURL, Status, RunningStatus string }
+			}
 		}
-		for {
-			var reply struct {
-				ID     int
-				Error  *struct{ Message string }
-				Result struct{ TargetInfos []struct{ Type, URL string } }
-			}
-			if err := ws.ReadJSON(&reply); err != nil {
-				return fmt.Errorf("Chrome worker startup: %w", err)
-			}
-			if reply.ID != id {
+		if err := ws.ReadJSON(&event); err != nil {
+			return fmt.Errorf("Chrome worker startup (%s): %w", last, err)
+		}
+		if event.ID == 1 && event.Error != nil {
+			return fmt.Errorf("Chrome worker subscription: %s", event.Error.Message)
+		}
+		if event.Method != "ServiceWorker.workerVersionUpdated" {
+			continue
+		}
+		for _, v := range event.Params.Versions {
+			if !strings.HasPrefix(v.ScriptURL, prefix) {
 				continue
 			}
-			if reply.Error != nil {
-				return fmt.Errorf("Chrome worker lookup: %s", reply.Error.Message)
+			last = v.Status + "/" + v.RunningStatus
+			if v.Status == "activated" && v.RunningStatus == "running" {
+				return nil
 			}
-			for _, target := range reply.Result.TargetInfos {
-				if target.Type == "service_worker" && strings.HasPrefix(target.URL, prefix) {
-					return nil
-				}
-			}
-			break
 		}
-		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("Chrome extension worker did not start after restart")
+	return fmt.Errorf("Chrome worker startup (%s): %w", last, context.DeadlineExceeded)
 }
 
 func reloadChromeExtension(ws *websocket.Conn, deadline time.Time) error {
