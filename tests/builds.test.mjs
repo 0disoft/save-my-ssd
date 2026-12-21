@@ -10,7 +10,7 @@ import {inventory,frameProbe} from '../benchmarks/assets.mjs';
 import {previewGroups} from '../scripts/preview-catalog.mjs';
 
 const [chat,gemini]=previewCatalog.bindings;
-const today='2026-12-18';
+const today='2026-12-21';
 
 test('runtime and individual build identities are independent of list order and additions',()=>{
   for(const binding of [chat,gemini]){
@@ -34,12 +34,13 @@ test('runtime and individual build identities are independent of list order and 
 });
 
 test('UTC expiry is exclusive, retirement is per build, malformed pins are inactive',()=>{
+  const beforeExpiry='2026-12-18';
   const runtime=fingerprint(chat),signature=signatureId(chat.signatures[0]);
   const row={signature,build:buildId(runtime,signature),status:'approved',date:'2026-12-17',expires:'2026-12-19'};
-  assert.equal(buildState(runtime,signature,row,today),'approved');
+  assert.equal(buildState(runtime,signature,row,beforeExpiry),'approved');
   assert.equal(buildState(runtime,signature,row,row.expires),'expired');
   for(const patch of [{date:'2026-12-20'},{expires:'2027-02-29'},{expires:undefined},{status:'other'}])
-    assert.equal(buildState(runtime,signature,{...row,...patch},today),'invalid');
+    assert.equal(buildState(runtime,signature,{...row,...patch},beforeExpiry),'invalid');
   const rows=previewPins.map(r=>r.signature===signature?{...r,status:'retired'}:r);
   const decisions=inventoryFor(chat,runtime,rows,today);
   assert.equal(decisions[0].status,'retired');
@@ -116,4 +117,17 @@ test('one selected Gemini build compiles with working private frame keys and no 
   const match=runInNewContext(code+';adapter.geminiTimer',{URL});
   assert.equal(match('',rule.callback),'assets');
   assert.equal(match('',gemini.signatures[0].callback),false);
+});
+
+test('Gemini preview preserves existing frame identities and the observed December 21 build',()=>{
+  const ids=gemini.signatures.map(signatureId);
+  assert.deepEqual(ids,[
+    '2289334525b65fd38b1f9a6c9a2860db258bfaf8275c513d43b54e1de3167137',
+    'a6e8de6092ba85b35d7c65c884645d201af6a552d49206295b969cd9551a147e',
+    '91afa2b27d71452643f761aa56614ea437a1e781b7bfbb2568d1a59671cb258e',
+    'af5fcb521675240b112feed4c6eef97e27b997bad61d1b2d8fe2679e0df28546'
+  ]);
+  const rows=inventoryFor(gemini,fingerprint(gemini),previewPins,today);
+  assert.ok(rows.every(row=>row.status==='preview'));
+  assert.equal(buildData(bindings).includes('2479226054'),false);
 });

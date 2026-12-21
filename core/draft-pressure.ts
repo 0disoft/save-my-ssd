@@ -41,7 +41,7 @@ export function pressure(now:()=>number, limit=1000, timing?:Timing | readonly [
     },
     delay(){
       const at=now();
-      return eligible && at-last<=100 && this.ready(at)
+      return eligible && at<until && at-last<=100 && this.ready(at)
         ? Math.max(native,Math.min(maximum,limit,deadline-at)) : native;
     },
     completed(bytes,revision,elapsed=0){
@@ -70,6 +70,8 @@ export function pressure(now:()=>number, limit=1000, timing?:Timing | readonly [
       if(single>=soften)limit=Math.min(limit,medium);
       return single>=soften*2;
     },
-    ready:(at=now())=>at<until && latency<budget
+    // The scheduler checks readiness before the input listener updates the gap.
+    // Arm hooks after a large synchronous save, but only delay under pressure.
+    ready:(at=now())=>(at<until || !paired && at-large<=native) && latency<budget
   };
 }

@@ -6,15 +6,19 @@ export const chatRows: [string,string,number,number,string,boolean,string?,strin
   ['595cbd76de','a242c2b791',239403,88227,'33aff8c175.js:6:59940',true,':346:37342',':346:37157',':21:8683'],
 ];
 
-export const geminiRule={
-  assetBase:'https://gemini.gstatic.com/',scheduler:'Rvf:4742:233',update:'awf:4750:77',
-  draft:'Object.next:4752:202',callers:['2762595136'],callback:'()=>{a.oa=void 0;Mvf(a)}'
-};
+export const geminiRows: [string,string,number,string,string][]=[
+  ['Rvf','awf',4742,'2762595136','Mvf'],
+  ['exf','oxf',4743,'2389257588','$wf'],
+  ['Dxf','Nxf',4759,'2528655412','yxf'],
+  ['AAf','KAf',4789,'2479226054','vAf'],
+];
 
-export const geminiRules=[geminiRule,{
-  ...geminiRule,scheduler:'exf:4743:233',update:'oxf:4751:77',
-  draft:'Object.next:4753:202',callers:['2389257588'],callback:'()=>{a.oa=void 0;$wf(a)}'
-},{
-  ...geminiRule,scheduler:'Dxf:4759:233',update:'Nxf:4767:77',
-  draft:'Object.next:4769:202',callers:['2528655412'],callback:'()=>{a.oa=void 0;yxf(a)}'
-}];
+// The observed bundles share the same offsets and callback shape.
+export function geminiFrame([timer,update,line,caller,fn]:typeof geminiRows[number]){
+  return {
+    assetBase:'https://gemini.gstatic.com/',scheduler:timer+':'+line+':233',update:update+':'+(line+8)+':77',
+    draft:'Object.next:'+(line+10)+':202',callers:[caller],callback:'()=>{a.oa=void 0;'+fn+'(a)}'
+  };
+}
+export const geminiRules=geminiRows.map(geminiFrame);
+export const geminiRule=geminiRules[0]!;

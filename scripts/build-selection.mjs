@@ -1,5 +1,5 @@
 import {hash} from './sources.mjs';
-import {chatRows,geminiRules} from '../adapters/build-data.ts';
+import {chatRows,geminiRules,geminiRows,geminiFrame} from '../adapters/build-data.ts';
 import {liveRules} from '../adapters/live-chat.ts';
 
 export const signatureId=rule=>hash(JSON.stringify(rule));
@@ -37,11 +37,8 @@ export function buildData(items){
   const ids=new Set(items.flatMap(i=>i.signatures.map(signatureId)));
   const selected=rules=>rules.map((r,i)=>ids.has(signatureId(r))?i:-1).filter(i=>i>=0);
   const chat=selected(liveRules).map(i=>chatRows[i]);
-  const gemini=selected(geminiRules).map(i=>geminiRules[i]);
-  // Rolldown renames private members. Emit the same identifier keys as
-  // TypeScript rather than quoted JSON keys, which retain their spelling.
-  const objects=gemini.map(r=>'{'+['assetBase','scheduler','update','draft','callers','callback']
-    .map(key=>key+':'+JSON.stringify(r[key])).join(',')+'}');
+  const gemini=selected(geminiRules).map(i=>geminiRows[i]);
+  const rules=gemini.length ? JSON.stringify(gemini)+'.map('+geminiFrame.toString()+')' : '[]';
   return 'export const chatRows='+JSON.stringify(chat)+
-    ',geminiRules=['+objects.join(',')+'],geminiRule=geminiRules[0];';
+    ',geminiRules='+rules+',geminiRule=geminiRules[0];';
 }

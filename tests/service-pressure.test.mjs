@@ -123,3 +123,27 @@ for(const {origin,items:[{policy,contract:c}]} of previewGroups){
     }
   });
 }
+
+test('Gemini can arm before the second input without delaying a native burst',()=>{
+  const {contract:c}=previewGroups.find(g=>g.origin==='https://gemini.google.com').items[0];
+  const tuple=timingTuple(c,true);
+  let clock=0;
+  const gate=pressure(()=>clock,tuple[2],tuple);
+  const type=()=>gate.input({inputType:'insertText'});
+  type();
+  clock=320;
+  gate.completed(c.minimumWriteBytes,gate.revision);
+  clock=380;
+  assert.equal(gate.ready(),true);
+  assert.equal(gate.delay(),c.nativeDelayMs);
+  type();
+  assert.equal(gate.delay(),tuple[2]);
+  gate.reset();
+  type();
+  gate.completed(c.minimumWriteBytes,gate.revision);
+  clock+=150;
+  type();
+  assert.equal(gate.delay(),c.nativeDelayMs);
+  clock+=151;
+  assert.equal(gate.ready(),false);
+});
