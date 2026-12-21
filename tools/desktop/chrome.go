@@ -43,53 +43,82 @@ func chromeArgs(profile, folder string) []string {
 	return []string{"--user-data-dir=" + profile, "--load-extension=" + folder, "--no-first-run", "--no-default-browser-check"}
 }
 
+// A new Windows profile can take longer to publish DevToolsActivePort
+// than a warm start. Keep startup separate from reload and shutdown.
+const chromeStartupTimeout = 90 * time.Second
+
+func waitChromeSettings(ctx context.Context, portFile string, done <-chan struct{}) (*websocket.Conn, error) {
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+	last := "waiting for DevToolsActivePort"
+	for {
+		select {
+		case <-done:
+			return nil, fmt.Errorf("Chrome for Testing exited during startup (%s)", last)
+		case <-ctx.Done():
+			return nil, fmt.Errorf("Chrome for Testing startup (%s): %w", last, ctx.Err())
+		case <-tick.C:
+		}
+		data, err := os.ReadFile(portFile)
+		if err != nil {
+			last = err.Error()
+			continue
+		}
+		var port int
+		if _, err = fmt.Sscanf(string(data), "%d", &port); err != nil || port < 1 || port > 65535 {
+			last = "incomplete DevToolsActivePort"
+			continue
+		}
+		addr := fmt.Sprintf("127.0.0.1:%d", port)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+addr+"/json/new?chrome://extensions/", nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			last = "opening extension settings: " + err.Error()
+			continue
+		}
+		var p struct{ WebSocketDebuggerURL string }
+		err = json.NewDecoder(resp.Body).Decode(&p)
+		resp.Body.Close()
+		if err != nil || !strings.HasPrefix(p.WebSocketDebuggerURL, "ws://"+addr+"/") {
+			return nil, fmt.Errorf("Chrome did not open extension settings (%s)", resp.Status)
+		}
+		ws, _, err := websocket.DefaultDialer.DialContext(ctx, p.WebSocketDebuggerURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("connecting to Chrome extension settings: %w", err)
+		}
+		return ws, nil
+	}
+}
+
 // Use a loopback DevTools connection only in the dedicated test browser.
 func refreshChrome(bin, profile, folder, version string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), chromeStartupTimeout+time.Minute)
 	defer cancel()
 	portFile := filepath.Join(profile, "DevToolsActivePort")
-	os.Remove(portFile)
+	if err := os.Remove(portFile); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	args := append(chromeArgs(profile, folder), "--headless=new", "--remote-debugging-port=0", "about:blank")
 	cmd := exec.CommandContext(ctx, bin, args...)
 	hide(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	var ws *websocket.Conn
-	for i := 0; i < 90 && ws == nil; i++ {
-		select {
-		case <-done:
-			return fmt.Errorf("close Chrome for Testing and retry")
-		case <-time.After(300 * time.Millisecond):
-		}
-		data, err := os.ReadFile(portFile)
-		if err != nil {
-			continue
-		}
-		var port int
-		if _, err = fmt.Sscanf(string(data), "%d", &port); err != nil {
-			continue
-		}
-		req, _ := http.NewRequest("PUT", fmt.Sprintf("http://127.0.0.1:%d/json/new?chrome://extensions/", port), nil)
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		var p struct{ WebSocketDebuggerURL string }
-		err = json.NewDecoder(resp.Body).Decode(&p)
-		resp.Body.Close()
-		if err != nil || !strings.HasPrefix(p.WebSocketDebuggerURL, fmt.Sprintf("ws://127.0.0.1:%d/", port)) {
-			return fmt.Errorf("Chrome did not open extension settings (%s)", resp.Status)
-		}
-		ws, _, err = websocket.DefaultDialer.DialContext(ctx, p.WebSocketDebuggerURL, nil)
-		if err != nil {
-			return err
-		}
-	}
-	if ws == nil {
-		return fmt.Errorf("Chrome for Testing failed to initialize")
+	done := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(done)
+	}()
+	startup, stop := context.WithTimeout(ctx, chromeStartupTimeout)
+	ws, err := waitChromeSettings(startup, portFile, done)
+	stop()
+	if err != nil {
+		cancel()
+		<-done
+		return err
 	}
 	defer ws.Close()
 	// Chrome can replace the initial document during Runtime.evaluate. A lost
