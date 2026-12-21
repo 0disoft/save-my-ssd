@@ -92,3 +92,12 @@ test('mixed Chrome package budgets keep per-site adapters bounded',()=>{
     {policies:[policies[0],{...policies[1],origin:'https://other.example'}]}])
     assert.throws(()=>checkBudgets({...report,...patch}));
 });
+
+test('DSH popup has its own bounded module and cannot expand the shared script budget',()=>{
+  const report={policies:[],site:40000,defaultSite:39000,adapters:0,total:74000,dsh:6000,uiOnly:28000,
+    ui:{popup:{bytes:23000,files:['chunks/dsh-web.js']}},injections:[]};
+  checkBudgets(report);
+  assert.throws(()=>checkBudgets({...report,total:74001}));
+  assert.throws(()=>checkBudgets({...report,dsh:6001}));
+  assert.throws(()=>checkBudgets({...report,ui:{popup:{bytes:23000,files:[]}}}));
+});

@@ -8,12 +8,14 @@ import {
   readFileSync,
   existsSync,
 } from "node:fs";
-import { join } from "node:path";
+import { openAction } from "../tests/chromium.mjs";
+import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { createDshDraft } from "../optimizers/dsh-draft.ts";
+const installed = process.argv.includes("--installed");
 const trial = process.argv.includes("--trial");
 if (process.platform !== "win32")
   throw Error(
@@ -47,7 +49,7 @@ async function run(kind, stub) {
     LANG: "en-US",
   };
   if (!desktop) env.ELECTRON_RUN_AS_NODE = "1";
-  let proc, browser;
+  let proc, browser, enable;
   try {
     const version = execFileSync(exe, [...cli, "--version"], {
       cwd: root,
@@ -98,8 +100,47 @@ async function run(kind, stub) {
         /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/,
       )?.[1];
       if (!url) throw Error("web startup " + proc.exitCode);
-      browser = await chromium.launch({ channel: "chromium" });
-      page = await browser.newPage({ locale: "en-US" });
+      if (installed) {
+        const path = resolve(".output/chrome-mv3");
+        browser = await chromium.launchPersistentContext(profile, {
+          channel: "chromium",
+          headless: true,
+          locale: "en-US",
+          args: [
+            "--enable-unsafe-extension-debugging",
+            "--disable-extensions-except=" + path,
+          ],
+        });
+        const session = await browser.browser().newBrowserCDPSession();
+        const { id } = await session.send("Extensions.loadUnpacked", { path });
+        page = browser.pages()[0];
+        enable = async () => {
+          const popup = await openAction(page, browser, session, id);
+          const selector = "document.querySelector('#dsh-web')";
+          const wait = (state) =>
+            "for(let i=0;i<100 && " +
+            selector +
+            "?.dataset.state!=='" +
+            state +
+            "';i++) await new Promise(r=>setTimeout(r,30))";
+          assert.match(
+            await popup.evaluatePopup(wait("off")),
+            /이 탭 초안 최적화/,
+          );
+          assert.match(
+            await popup.evaluatePopup(
+              selector + ".querySelector('button').click();" + wait("on"),
+            ),
+            /최적화 켜짐/,
+          );
+          await popup.close();
+          await page.bringToFront();
+          await page.locator(editor).first().focus();
+        };
+      } else {
+        browser = await chromium.launch({ channel: "chromium" });
+        page = await browser.newPage({ locale: "en-US" });
+      }
       await page.goto(url);
     }
     if (desktop) {
@@ -130,8 +171,8 @@ async function run(kind, stub) {
     return {
       version,
       kind,
-      engine: browser.version(),
-      rows: await measure(page, kind, stub, root),
+      engine: (installed ? browser.browser() : browser).version(),
+      rows: await measure(page, kind, stub, root, enable),
     };
   } finally {
     await browser?.close().catch(() => {});
@@ -373,13 +414,14 @@ const p95 = (values) =>
         .sort((a, b) => a - b)
         [Math.ceil(values.length * 0.95) - 1].toFixed(3)
     : null;
-async function measure(page, kind, stub, root) {
+async function measure(page, kind, stub, root, enable) {
   const box = page.locator(editor).first();
   await page.keyboard.press("Escape");
   await box.focus();
   await page.evaluate(
     trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
   );
+  await enable?.();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const cpu = async () =>
@@ -393,7 +435,7 @@ async function measure(page, kind, stub, root) {
       start = performance.now();
     await fn();
     const ms = performance.now() - start;
-    await sleep(350);
+    await sleep(installed ? 1100 : 350);
     if (trial)
       await page.waitForFunction(() => !smsMeter.pending, null, {
         timeout: 4000,
@@ -484,6 +526,10 @@ async function measure(page, kind, stub, root) {
           await page.keyboard.type(marker[i]);
         }
       });
+      if (installed) {
+        if (size === 1024) assert.equal(row.writes, marker.length);
+        else assert.ok(row.writes < marker.length, "no coalescing");
+      }
       assert.equal(row.inputs, marker.length);
       assert.ok(row.writes > 0 && row.valueBytes >= size);
     }
@@ -587,6 +633,7 @@ async function measure(page, kind, stub, root) {
   await page.evaluate(
     trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
   );
+  await enable?.();
   await box.focus();
   await page.keyboard.press("Control+End");
   const file = await collect("reference-restored", "@probe.txt edit", () =>
@@ -595,7 +642,10 @@ async function measure(page, kind, stub, root) {
   assert.equal(file.refs, 1);
   return rows;
 }
-const kinds = process.argv.slice(2).filter((arg) => arg !== "--trial");
+const kinds = process.argv
+  .slice(2)
+  .filter((arg) => arg !== "--trial" && arg !== "--installed");
+if (installed) assert.ok(!trial && kinds.join() === "web");
 if (!kinds.length) kinds.push("web", "desktop");
 assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
@@ -605,7 +655,10 @@ try {
     const report = await run(kind, stub);
     assert.equal(report.rows.length, 21);
     writeFileSync(
-      ".output/dsh-" + (trial ? "trial-" : "") + kind + ".json",
+      ".output/dsh-" +
+        (trial ? "trial-" : installed ? "installed-" : "") +
+        kind +
+        ".json",
       JSON.stringify(report, null, 2),
     );
   }

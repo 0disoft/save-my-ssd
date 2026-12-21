@@ -16,7 +16,7 @@ export async function openPopup(t, prepare, dir = resolve('.output/chrome-mv3'),
   return openAction(page,ctx,session,id);
 }
 
-async function openAction(page,ctx,session,id) {
+export async function openAction(page,ctx,session,id) {
   const { targetInfos } = await session.send('Target.getTargets', {filter:[{type:'tab'}]});
   const { targetId } = targetInfos.find(t => t.url === page.url());
   await session.send('Extensions.triggerAction', { id, targetId });
@@ -66,5 +66,5 @@ async function openAction(page,ctx,session,id) {
   const clickQuick=()=>session.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({
     id:2,method:'Runtime.evaluate',params:{userGesture:true,expression:"document.querySelector('#quick').click()"}
   })});
-  return { evaluatePopup, clickQuick, page, ctx, url, reopen:()=>openAction(page,ctx,session,id) };
+  return { close:()=>session.send("Target.closeTarget",{targetId:popup.targetId}), evaluatePopup, clickQuick, page, ctx, url, reopen:()=>openAction(page,ctx,session,id) };
 }

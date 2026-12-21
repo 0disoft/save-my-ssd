@@ -32,7 +32,9 @@ for (const browser of ['chrome', 'firefox']) {
     const receiver=(await stat(join(dir,'receiver.js'))).size;
     const defaultSite=background+bootstrap+Math.max(0,...sizes);
     const site=defaultSite+journal+receiver;
-    const uiOnly=total-journal-receiver-background-bootstrap-sizes.reduce((a,b)=>a+b,0);
+    const dsh=(await stat(join(dir,'chunks/dsh-web.js'))).size;
+    assert.ok(dsh > 0 && dsh <= 6000);
+    const uiOnly=total-dsh-journal-receiver-background-bootstrap-sizes.reduce((a,b)=>a+b,0);
     const command = Buffer.byteLength(control.toString());
     t.diagnostic(JSON.stringify({ background, bootstrap, uiOnly, defaultSite, journal, receiver, site, total, command, observer: Buffer.byteLength(observe.toString()) }));
     const injections = injectionSizes('background.js',await readFile(join(dir,'background.js'),'utf8'));
@@ -44,7 +46,7 @@ for (const browser of ['chrome', 'firefox']) {
     assert.equal(policies.length,paths.length);
     assert.ok(policies.every(p => p.bytes <= 7500));
     assert.ok(adapters <= limits.adapters);
-    assert.ok(total-adapters <= limits.core);
+    assert.ok(total-adapters-dsh <= limits.core);
     assert.ok(site <= limits.site);
     assert.ok(defaultSite <= limits.defaultSite);
     assert.ok(uiOnly <= limits.ui);

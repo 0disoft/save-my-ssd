@@ -6,7 +6,7 @@ Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사�
 
 이전 [Windows 개발자용 설치기](tools/setup/README.md)와 [휴대용 패키지](tools/windows/README.txt)는 공개 설치기와 별개입니다.
 
-**DeepSeek Harness** · [웹·데스크톱 초안 저장 실측](benchmarks/dsh-v1.79.md)을 공개합니다. [공통 엔진 시험 결과](benchmarks/dsh-v1.80.md)도 확인할 수 있습니다. DSH 전용 자동 최적화는 아직 사용할 수 없습니다.
+**DeepSeek Harness** · [웹·데스크톱 초안 저장 실측](benchmarks/dsh-v1.79.md)을 공개합니다. [공통 엔진 시험 결과](benchmarks/dsh-v1.80.md)도 확인할 수 있습니다. 로컬 DSH 웹에서 확장 팝업의 **이 탭 초안 최적화**를 누르면 긴 일반 초안의 연속 저장을 합칩니다. 새로고침 시 꺼집니다. [지원 조건과 설치 시험](benchmarks/dsh-v1.81.md) · 데스크톱 연결은 아직 제공하지 않습니다.
 
 **v1.78 적용 범위** · [Firefox 검증 결과](benchmarks/firefox-v1.76.md) 기준으로 Firefox는 두 서비스 모두 진단만 지원합니다.
 
@@ -26,7 +26,7 @@ v1.68에서 ChatGPT 새 채팅의 저장 완료 횟수를 두 번 확인했습�
 
 v1.67 시험판에 Gemini 새 채팅 빌드를 추가했습니다. Ego Lite에서 불규칙 입력 두 쌍의 저장 호출은 합계 14회에서 5회로 줄었습니다. 빠른 연속 입력은 기본과 조정 모두 1회였습니다. [실측 조건과 한계](benchmarks/gemini-v1.67.md)
 
-**v1.80.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
+**v1.81.0** · [개인정보와 권한](PRIVACY.md) · [변경 이력](CHANGELOG.md) · [빌드 및 출시 검증](RELEASE.md) · [성능 측정](benchmarks/README.md)
 
 ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력창을 그대로 사용합니다. 저장 간격을 바꾸는 실험은 Chrome용 패키지의 검증된 ChatGPT 새 채팅에서만 지원합니다. 다른 환경은 관측과 가상 병합 분석을 제공합니다.
 
@@ -46,7 +46,7 @@ ChatGPT, Gemini, Claude, Grok, DeepSeek와 일반 사이트에서 기존 입력�
 
 **v1.17 업데이트** · 자동 실행 중 탭이 숨겨지거나 입력이 30초간 없으면 상세 계측을 줄입니다. 이때 IndexedDB 객체 크기는 미산출로 남고 반복 키 분석이 생략됩니다. 저장 요청과 완료·실패는 계속 셉니다. 탭에 돌아오면 초안 조정 조건을 다시 확인합니다. [설치 시험 결과](benchmarks/idle-v1.17.md)
 
-**v1.16 업데이트** · Firefox 새 채팅과 기존 대화의 저장 조정을 별도로 시험합니다. 현재 Firefox 설치본은 진단만 지원합니다. [검증 범위](benchmarks/firefox-v1.16.md) · [업데이트와 서명 준비](RELEASE.md#firefox-서명-준비와-업데이트)
+**v1.16 업데이트** · Firefox 새 채팅과 기존 대화의 저장 조정을 별도로 시험합니다. Firefox의 ChatGPT 지원 범위는 진단까지입니다. [검증 범위](benchmarks/firefox-v1.16.md) · [업데이트와 서명 준비](RELEASE.md#firefox-서명-준비와-업데이트)
 
 **v1.15 업데이트** · Chrome에서 ChatGPT 자동 실행을 켜면 대화 주소가 바뀔 때마다 이전 관측을 끝내고 새 주소의 승인을 확인합니다. 기존 대화는 진단만 하며, 새 채팅으로 돌아오면 승인된 조정을 다시 준비합니다. 직접 중지하거나 저장 오류로 조정이 멈추면 다시 방문할 때까지 자동 재연결하지 않습니다.
 

@@ -27,7 +27,8 @@ export function pathsFor(scripts, routes, pages) {
   const adapters = sum(policies);
   const defaultSite = Math.max(passive, ...policies.map(p => p.automatic));
   const total = sum(scripts);
-  const uiOnly = total - passive - history - adapters;
+  const dsh = byName.has('chunks/dsh-web.js') ? bytes('chunks/dsh-web.js') : 0;
+  const uiOnly = total - passive - history - adapters - dsh;
   const ui = Object.fromEntries(Object.entries(pages).map(([page, names]) => {
     const files = [...new Set(names)].map(name => {
       const script = byName.get(name);
@@ -36,7 +37,7 @@ export function pathsFor(scripts, routes, pages) {
     });
     return [page, { bytes: sum(files), exclusive: sum(files.filter(f => !f.worker)), files: names }];
   }));
-  return { total, background, bootstrap, passive, journal, receiver, history, defaultSite,
+  return { total, dsh, background, bootstrap, passive, journal, receiver, history, defaultSite,
     site: defaultSite + history, adapters, policies, uiOnly, ui };
 }
 
@@ -77,7 +78,10 @@ export function checkBudgets(report) {
   const { total, adapters, policies, site, defaultSite, uiOnly, injections } = report;
   assert.equal(injections.filter(i => i.policy).length, policies.length);
   assert.ok(adapters <= limits.adapters);
-  assert.ok(total - adapters <= limits.core);
+  const dsh = report.dsh ?? 0;
+  assert.ok(dsh >= 0 && dsh <= 6000);
+  if (dsh) assert.ok(report.ui.popup.files.includes('chunks/dsh-web.js'));
+  assert.ok(total - adapters - dsh <= limits.core);
   assert.ok(site <= limits.site);
   assert.ok(defaultSite <= limits.defaultSite);
   assert.ok(uiOnly <= limits.ui);

@@ -9,7 +9,7 @@
   --warning: light-dark(#994322,#ffc299);
 }
 * { box-sizing:border-box }
-[hidden],#advanced:has(#options[hidden]):has(#apis[hidden]) { display:none !important }
+#dsh-web:not([hidden]) + #pilot-status, [hidden],#advanced:has(#options[hidden]):has(#apis[hidden]) { display:none !important }
 body { margin:0; padding:0 21px 12px; width:360px; max-height:590px; overflow-y:auto; background:var(--paper); color:var(--ink); font:14px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
 header,.row,.controls,.policy-row,dl div { display:flex; align-items:center; gap:8px; justify-content:space-between }
 header { height:62px; border-bottom:1px solid var(--line); font-size:15px; letter-spacing:-.025em }

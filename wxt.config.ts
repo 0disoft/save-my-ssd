@@ -16,6 +16,22 @@ export default defineConfig({
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
+      if (!preview) {
+        async function standalone(input: string, name: string) {
+          const { output } = await build({
+            input, platform:'browser', write:false, tsconfig:false,
+            output:{format:'iife', name, exports:'default', minify:true},
+          });
+          const [chunk] = output;
+          if (output.length !== 1 || chunk.type !== 'chunk' || chunk.imports.length || chunk.dynamicImports.length)
+            throw Error('Invalid DSH bundle');
+          return chunk.code;
+        }
+        const web = await standalone('adapters/dsh-web.ts','control');
+        const popup = await standalone('ui/dsh-web.ts','init');
+        files.push({relativeDest:'chunks/dsh-web.js',
+          contents:'function dshControl(origin,command){'+web+'\nreturn control(origin,command)}\n'+popup+'\nvoid init();'});
+      }
       const receiver = await build({
         input: 'core/history-receiver.ts',
         transform: { define: { 'import.meta.env.BROWSER': JSON.stringify(wxt.config.browser) } },
@@ -39,6 +55,12 @@ export default defineConfig({
   vite: ({ browser }) => ({
     build: { modulePreload: { polyfill: false } },
     plugins: [{
+      name: 'dsh-popup',
+      transformIndexHtml: { order:'post', handler(html) {
+        if (!preview && html.includes('id="dsh-web"'))
+          return html.replace('</body>', '<script type="module" src="/chunks/dsh-web.js"></script></body>');
+      } },
+    }, {
       name:'preview-timing-notice',
       transformIndexHtml(html) {
         if(!preview)return html;
