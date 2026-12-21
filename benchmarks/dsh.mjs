@@ -1,0 +1,561 @@
+import { chromium } from "playwright";
+import { spawn, execFileSync } from "node:child_process";
+import {
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  existsSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createServer } from "node:http";
+import assert from "node:assert/strict";
+if (process.platform !== "win32")
+  throw Error(
+    "DSH measurements require Windows and an installed DeepSeek Harness.",
+  );
+const editor = "[data-composer-input=true]";
+const dir = join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness"),
+  exe = join(dir, "DeepSeek Harness.exe");
+const cli = [
+  "--expose-internals",
+  join(
+    dir,
+    "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js",
+  ),
+];
+async function run(kind, stub) {
+  const desktop = kind === "desktop",
+    root = mkdtempSync(join(tmpdir(), "sms-dsh-")),
+    profile = join(root, "electron");
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([key]) => !/^(DSH_|DEEPSEEK_|ELECTRON_|NODE_OPTIONS$)/i.test(key),
+      ),
+    ),
+    DSH_HOME: join(root, "dsh"),
+    HOME: root,
+    USERPROFILE: root,
+    DEEPSEEK_API_KEY: "test-only",
+    DEEPSEEK_BASE_URL: stub.url,
+    LANG: "en-US",
+  };
+  if (!desktop) env.ELECTRON_RUN_AS_NODE = "1";
+  let proc, browser;
+  try {
+    const version = execFileSync(exe, [...cli, "--version"], {
+      cwd: root,
+      windowsHide: true,
+      env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+      encoding: "utf8",
+      timeout: 30000,
+    }).trim();
+    assert.equal(version, "0.3.0-rc.4");
+    writeFileSync(join(root, "probe.txt"), "fixture");
+
+    proc = spawn(
+      exe,
+      desktop
+        ? [
+            "--user-data-dir=" + profile,
+            "--remote-debugging-port=0",
+            "--lang=en-US",
+            "--disable-background-networking",
+          ]
+        : [...cli, "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+      { env, cwd: root, windowsHide: true },
+    );
+    let output = "";
+    for (const s of [proc.stdout, proc.stderr])
+      s.on("data", (b) => (output = (output + b).slice(-30000)));
+    let page;
+    if (desktop) {
+      const file = join(profile, "DevToolsActivePort");
+      for (
+        let i = 0;
+        i < 200 && !existsSync(file) && proc.exitCode === null;
+        i++
+      )
+        await sleep(100);
+      if (!existsSync(file)) throw Error("desktop port " + proc.exitCode);
+      browser = await chromium.connectOverCDP(
+        "http://127.0.0.1:" + Number(readFileSync(file, "utf8").split("\n")[0]),
+      );
+    } else {
+      for (
+        let i = 0;
+        i < 500 && !output.includes("dsh web: ") && proc.exitCode === null;
+        i++
+      )
+        await sleep(100);
+      const url = output.match(
+        /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/,
+      )?.[1];
+      if (!url) throw Error("web startup " + proc.exitCode);
+      browser = await chromium.launch({ channel: "chromium" });
+      page = await browser.newPage({ locale: "en-US" });
+      await page.goto(url);
+    }
+    if (desktop) {
+      for (let i = 0; i < 120 && !page; i++) {
+        for (const p of browser.contexts()[0].pages()) {
+          if (
+            p.url().startsWith("dsh-app:") &&
+            (await p
+              .locator(editor)
+              .count()
+              .catch(() => 0))
+          )
+            page = p;
+        }
+        if (!page) await sleep(300);
+      }
+    }
+    if (!page) throw Error("No isolated DSH input");
+    page.setDefaultTimeout(12000);
+    await page.locator(editor).first().waitFor();
+    await sleep(1200);
+    await page
+      .getByText("Continue", { exact: true })
+      .first()
+      .click({ timeout: 2400 })
+      .catch(() => {});
+    await sleep(1600);
+    return {
+      version,
+      kind,
+      engine: browser.version(),
+      rows: await measure(page, kind, stub, root),
+    };
+  } finally {
+    await browser?.close().catch(() => {});
+    if (proc?.pid && proc.exitCode === null)
+      try {
+        execFileSync("taskkill", ["/pid", String(proc.pid), "/t", "/f"], {
+          windowsHide: true,
+          stdio: "ignore",
+        });
+      } catch {}
+    await sleep(600);
+    rmSync(root, { recursive: true, force: true, maxRetries: 6 });
+  }
+}
+
+// Local Messages stream, deliberately no model or external credentials.
+async function startStub() {
+  const stub = { requests: 0, finished: 0 };
+  const server = createServer(async (req, res) => {
+    req.resume();
+    if (!req.url.split("?")[0].endsWith("/messages"))
+      return res.writeHead(404).end();
+    stub.requests++;
+    await stub.gate;
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+    });
+    function send(type, body = {}) {
+      res.write(
+        "event: " +
+          type +
+          "\ndata: " +
+          JSON.stringify({ type, ...body }) +
+          "\n\n",
+      );
+    }
+    send("message_start", {
+      message: {
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model: "deepseek-v4.1-flash",
+        content: [],
+        stop_reason: null,
+        usage: { input_tokens: 1, output_tokens: 0 },
+      },
+    });
+    send("content_block_start", {
+      index: 0,
+      content_block: { type: "text", text: "" },
+    });
+    for (const text of ["DSH", " fixture", " response", " complete"]) {
+      await sleep(220);
+      send("content_block_delta", {
+        index: 0,
+        delta: { type: "text_delta", text },
+      });
+    }
+    send("content_block_stop", { index: 0 });
+    send("message_delta", {
+      delta: { stop_reason: "end_turn", stop_sequence: null },
+      usage: { output_tokens: 4 },
+    });
+    send("message_stop");
+    res.end();
+    stub.finished++;
+  });
+  await new Promise((resolve, reject) =>
+    server.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  return Object.assign(stub, {
+    url: "http://127.0.0.1:" + server.address().port,
+    close() {
+      server.close();
+      server.closeAllConnections();
+    },
+  });
+}
+// Track only the disposable profile. No keys, payloads or URLs in the report.
+function installMeter() {
+  const prefix = "dsh.conversation.";
+  const native = Storage.prototype.setItem;
+  const encoder = new TextEncoder();
+  let row, active, lastInput, previous;
+  function reset() {
+    previous = lastInput = null;
+    row = {
+      gaps: [],
+      idbCalls: 0,
+      inputs: 0,
+      compositions: 0,
+      writes: 0,
+      valueBytes: 0,
+      otherWrites: 0,
+      failures: 0,
+      setMs: [],
+      inputToWriteMs: [],
+    };
+  }
+  reset();
+  for (const method of ["put", "add", "delete", "clear"]) {
+    const original = IDBObjectStore.prototype[method];
+    IDBObjectStore.prototype[method] = function (...args) {
+      row.idbCalls++;
+      return original.apply(this, args);
+    };
+  }
+  document.addEventListener(
+    "input",
+    (e) => {
+      if (e.target.closest?.("[data-composer-input=true]")) {
+        row.inputs++;
+        if (e.isComposing) row.compositions++;
+        lastInput = performance.now();
+        if (previous !== null) row.gaps.push(lastInput - previous);
+        previous = lastInput;
+      }
+    },
+    true,
+  );
+  Storage.prototype.setItem = function (key, value) {
+    const start = performance.now();
+    try {
+      native.call(this, key, value);
+    } catch (e) {
+      row.failures++;
+      throw e;
+    }
+    const end = performance.now();
+    if (
+      this !== localStorage ||
+      typeof key !== "string" ||
+      !key.startsWith(prefix) ||
+      typeof value !== "string"
+    ) {
+      row.otherWrites++;
+      return;
+    }
+    active = key;
+    row.writes++;
+    row.setMs.push(end - start);
+    if (lastInput !== null) {
+      row.inputToWriteMs.push(end - lastInput);
+      lastInput = null;
+    }
+    row.valueBytes += encoder.encode(value).length;
+  };
+  window.smsMeter = {
+    reset,
+    get row() {
+      return row;
+    },
+    snapshot(expected) {
+      const stored = active && JSON.parse(localStorage.getItem(active))?.draft;
+      const text = typeof stored === "string" ? stored : stored?.text;
+      return {
+        storedMatch: text === expected,
+        editorMatch:
+          document.querySelector("[data-composer-input=true]").textContent ===
+          expected,
+        storedLength: text?.length,
+        refs: stored?.references?.length || 0,
+        quotes: stored?.quotes?.length || 0,
+        command: !!stored?.command,
+      };
+    },
+    seedReference() {
+      const original = JSON.parse(localStorage.getItem(active));
+      const text = "@probe.txt";
+      original.draft = {
+        text: text + " ",
+        references: [
+          {
+            source: "reference",
+            ref: text,
+            offset: 0,
+            length: text.length,
+            label: "probe.txt",
+            appearance: "file",
+            clipboardText: text,
+          },
+        ],
+      };
+      native.call(localStorage, active, JSON.stringify(original));
+    },
+    pin() {
+      this.pinned = active;
+    },
+    switched() {
+      return this.pinned !== active;
+    },
+    pinnedMatch(expected) {
+      const d = JSON.parse(localStorage.getItem(this.pinned))?.draft;
+      return (d?.text ?? d) === expected;
+    },
+  };
+}
+const p95 = (values) =>
+  values.length
+    ? +values
+        .sort((a, b) => a - b)
+        [Math.ceil(values.length * 0.95) - 1].toFixed(3)
+    : null;
+async function measure(page, kind, stub, root) {
+  const box = page.locator(editor).first();
+  await page.keyboard.press("Escape");
+  await box.focus();
+  await page.evaluate(installMeter);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const cpu = async () =>
+    (await cdp.send("Performance.getMetrics")).metrics.find(
+      (m) => m.name === "ThreadTime",
+    )?.value;
+  const rows = [];
+  const collect = async (name, expected, fn) => {
+    await page.evaluate(() => smsMeter.reset());
+    const before = await cpu(),
+      start = performance.now();
+    await fn();
+    const ms = performance.now() - start;
+    await sleep(350);
+    const after = await cpu();
+    const { gaps, setMs, inputToWriteMs, ...row } = await page.evaluate(
+      () => smsMeter.row,
+    );
+    const snapshot = await page.evaluate(
+      (text) => smsMeter.snapshot(text),
+      expected,
+    );
+    if (["quotation", "command", "reference-restored"].includes(name))
+      delete snapshot.editorMatch;
+    const result = {
+      name,
+      ...row,
+      ...snapshot,
+      meanGapMs: gaps.length
+        ? +(gaps.reduce((a, b) => a + b, 0) / gaps.length).toFixed(1)
+        : null,
+      setP95: p95(setMs),
+      inputToWriteP95: p95(inputToWriteMs),
+      samples: inputToWriteMs.length,
+      actionMs: Math.round(ms),
+      threadMs: before == null ? null : +((after - before) * 1000).toFixed(2),
+    };
+    rows.push(result);
+    console.log(kind, JSON.stringify(result));
+    assert.equal(result.failures, 0, name);
+    assert.ok(
+      result.storedMatch && result.editorMatch !== false,
+      name + " mismatch",
+    );
+    return result;
+  };
+  async function replace(text) {
+    await box.focus();
+    await page.keyboard.press("Control+a");
+    if (text) await page.keyboard.insertText(text);
+    else await page.keyboard.press("Backspace");
+    await sleep(180);
+  }
+  const marker = "abcdefghijkl";
+  await collect("new", "sms", () => page.keyboard.type("sms", { delay: 80 }));
+  await replace("Reply with OK only.");
+  assert.equal(await box.textContent(), "Reply with OK only.");
+  const sent = stub.finished;
+  const gate = Promise.withResolvers();
+  stub.gate = gate.promise;
+  try {
+    await collect("send", "", async () => {
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => smsMeter.snapshot("").storedMatch);
+    });
+    await collect("response", "", async () => {
+      gate.resolve();
+      await page.waitForFunction(
+        () =>
+          document.body.innerText.includes("Completed") &&
+          document.body.innerText.includes("DSH fixture response complete"),
+      );
+      assert.ok(stub.finished > sent);
+    });
+  } finally {
+    gate.resolve();
+  }
+  const cadence = {
+    normal: [115],
+    rapid: [15],
+    mixed: [20, 40, 340, 85, 450, 15, 180, 60, 620, 30, 120],
+  };
+  for (const size of [1024, 10240, 102400, 1048576]) {
+    const base = "x".repeat(size);
+    for (const [name, gaps] of Object.entries(cadence)) {
+      await replace(base);
+      if ((await box.evaluate((e) => e.textContent.length)) !== size)
+        throw Error("seed size mismatch " + size);
+      const row = await collect(name + "-" + size, base + marker, async () => {
+        for (let i = 0; i < marker.length; i++) {
+          if (i) await sleep(gaps[(i - 1) % gaps.length]);
+          await page.keyboard.type(marker[i]);
+        }
+      });
+      assert.equal(row.inputs, marker.length);
+      assert.ok(row.writes > 0 && row.valueBytes >= size);
+    }
+  }
+  await replace("");
+  const ime = await collect("ime", "한글", async () => {
+    for (const [a, b, c] of [
+      ["ㅎ", "하", "한"],
+      ["ㄱ", "그", "글"],
+    ]) {
+      for (const text of [a, b, c])
+        await cdp.send("Input.imeSetComposition", {
+          text,
+          selectionStart: 1,
+          selectionEnd: 1,
+        });
+      await cdp.send("Input.insertText", { text: c });
+    }
+  });
+  assert.ok(ime.compositions > 0);
+  await replace("session-marker");
+  assert.ok(
+    await page.evaluate(() => smsMeter.snapshot("session-marker").storedMatch),
+    "first draft before switch",
+  );
+  await page.evaluate(() => smsMeter.pin());
+  await page
+    .getByRole("button", { name: "New session", exact: true })
+    .first()
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-composer-input=true]")?.textContent === "",
+  );
+  await page
+    .locator('[data-composer-input=true][data-placeholder*="Describe"]')
+    .first()
+    .waitFor();
+  await box.click();
+  await page.keyboard.type("second-marker", { delay: 60 });
+  await page.waitForFunction(
+    () => smsMeter.snapshot("second-marker").storedMatch,
+  );
+  assert.ok(
+    await page.evaluate(
+      () =>
+        smsMeter.switched() &&
+        smsMeter.pinnedMatch("session-marker") &&
+        smsMeter.snapshot("second-marker").storedMatch,
+    ),
+  );
+  await page
+    .getByText("DSH fixture response complete", { exact: true })
+    .first()
+    .click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-composer-input=true]")?.textContent ===
+      "session-marker",
+  );
+  await collect("session-return", "session-marker!", () =>
+    page.keyboard.type("!"),
+  );
+  await replace("");
+  const quote = await collect(
+    "quotation",
+    "> DSH fixture response complete quote",
+    async () => {
+      await page
+        .getByText("DSH fixture response complete", { exact: true })
+        .last()
+        .selectText();
+      await page.getByRole("button", { name: "Quote text" }).first().click();
+      await box.focus();
+      await page.keyboard.type("quote");
+    },
+  );
+  assert.equal(quote.quotes, 1);
+  await replace("");
+  const command = await collect("command", "/goal sample", async () => {
+    await page.keyboard.type("/goal");
+    await page.getByRole("option").filter({ hasText: "Goal" }).first().click();
+    await page.keyboard.type("sample");
+  });
+  assert.ok(command.command);
+  await replace("");
+  await collect("attachment", "file", async () => {
+    await page
+      .locator("input[type=file]")
+      .first()
+      .setInputFiles(join(root, "probe.txt"));
+    await page.getByText("probe.txt", { exact: true }).first().waitFor();
+    await box.focus();
+    await page.keyboard.type("file");
+  });
+  // Restore a synthetic chip in this disposable session, separately from the upload flow.
+  await page.evaluate(() => smsMeter.seedReference());
+  await page.reload();
+  await page.locator(editor).first().waitFor();
+  await sleep(1250);
+  await page.evaluate(installMeter);
+  await box.focus();
+  await page.keyboard.press("Control+End");
+  const file = await collect("reference-restored", "@probe.txt edit", () =>
+    page.keyboard.type("edit"),
+  );
+  assert.equal(file.refs, 1);
+  return rows;
+}
+const kinds = process.argv.slice(2);
+if (!kinds.length) kinds.push("web", "desktop");
+assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
+mkdirSync(".output", { recursive: true });
+const stub = await startStub();
+try {
+  for (const kind of kinds) {
+    const report = await run(kind, stub);
+    assert.equal(report.rows.length, 21);
+    writeFileSync(
+      ".output/dsh-" + kind + ".json",
+      JSON.stringify(report, null, 2),
+    );
+  }
+} finally {
+  stub.close();
+}
