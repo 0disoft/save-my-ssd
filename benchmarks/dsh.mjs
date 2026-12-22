@@ -15,8 +15,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { createDshDraft } from "../optimizers/dsh-draft.ts";
-import { pkg } from "../scripts/sources.mjs";
-const installed = process.argv.includes("--installed");
+import { unpackExtension } from "./preview-package.mjs";
+import { base, hash, pkg } from "../scripts/sources.mjs";
+const requestedInstall = process.argv.includes("--installed");
+const release = process.argv.includes("--release");
 const trial = process.argv.includes("--trial");
 if (process.platform !== "win32")
   throw Error(
@@ -32,7 +34,7 @@ const cli = [
     "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js",
   ),
 ];
-async function run(kind, stub) {
+async function run(kind, stub, installed = requestedInstall) {
   const desktop = kind === "desktop",
     root = mkdtempSync(join(tmpdir(), "sms-dsh-")),
     profile = join(root, "electron");
@@ -50,7 +52,7 @@ async function run(kind, stub) {
     LANG: "en-US",
   };
   if (!desktop) env.ELECTRON_RUN_AS_NODE = "1";
-  let proc, browser, enable;
+  let proc, browser, enable, archive, unpacked;
   try {
     const version = execFileSync(exe, [...cli, "--version"], {
       cwd: root,
@@ -79,6 +81,7 @@ async function run(kind, stub) {
       const tarball = resolve(
         ".output/0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
       );
+      archive = hash(readFileSync(tarball));
       execFileSync(
         exe,
         [...cli, "plugin", "--profile", "desktop", "add", tarball],
@@ -144,8 +147,23 @@ async function run(kind, stub) {
         /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/,
       )?.[1];
       if (!url) throw Error("web startup " + proc.exitCode);
+      if (kind === "firefox") {
+        const { checkFirefox } = await import("./dsh-firefox.mjs");
+        const archive = hash(readFileSync(".output/" + base + "-firefox.zip"));
+        const result = await checkFirefox(url, installMeter);
+        assert.equal(
+          hash(readFileSync(".output/" + base + "-firefox.zip")),
+          archive,
+        );
+        return { version, archive, ...result };
+      }
       if (installed) {
-        const path = resolve(".output/chrome-mv3");
+        const path = join(root, "extension");
+        unpacked = await unpackExtension(
+          path,
+          readFileSync(".output/" + base + "-chrome.zip"),
+        );
+        archive = unpacked.archive;
         browser = await chromium.launchPersistentContext(profile, {
           channel: "chromium",
           headless: true,
@@ -212,11 +230,14 @@ async function run(kind, stub) {
       .click({ timeout: 2400 })
       .catch(() => {});
     await sleep(1600);
+    const rows = await measure(page, kind, stub, root, enable);
+    await unpacked?.verify();
     return {
+      archive,
       version,
       kind,
       engine: (installed && !desktop ? browser.browser() : browser).version(),
-      rows: await measure(page, kind, stub, root, enable),
+      rows,
     };
   } finally {
     await browser?.close().catch(() => {});
@@ -300,6 +321,7 @@ async function startStub() {
 function installMeter(factory) {
   const prefix = "dsh.conversation.";
   const native = Storage.prototype.setItem;
+  const read = Storage.prototype.getItem.bind(localStorage);
   const encoder = new TextEncoder();
   let row, active, lastInput, previous;
   let plainInput = false;
@@ -408,7 +430,7 @@ function installMeter(factory) {
       return row;
     },
     snapshot(expected) {
-      const stored = active && JSON.parse(localStorage.getItem(active))?.draft;
+      const stored = active && JSON.parse(read(active))?.draft;
       const text = typeof stored === "string" ? stored : stored?.text;
       return {
         storedMatch: text === expected,
@@ -420,6 +442,11 @@ function installMeter(factory) {
         quotes: stored?.quotes?.length || 0,
         command: !!stored?.command,
       };
+    },
+    seedText() {
+      const original = JSON.parse(localStorage.getItem(active));
+      original.draft.text = "x".repeat(10240);
+      native.call(localStorage, active, JSON.stringify(original));
     },
     seedReference() {
       const original = JSON.parse(localStorage.getItem(active));
@@ -459,6 +486,7 @@ const p95 = (values) =>
         [Math.ceil(values.length * 0.95) - 1].toFixed(3)
     : null;
 async function measure(page, kind, stub, root, enable) {
+  const installed = !!enable;
   const box = page.locator(editor).first();
   await page.keyboard.press("Escape");
   await box.focus();
@@ -479,7 +507,7 @@ async function measure(page, kind, stub, root, enable) {
       start = performance.now();
     await fn();
     const ms = performance.now() - start;
-    await sleep(installed ? 1100 : 350);
+    await sleep(installed || release ? 1100 : 350);
     if (trial)
       await page.waitForFunction(() => !smsMeter.pending, null, {
         timeout: 4000,
@@ -697,24 +725,43 @@ async function measure(page, kind, stub, root, enable) {
 }
 const kinds = process.argv
   .slice(2)
-  .filter((arg) => arg !== "--trial" && arg !== "--installed");
-if (installed) assert.ok(!trial && kinds.length === 1);
+  .filter(
+    (arg) =>
+      arg !== "--trial" &&
+      arg !== "--installed" &&
+      arg !== "--release" &&
+      arg !== "--firefox",
+  );
+if (requestedInstall) assert.ok(!trial && kinds.length === 1);
 if (!kinds.length) kinds.push("web", "desktop");
 assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
 const stub = await startStub();
 try {
-  for (const kind of kinds) {
-    const report = await run(kind, stub);
-    assert.equal(report.rows.length, 21);
+  if (process.argv.includes("--firefox")) {
+    assert.deepEqual(process.argv.slice(2), ["--firefox"]);
+    const report = await run("firefox", stub);
     writeFileSync(
-      ".output/dsh-" +
-        (trial ? "trial-" : installed ? "installed-" : "") +
-        kind +
-        ".json",
+      ".output/" + base + "-dsh-firefox.json",
       JSON.stringify(report, null, 2),
     );
-  }
+    console.log(report);
+  } else if (release) {
+    assert.deepEqual(process.argv.slice(2), ["--release"]);
+    const { verifyDsh } = await import("./dsh-release.mjs");
+    await verifyDsh((kind, enabled) => run(kind, stub, enabled));
+  } else
+    for (const kind of kinds) {
+      const report = await run(kind, stub);
+      assert.equal(report.rows.length, 21);
+      writeFileSync(
+        ".output/dsh-" +
+          (trial ? "trial-" : requestedInstall ? "installed-" : "") +
+          kind +
+          ".json",
+        JSON.stringify(report, null, 2),
+      );
+    }
 } finally {
   stub.close();
 }

@@ -8,6 +8,10 @@ export async function unpackPreview(dir) {
   const meta=JSON.parse(await readFile('.output/'+base+'-preview.json','utf8'));
   const archive=await readFile('.output/'+base+'-draft-preview.zip');
   assert.equal(hash(archive),meta.sha256);
+  return unpackExtension(dir,archive);
+}
+
+export async function unpackExtension(dir,archive) {
   const seen=new Set();
   const files=unzipSync(archive,{filter:({name})=>{
     assert.match(name,/^[\w.-]+(?:\/[\w.-]+)*$/);
@@ -29,5 +33,5 @@ export async function unpackPreview(dir) {
       assert.equal(hash(await readFile(join(dir,path))),hash(data),path);
   }
   await verify();
-  return {archive:meta.sha256,version:manifest.version,verify};
+  return {archive:hash(archive),version:manifest.version,verify};
 }

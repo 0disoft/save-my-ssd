@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compare } from "../benchmarks/dsh-release.mjs";
+
+const digest = "a".repeat(64);
+function sample(installed) {
+  const rows = [];
+  function add(name, fields = {}) {
+    rows.push({
+      name,
+      storedMatch: true,
+      editorMatch: true,
+      failures: 0,
+      ...fields,
+    });
+  }
+  for (const name of ["new", "send", "response"]) add(name);
+  for (const size of [1024, 10240, 102400, 1048576]) {
+    for (const mode of ["normal", "rapid", "mixed"]) {
+      const writes = installed && size > 1024 ? 3 : 12;
+      add(mode + "-" + size, {
+        inputs: 12,
+        storedLength: size + 12,
+        writes,
+        valueBytes: writes * (size + 80),
+      });
+    }
+  }
+  add("ime", { compositions: 8 });
+  add("session-return");
+  add("quotation", { quotes: 1 });
+  add("command", { command: true });
+  add("attachment");
+  add("reference-restored", { refs: 1 });
+  return {
+    kind: "web",
+    version: "0.3.0-rc.4",
+    engine: "160",
+    archive: installed ? digest : undefined,
+    rows,
+  };
+}
+const check = (a, b) => compare("web", a, b, digest);
+test("DSH release checks each cadence independently at the 75 percent boundary", () => {
+  const summary = check(sample(false), sample(true));
+  assert.equal(summary.checks, 21);
+  assert.equal(summary.patterns.mixed.before, 4 * summary.patterns.mixed.after);
+  const b = sample(true);
+  b.rows.find((r) => r.name === "mixed-1048576").valueBytes++;
+  b.rows.find((r) => r.name === "normal-1048576").valueBytes--;
+  assert.throws(() => check(sample(false), b), /mixed reduction/);
+});
+test("DSH release rejects mismatches, missing evidence, changed builds and altered short drafts", () => {
+  for (const change of [
+    (r) => r.rows.pop(),
+    (r) => (r.rows[2].storedMatch = false),
+    (r) => (r.rows[1].editorMatch = false),
+    (r) => r.rows[5].failures++,
+    (r) => r.rows[3].writes--,
+    (r) => r.rows[6].inputs--,
+    (r) => (r.rows.at(-1).refs = 0),
+    (r) => (r.engine = "159"),
+    (r) => (r.kind = "desktop"),
+    (r) => (r.version = "other"),
+    (r) => (r.archive = "b".repeat(64)),
+  ]) {
+    const b = sample(true);
+    change(b);
+    assert.throws(() => check(sample(false), b));
+  }
+  assert.throws(() => check(sample(true), sample(true)));
+});
+import { verifyDsh } from "../benchmarks/dsh-release.mjs";
+import { base, pkg, hash } from "../scripts/sources.mjs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+
+test("only a complete run stages all three measured archives and a success report", async () => {
+  const cwd = process.cwd(),
+    root = mkdtempSync(join(tmpdir(), "sms-release-test-"));
+  try {
+    process.chdir(root);
+    mkdirSync(".output");
+    const files = {
+      web: base + "-chrome.zip",
+      desktop: "0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
+      firefox: base + "-firefox.zip",
+    };
+    for (const [kind, name] of Object.entries(files))
+      writeFileSync(join(".output", name), kind);
+    const report = join(".output", "dsh-release", base, "report.json");
+    const run = async (kind, on) => {
+      const archive = on ? hash(kind) : undefined;
+      return kind === "firefox"
+        ? {
+            version: "0.3.0-rc.4",
+            engine: "Firefox 162",
+            archive,
+            control: { writes: 12, bytes: 1200 },
+            active: { writes: 2, bytes: 200 },
+            restored: { writes: 12, bytes: 1200 },
+          }
+        : { ...sample(on), kind, archive };
+    };
+    await verifyDsh(run);
+    const data = JSON.parse(readFileSync(report));
+    for (const [kind, name] of Object.entries(files)) {
+      assert.equal(
+        hash(readFileSync(join(".output", "dsh-release", base, name))),
+        data.files[kind].sha256,
+      );
+    }
+    assert.equal(data.results.firefox.unsigned, true);
+    await assert.rejects(
+      verifyDsh(async (kind, on) => {
+        if (kind === "firefox")
+          writeFileSync(join(".output", files.desktop), "changed");
+        return run(kind, on);
+      }),
+      { code: "ERR_ASSERTION" },
+    );
+    assert.equal(existsSync(report), false);
+  } finally {
+    process.chdir(cwd);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
