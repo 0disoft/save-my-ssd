@@ -1,0 +1,89 @@
+import { build } from "rolldown";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { pkg } from "./sources.mjs";
+
+const name = "@0disoft/dsh-save-my-ssd";
+export async function buildClient() {
+  const { output } = await build({
+    input: "adapters/dsh-desktop.ts",
+    external: ["react"],
+    write: false,
+    platform: "browser",
+    tsconfig: false,
+    output: { format: "cjs", exports: "named" },
+  });
+  const [chunk] = output;
+  if (
+    output.length !== 1 ||
+    chunk.type !== "chunk" ||
+    chunk.dynamicImports.length ||
+    chunk.imports.some((id) => id !== "react")
+  )
+    throw Error("Unexpected DSH dependency");
+  return (
+    "window.__ModuleLoader__.load({id:" +
+    JSON.stringify(name) +
+    ",factory:require=>{var module={exports:{}};var exports=module.exports;\n" +
+    chunk.code +
+    "\nreturn module.exports}});"
+  );
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  const dir = resolve(".output/dsh-plugin");
+  mkdirSync(dir, { recursive: true });
+  const save = (file, data) => writeFileSync(resolve(dir, file), data);
+  save("client.js", await buildClient());
+  save("index.js", "export function apply() {}\n");
+  save(
+    "cordis.patch.yml",
+    "- insert:\n    - id: save-my-ssd\n      name: '" + name + "'\n",
+  );
+  save(
+    "package.json",
+    JSON.stringify(
+      {
+        name,
+        version: pkg.version,
+        private: true,
+        type: "module",
+        license: "UNLICENSED",
+        description: "Opt-in draft coalescing for DeepSeek Harness Desktop",
+        engines: { dsh: "0.3.0-rc.4" },
+        main: "./index.js",
+        exports: {
+          ".": "./index.js",
+          "./client": "./client.js",
+          "./package.json": "./package.json",
+        },
+        files: ["index.js", "client.js", "cordis.patch.yml"],
+        dsh: {
+          bundle: { patch: "./cordis.patch.yml" },
+          client: {
+            platform: "web",
+            inject: ["@deepseek-ai/dsh-client-ui-conversation"],
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  );
+  execFileSync(
+    process.execPath,
+    [
+      process.env.npm_execpath,
+      "pack",
+      "--ignore-scripts",
+      "--pack-destination",
+      resolve(".output"),
+    ],
+    { cwd: dir, stdio: "inherit" },
+  );
+}

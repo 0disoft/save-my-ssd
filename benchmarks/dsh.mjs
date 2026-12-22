@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium, _electron } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import {
   writeFileSync,
@@ -15,6 +15,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { createDshDraft } from "../optimizers/dsh-draft.ts";
+import { pkg } from "../scripts/sources.mjs";
 const installed = process.argv.includes("--installed");
 const trial = process.argv.includes("--trial");
 if (process.platform !== "win32")
@@ -61,6 +62,49 @@ async function run(kind, stub) {
     assert.equal(version, "0.3.0-rc.4");
     writeFileSync(join(root, "probe.txt"), "fixture");
 
+    if (desktop && installed) {
+      const init = await _electron.launch({
+        executablePath: exe,
+        args: ["--user-data-dir=" + join(root, "init"), "--lang=en-US"],
+        env,
+        cwd: root,
+        timeout: 25000,
+      });
+      try {
+        const first = await init.firstWindow({ timeout: 20000 });
+        await first.locator(editor).first().waitFor({ timeout: 18000 });
+      } finally {
+        await init.close();
+      }
+      const tarball = resolve(
+        ".output/0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
+      );
+      execFileSync(
+        exe,
+        [...cli, "plugin", "--profile", "desktop", "add", tarball],
+        {
+          cwd: root,
+          env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+          windowsHide: true,
+          timeout: 90000,
+          stdio: "inherit",
+        },
+      );
+      enable = async () => {
+        const button = page.locator("button[data-sms-dsh]");
+        await button.waitFor({ timeout: 10000 });
+        assert.equal(await button.getAttribute("data-sms-dsh"), "off");
+        await page.evaluate(() => {
+          const methods = ["getItem", "setItem", "removeItem", "clear"];
+          const original = methods.map((key) => Storage.prototype[key]);
+          window.smsRestored = () =>
+            methods.every((key, i) => Storage.prototype[key] === original[i]);
+        });
+        await button.click();
+        await page.locator("button[data-sms-dsh=on]").waitFor();
+        await page.locator(editor).first().focus();
+      };
+    }
     proc = spawn(
       exe,
       desktop
@@ -171,7 +215,7 @@ async function run(kind, stub) {
     return {
       version,
       kind,
-      engine: (installed ? browser.browser() : browser).version(),
+      engine: (installed && !desktop ? browser.browser() : browser).version(),
       rows: await measure(page, kind, stub, root, enable),
     };
   } finally {
@@ -640,12 +684,21 @@ async function measure(page, kind, stub, root, enable) {
     page.keyboard.type("edit"),
   );
   assert.equal(file.refs, 1);
+  if (installed && kind === "desktop") {
+    await page.locator("button[data-sms-dsh=on]").click();
+    await page.locator("button[data-sms-dsh=off]").waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => window.smsRestored() && !("__smsDshWeb1" in window),
+      ),
+    );
+  }
   return rows;
 }
 const kinds = process.argv
   .slice(2)
   .filter((arg) => arg !== "--trial" && arg !== "--installed");
-if (installed) assert.ok(!trial && kinds.join() === "web");
+if (installed) assert.ok(!trial && kinds.length === 1);
 if (!kinds.length) kinds.push("web", "desktop");
 assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });

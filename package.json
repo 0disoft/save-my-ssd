@@ -1,11 +1,13 @@
 {
   "name": "save-my-ssd",
   "private": true,
-  "version": "1.81.0",
+  "version": "1.82.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
     "bench:dsh:installed": "node benchmarks/dsh.mjs --installed web",
+    "build:dsh": "node scripts/dsh-plugin.mjs",
+    "bench:dsh:desktop": "npm run build:dsh && node benchmarks/dsh.mjs --installed desktop",
     "bench:dsh": "node benchmarks/dsh.mjs",
     "bench:dsh:trial": "node benchmarks/dsh.mjs --trial",
     "review:fixture": "node benchmarks/installed-review.mjs --fixture",
