@@ -16,6 +16,9 @@ export default defineConfig({
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
         if (browser===wxt.config.browser) files.push({relativeDest,contents});
+      for (const file of ['LICENSE', 'NOTICE.txt']) {
+        files.push({relativeDest: file === 'LICENSE' ? 'LICENSE.txt' : file, contents:readFileSync(file,'utf8')});
+      }
       if (!preview) {
         async function standalone(input: string, name: string) {
           const { output } = await build({

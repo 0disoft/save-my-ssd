@@ -60,6 +60,11 @@ for (const engine of ['chrome', 'firefox']) {
   const manifest = JSON.parse(read('manifest.json'));
   auditManifest(manifest, engine, pkg.version);
   const required = new Set([...stages,'journal.js','receiver.js','manifest.json', 'background.js', 'content-scripts/auto.js', 'popup.html', 'options.html']);
+  for (const file of ['LICENSE', 'NOTICE.txt']) {
+    const path = file === 'LICENSE' ? 'LICENSE.txt' : file;
+    required.add(path);
+    assert.equal(read(path),readFileSync(file,'utf8'),engine + ' ' + path);
+  }
   for (const [size, path] of Object.entries(manifest.icons)) {
     const image = Buffer.from(files[path]);
     assert.equal(image.readUInt32BE(0), 0x89504e47);

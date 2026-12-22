@@ -1,0 +1,12 @@
+Save My SSD
+Copyright (C) 2026 0disoft and contributors
+SPDX-License-Identifier: GPL-3.0-only
+
+You may redistribute and modify this program under the GNU General Public
+License version 3 as published by the Free Software Foundation. This program
+comes without any warranty, including merchantability or fitness for a
+particular purpose. See the accompanying license for the full terms.
+
+Source and build instructions: https://github.com/0disoft/save-my-ssd
+For a published version, see the corresponding vX.Y.Z tag and RELEASE.md.
+Third-party software retains its respective licenses.

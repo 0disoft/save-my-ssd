@@ -9,7 +9,7 @@ export const hash = data => createHash('sha256').update(data).digest('hex');
 export function sources() {
   const paths = globSync([
     'package.json', 'package-lock.json', 'tsconfig.json', 'wxt.config.ts', 'sites.ts', 'readiness.ts',
-    'README.md', 'STORAGE.md', 'PRIVACY.md', 'CHANGELOG.md', 'RELEASE.md',
+    'LICENSE', 'NOTICE.txt', 'THIRD_PARTY_NOTICES.txt', 'README.md', 'STORAGE.md', 'PRIVACY.md', 'CHANGELOG.md', 'RELEASE.md',
     '{adapters,core,ui,observers,optimizers}/**/*.ts', 'entrypoints/**/*.{ts,html,css}', 'public/icon/*.png',
     '{scripts,tests,benchmarks}/**/*.mjs', 'benchmarks/*.md', 'tools/windows/*.{cmd,mjs,txt}',
   ]);

@@ -1,7 +1,7 @@
 # Windows에서 설치하기
 
 Windows x64에서 Git, GitHub CLI, Node.js 22 이상(npm 포함), 데스크톱 Firefox가 필요합니다.
-비공개 저장소를 읽을 수 있는 계정으로 `gh auth login`을 마치고 Firefox를 닫으세요.
+GitHub CLI를 사용하는 이 개발자용 설치 방식에서는 `gh auth login`을 마치고 Firefox를 닫으세요.
 평소 사용하는 Windows 계정으로 실행하세요. Mozilla 서명 키는 필요 없습니다.
 
 ## 처음 설치

@@ -1,5 +1,7 @@
 # Save My SSD
 
+[GPL-3.0-only](LICENSE) · [저작권 고지](NOTICE.txt) · [설치기 외부 라이선스](THIRD_PARTY_NOTICES.txt) · [빌드 및 배포](RELEASE.md)
+
 Chrome·Firefox용 저장 활동 진단 확장입니다. 일반 HTTP·HTTPS 사이트의 자동 실행을 한 화면에서 관리하고, 원하면 이 기기에 일별 통계를 보관할 수 있습니다. 자동 실행과 통계 보관은 기본적으로 꺼져 있습니다.
 
 [Windows와 Linux 공개 설치 파일 및 한 줄 명령](https://github.com/0disoft/save-my-ssd-releases#readme)으로 Chrome for Testing과 Firefox에 설치합니다. GitHub 로그인과 개발 도구가 필요 없습니다. 일반 Chrome은 `-regular` 옵션과 최초 수동 등록이 필요합니다.

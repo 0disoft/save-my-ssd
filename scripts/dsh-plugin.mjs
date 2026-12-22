@@ -1,5 +1,5 @@
 import { build } from "rolldown";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -39,6 +39,7 @@ if (
   const dir = resolve(".output/dsh-plugin");
   mkdirSync(dir, { recursive: true });
   const save = (file, data) => writeFileSync(resolve(dir, file), data);
+  for (const file of ["LICENSE", "NOTICE.txt"]) save(file,readFileSync(file));
   save("client.js", await buildClient());
   save("index.js", "export function apply() {}\n");
   save(
@@ -53,7 +54,8 @@ if (
         version: pkg.version,
         private: true,
         type: "module",
-        license: "UNLICENSED",
+        license: pkg.license,
+        repository: pkg.repository,
         description: "Opt-in draft coalescing for DeepSeek Harness Desktop",
         engines: { dsh: "0.3.0-rc.4" },
         main: "./index.js",
@@ -62,7 +64,7 @@ if (
           "./client": "./client.js",
           "./package.json": "./package.json",
         },
-        files: ["index.js", "client.js", "cordis.patch.yml"],
+        files: ["LICENSE", "NOTICE.txt", "index.js", "client.js", "cordis.patch.yml"],
         dsh: {
           bundle: { patch: "./cordis.patch.yml" },
           client: {

@@ -112,11 +112,13 @@ Chrome 웹 스토어 제출은 별도 승인 후 진행합니다. Draft Preview�
 
 ## 공개 설치 파일 배포
 
-비공개 저장소의 최신 정식 릴리스에 서명 XPI가 준비되면 `.github/firefox/export.sh`가
+소스 저장소의 최신 정식 릴리스에 서명 XPI가 준비되면 `.github/firefox/export.sh`가
 Mozilla 서명본과 GitHub 첨부 파일을 다시 대조합니다. 공개 배포 저장소에만 쓰기 가능한
 `DIST_DEPLOY_KEY`로 별도의 Git 이력에 Windows와 Linux 실행 파일, Chrome ZIP, 서명 XPI,
 SHA256SUMS를 게시합니다. 공개 저장소는 태그 푸시를 받아 GitHub Release를 생성합니다.
-원본 소스 ZIP과 미서명 Firefox ZIP은 공개하지 않습니다. 배포된 확장 JavaScript는 열람 가능합니다.
+[공개 소스 저장소](https://github.com/0disoft/save-my-ssd)의 버전 태그와 릴리스에서 소스와 빌드 자료를 확인할 수 있습니다. 배포 전용 저장소에는 서명된 Firefox XPI를 제공합니다.
+
+Save My SSD는 GPL-3.0-only로 배포합니다. 확장과 DSH 패키지는 라이선스 전문과 저작권 고지를 포함합니다. 설치기의 Go 및 Gorilla WebSocket 라이선스는 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)에 있습니다. 서명용 개인키와 배포 자격 증명은 빌드에 필요하지 않습니다.
 
 동일 태그는 다시 내보내지 않습니다. 공개 태그가 존재하고 공개 릴리스 생성만 실패했으면
 공개 저장소의 Publish downloads 작업을 재실행하세요. 설치 프로그램 자체를 변경하면
