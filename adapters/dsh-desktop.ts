@@ -1,3 +1,4 @@
+import { dshReason, dshState } from "../ui/dsh-state";
 import { renderer } from "./dsh-renderer";
 
 interface Context {
@@ -41,23 +42,25 @@ export function apply(ctx: Context) {
   }
   function toggle() {
     try {
-      const command = state === "on" || state === "failed" ? "stop" : "start";
-      update(
-        renderer(origin, command, () => update("failed")) ?? "unsupported",
-      );
+      const current = dshState(state);
+      const command =
+        current === "on" || current === "failed" ? "stop" : "start";
+      update(renderer(origin, command, update) ?? "unsupported");
     } catch {
       update("failed");
     }
   }
   ctx.effect(() => () => {
     listeners.clear();
-    if (state === "on" || state === "failed") renderer(origin, "stop");
+    if (dshState(state) === "on" || dshState(state) === "failed")
+      renderer(origin, "stop");
   });
   const name = "conversation.input.right";
   ctx.slots.inject(name, () =>
     ctx.slots.register({ name, id: "save-my-ssd" }, () => {
-      const value = React.useSyncExternalStore(subscribe, () => state);
-      const title =
+      const reason = React.useSyncExternalStore(subscribe, () => state);
+      const value = dshState(reason);
+      const action =
         value === "on"
           ? ko
             ? "초안 최적화 끄기"
@@ -73,11 +76,14 @@ export function apply(ctx: Context) {
               : ko
                 ? "긴 초안 최적화 (실험) · 최대 2초 지연 중 강제 종료 시 최근 입력 손실 가능"
                 : "Optimize long drafts (experimental) · a crash may lose up to 2 seconds of edits";
+      const detail = dshReason(reason, ko);
+      const title = detail ? detail + " · " + action : action;
       return React.createElement(
         "button",
         {
           type: "button",
           title,
+          "data-reason": reason,
           "aria-label": "Save My SSD · " + title,
           "aria-pressed": value === "on",
           "data-sms-dsh": value,
@@ -91,7 +97,19 @@ export function apply(ctx: Context) {
             fontSize: 12,
           },
         },
-        value === "on" ? "SSD ✓" : value === "off" ? "SSD" : "SSD !",
+        reason === "conflict"
+          ? ko
+            ? "SSD 충돌"
+            : "SSD conflict"
+          : reason === "storage"
+            ? ko
+              ? "SSD 저장 실패"
+              : "SSD save failed"
+            : value === "on"
+              ? "SSD ✓"
+              : value === "off"
+                ? "SSD"
+                : "SSD !",
       );
     }),
   );

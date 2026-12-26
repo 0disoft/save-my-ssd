@@ -1,6 +1,8 @@
+import { dshReason, dshState } from "./dsh-state";
+
 declare function dshControl(
   origin: string,
-  command: "read" | "start" | "stop",
+  command: "read" | "start" | "stop" | "info",
 ): string | undefined;
 
 export default async function init() {
@@ -23,8 +25,8 @@ export default async function init() {
     url = tab.url;
   const panel = document.getElementById("dsh-web")!;
   const button = panel.querySelector("button")!;
-  const label = panel.querySelector("strong")!;
-  async function update(command: "read" | "start" | "stop") {
+  const label = panel.querySelector("small")!;
+  async function update(command: "start" | "stop" | "info") {
     button.disabled = true;
     try {
       const active = await current();
@@ -35,38 +37,25 @@ export default async function init() {
         func: dshControl,
         args: [origin, command],
       });
-      const state = frame?.result;
-      if (state !== "on" && state !== "off" && state !== "failed")
-        throw Error();
+      const reason = frame?.result;
+      const state = reason && dshState(reason);
+      if (!state) throw Error();
       const en = (await api.storage.local.get("language")).language === "en";
       panel.hidden = false;
       panel.dataset.state = state;
-      label.textContent =
-        "DSH Web · " +
-        (state === "failed"
-          ? en
-            ? "Stopped"
-            : "중단됨"
-          : state === "on"
-            ? en
-              ? "On"
-              : "최적화 켜짐"
-            : en
-              ? "Experimental"
-              : "실험 기능");
-      button.textContent =
-        state === "off"
-          ? en
-            ? "Optimize this tab"
-            : "이 탭 초안 최적화"
-          : en
-            ? "Turn off"
-            : "최적화 끄기";
+      button.hidden = state === "unsupported";
+      label.textContent = dshReason(reason, !en);
       button.onclick = () => void update(state === "off" ? "start" : "stop");
       button.disabled = false;
     } catch {
-      if (command !== "read") label.textContent = "DSH Web · ⚠";
+      if (panel.hidden) return;
+      panel.dataset.state = "failed";
+      label.textContent = "⚠";
+      button.hidden = true;
     }
   }
-  await update("read");
+  document
+    .getElementById("retry")!
+    .addEventListener("click", () => update("info"));
+  await update("info");
 }

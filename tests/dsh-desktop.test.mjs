@@ -7,7 +7,7 @@ const code = await buildClient();
 function load(origin = "dsh-app://app", asset = "index-DhwETCdw.js") {
   const react = {
     useSyncExternalStore: (_, read) => read(),
-    createElement: (name, props) => ({ name, ...props }),
+    createElement: (name, props, text) => ({ name, ...props, text }),
   };
   let plugin, render, dispose;
   class Storage {
@@ -86,6 +86,9 @@ test("desktop plugin exposes a storage failure and restores methods on reset and
     /quota/,
   );
   assert.equal(render()["data-sms-dsh"], "failed");
+  assert.equal(render()["data-reason"], "storage");
+  assert.match(render().title, /저장 실패/);
+  assert.equal(render().text, "SSD 저장 실패");
   render().onClick();
   assert.equal(render()["data-sms-dsh"], "off");
   assert.equal(localStorage.setItem, original);

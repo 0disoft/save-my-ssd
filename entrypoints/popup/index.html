@@ -16,16 +16,28 @@
   </header>
   <main>
     <section>
-      <div class="row"><h1 id="site">현재 탭</h1><span id="status" role="status" aria-live="polite">확인 중</span></div>
+      <div class="row"><h1 id="site">현재 탭</h1><span id="phase" role="status">
+        <span class="active" data-en="Adjusting">조정 중</span>
+        <span class="wait" data-en="Waiting">대기</span>
+        <span class="monitor" data-en="Monitor only">진단만</span>
+        <span class="stop" data-en="Stopped">중단</span>
+      </span></div>
+      <span id="status" role="status" aria-live="polite">확인 중</span>
       <p id="source" hidden></p>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <div id="dsh-web" hidden>
-        <strong role="status"></strong>
+        <strong role="status">DSH Web
+          <span class="off" data-en="· Experimental">· 실험 기능</span>
+          <span class="on" data-en="· On">· 최적화 켜짐</span>
+          <span class="failed" data-en="· Stopped">· 중단됨</span>
+          <small></small>
+        </strong>
         <p data-en="Long drafts only. Reload turns this off. A crash can lose recent edits during the 2 s delay.">긴 초안만 적용 · 새로고침하면 꺼집니다. 최대 2초 대기 중 강제 종료하면 최근 입력을 잃을 수 있습니다.</p>
-        <button type="button"></button>
+        <button type="button"><span class="off" data-en="Optimize this tab">이 탭 초안 최적화</span><span class="stop" data-en="Turn off">최적화 끄기</span></button>
       </div>
       <p id="pilot-status" hidden></p>
       <details id="timers"><summary data-en="Draft activity">초안 저장 내역</summary>
+        <p data-en="A confirmed write does not measure savings.">저장 확인은 절감량을 뜻하지 않습니다.</p>
         <dl id="pilot-counts" hidden>
           <div><dt data-en="Draft writes">대상 저장</dt><dd id="writes"></dd></div>
           <div><dt data-en="Timers adjusted">예약 조정</dt><dd id="adjusted"></dd></div>
@@ -143,6 +155,7 @@
     </details>
   </main>
   <div hidden>
+    <div id="state-checking"><b>…</b><span data-en="Checking this site.">사이트를 확인하고 있습니다.</span></div>
     <div id="state-saved"><b data-en="Timing allowed">조정 허용됨</b><span data-en="Applies when a new chat loads. Copy your draft before reloading this tab.">다음 새 채팅부터 적용됩니다. 이 탭에 적용하려면 초안을 복사한 뒤 새로고침하세요.</span></div>
     <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring, then type as usual.">관측을 시작하고 평소처럼 입력하세요.</span></div>
     <div id="state-partial"><b data-en="Limited">일부 제한</b><span data-en="Browser settings may restrict some storage APIs.">브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.</span></div>
@@ -160,7 +173,7 @@
     <span id="reason-manual" data-en="You disabled draft timing.">직접 간격 조정을 해제했습니다.</span>
     <span id="reason-conflict" data-en="Another monitored tab was detected. Use one tab at a time.">같은 사이트에서 다른 관측 탭을 감지했습니다. 한 탭에서만 관측하세요.</span>
     <span id="reason-coordination" data-en="Could not check for other tabs.">탭 간 충돌 여부를 확인할 수 없습니다.</span>
-    <span id="reason-navigation" data-en="The page or conversation changed.">페이지가 이동하거나 대화 주소가 바뀌었습니다.</span>
+    <span id="reason-navigation" data-en="The page changed. Check again in a new chat.">대화 주소가 바뀌었습니다. 새 채팅에서 다시 확인하세요.</span>
     <span id="reason-offline" data-en="You are offline. Check your connection.">네트워크 연결이 끊겼습니다. 연결 상태를 확인하세요.</span>
     <span id="reason-lifecycle" data-en="The tab was frozen or restored.">탭이 정지되거나 복원됐습니다.</span>
     <span id="reason-schema" data-en="The storage format changed.">저장소 형식이 확인한 버전과 다릅니다.</span>
@@ -178,6 +191,12 @@
   </div>
   <script type="module" src="./main.ts"></script>
   <template id="labels">
+    <span id="text-experimental" data-ko="자동 최적화 (실험)" data-en="Adaptive (experimental)"></span>
+    <span id="text-experiment-rule" data-ko="실험 · 새 채팅 초안 300–900ms" data-en="Experimental · new drafts 300–900 ms"></span>
+    <span id="text-new-rule" data-ko="새 채팅 초안 간격 조정" data-en="New chat draft timing"></span>
+    <span id="text-chat-rule" data-ko="기존 대화 초안 간격 조정" data-en="Existing chat draft timing"></span>
+    <span id="text-check-access" data-ko="사이트 권한과 조정 승인을 확인하세요." data-en="Check site access and timing approval."></span>
+    <span id="text-resume-site" data-ko="설정에서 이 사이트의 일시 중지를 해제하세요." data-en="Resume this site in settings."></span>
     <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
     <span id="text-details" data-ko="저장소별 상세 내역" data-en="Storage details"></span>
     <span id="text-plateau" data-ko="{0}ms에서 1초 후보량의 95% 이상이 잡혔어요." data-en="{0} ms covers at least 95% of the estimated bytes at 1 s."></span>
@@ -229,10 +248,9 @@
     <span id="text-main-document" data-ko="최상위 문서" data-en="Main document"></span>
     <span id="text-incomplete" data-ko="관측 일부 누락 가능" data-en="Monitoring incomplete"></span>
     <span id="text-unchecked" data-ko="동일 값 비교 꺼짐" data-en="Duplicate check off"></span>
-    <span id="text-checkingSite" data-ko="사이트를 확인하고 있습니다." data-en="Checking this site."></span>
     <span id="text-reviewed" data-ko=" · 확인일 " data-en=" · Checked "></span>
-    <span id="text-draft-scope" data-ko="진단 전용 · 간격 조정은 Chrome 기본 새 채팅에서만 지원" data-en="Monitor only · Timing is limited to Chrome’s default new chat"></span>
-    <span id="text-unsupported" data-ko="진단 전용 · 이 환경은 조정 미지원" data-en="Monitor only · Timing unavailable here"></span>
+    <span id="text-draft-scope" data-ko="Chrome 기본 새 채팅에서 조정을 켤 수 있습니다." data-en="Open a new default chat in Chrome to adjust timing."></span>
+    <span id="text-unsupported" data-ko="이 환경은 조정 미지원" data-en="Timing unavailable here"></span>
     <span id="text-unavailable" data-ko="확인 불가" data-en="Unavailable"></span>
     <span id="text-stop-monitoring" data-ko="관측 중지" data-en="Stop monitoring"></span>
     <span id="text-start-monitoring" data-ko="관측 시작" data-en="Start monitoring"></span>

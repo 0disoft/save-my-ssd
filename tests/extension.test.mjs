@@ -18,6 +18,8 @@ test('Chromium toolbar checks storage APIs without touching the chat', { timeout
   const text = await evaluatePopup('');
   assert.match(text, /ChatGPT/);
   assert.match(text, /Chrome 기본 새 채팅/);
+  assert.match(text, /진단만/);
+  assert.doesNotMatch(text, /조정 중/);
   assert.doesNotMatch(text,/새 채팅 자동 조정 허용|조정 허용됨/);
   assert.match(text, /API 확인됨/);
   assert.doesNotMatch(text, /IndexedDB/);
@@ -81,7 +83,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.83.1' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.84.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -151,6 +153,8 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   await evaluatePopup("document.querySelector('#toggle').click()");
   const enabled = await evaluatePopup("document.querySelector('#optimize').click(); document.querySelector('#toggle').click()");
   assert.match(enabled, /대상 저장 확인 중/);
+  assert.match(enabled, /대기/);
+  assert.doesNotMatch(enabled, /조정 중/);
   await page.evaluate(() => write());
   const one = await page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false));
   assert.deepEqual([one.indexedDB.sets, one.indexedDB.succeeded, one.committed], [1,1,1]);
@@ -163,6 +167,8 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
     if (document.querySelector('#timers').open || document.body.innerText.includes('대상 저장')) throw Error('Expected collapsed draft details');
     document.querySelector('#timers summary').click();
     if (!document.querySelector('#writes').offsetWidth) throw Error('Missing draft counts');
+    if (document.querySelector('#status').textContent.includes('1건 대기') &&
+        document.querySelector('#phase').innerText.trim() !== '조정 중') throw Error('Expected adjusting');
     if (!['자동 최적화 중 · 1건 대기','조정 후 저장 미확인'].includes(document.querySelector('#status').textContent) ||
         !document.querySelector('#pilot-status').hidden ||
         document.querySelector('#writes').textContent!=='1' ||
@@ -171,6 +177,8 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   `);
   const disabled = await evaluatePopup("document.querySelector('#disable').click()");
   assert.match(disabled, /안전 모드/);
+  assert.match(disabled, /중단/);
+  assert.doesNotMatch(disabled, /조정 중/);
   assert.match(disabled, /직접 간격 조정을 해제/);
   assert.ok(await page.evaluate(() => original[0] === setTimeout && original[1] === clearTimeout));
   assert.deepEqual(await page.evaluate(() => saves), ['test']);
@@ -836,4 +844,27 @@ test('installed popup labels costly writes without granting an unreviewed site',
   assert.doesNotMatch(expanded,/private-key|초안 간격 조정/);
   assert.doesNotMatch(text,/private-key|초안 간격 조정/);
   assert.equal(await page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](true).pilot.state),'off');
+});
+
+test('saved approval without site permission cannot claim automatic adjustment', async t => {
+  const { evaluatePopup } = await openPopup(t, page => setupDraftFixture(page));
+  await evaluatePopup('');
+  const missing = await evaluatePopup(`
+    if (await chrome.permissions.contains({origins:['https://chatgpt.com/*']}))
+      throw Error('Expected activeTab only');
+    await chrome.storage.local.set({'auto:https://chatgpt.com': {
+      monitoring:'adaptive', timing:2, grants:['draft-pilot/2/new-chat/delay-draft']
+    }});
+    document.querySelector('#retry').click();
+  `);
+  assert.match(missing, /중단/);
+  assert.match(missing, /사이트 권한/);
+  assert.doesNotMatch(missing, /조정 중|조정 허용됨|자동 최적화 중/);
+  const paused = await evaluatePopup(`
+    await chrome.storage.local.set({'paused:https://chatgpt.com':true});
+    document.querySelector('#retry').click();
+  `);
+  assert.match(paused, /중단/);
+  assert.match(paused, /일시 중지를 해제/);
+  assert.doesNotMatch(paused, /조정 중|조정 허용됨|새 채팅 자동 조정 허용/);
 });

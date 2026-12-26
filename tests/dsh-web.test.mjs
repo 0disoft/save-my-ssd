@@ -54,6 +54,9 @@ test("installed Chromium popup leaves other local apps alone", async (t) => {
       }),
     );
     await page.goto("http://localhost:7011/");
+    await page.evaluate(() => {
+      window.__smsDshWeb1 = () => "short";
+    });
   });
   assert.doesNotMatch(
     await evaluatePopup("await new Promise(r=>setTimeout(r,300))"),
@@ -156,6 +159,74 @@ test("Chromium enables the exact alpha asset on a loopback origin", async (t) =>
   assert.match(await evaluatePopup(click + ";" + waitFor("on")), /최적화 켜짐/);
   assert.equal(
     await page.evaluate(() => Storage.prototype.setItem !== original),
+    true,
+  );
+});
+
+test("DSH popup explains short drafts and external conflicts without exposing text", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://localhost:7014/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await page.goto("http://localhost:7014/");
+    await page.evaluate(fixture);
+  });
+  await evaluatePopup(waitFor("off"));
+  await evaluatePopup(click + ";" + waitFor("on"));
+  await page.evaluate(() => {
+    window.text = "private";
+    window.save();
+  });
+  await page.locator("div").focus();
+  await page.keyboard.type("a");
+  const refresh = "document.querySelector('#retry').click();";
+  const short = await evaluatePopup(
+    refresh +
+      "for (let i=0;i<100 && !document.querySelector('#dsh-web small').textContent.includes('짧은');i++) await new Promise(r=>setTimeout(r,30))",
+  );
+  assert.match(short, /짧은 초안 · 즉시 저장/);
+  assert.doesNotMatch(short, /private|dsh\.conversation/);
+  await page.evaluate(() => {
+    window.text = "x".repeat(5000);
+    window.save();
+    document.querySelector("div").addEventListener(
+      "input",
+      () => {
+        original.call(localStorage, key, "external");
+      },
+      { once: true },
+    );
+  });
+  await page.keyboard.type("z");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const conflict = await evaluatePopup(refresh + waitFor("failed"));
+  assert.match(conflict, /충돌/);
+  assert.doesNotMatch(conflict, /external|dsh\.conversation/);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem(key)),
+    "external",
+  );
+  await evaluatePopup(click + ";" + waitFor("off"));
+  assert.equal(
+    await page.evaluate(() => Storage.prototype.setItem === original),
+    true,
+  );
+});
+
+test("a known DSH build with no matching composer offers no activation", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://localhost:7015/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await page.goto("http://localhost:7015/");
+    await page.evaluate(fixture);
+    await page.locator("div").evaluate((el) => el.remove());
+  });
+  const text = await evaluatePopup(waitFor("unsupported"));
+  assert.match(text, /입력창을 확인/);
+  assert.doesNotMatch(text, /이 탭 초안 최적화/);
+  assert.equal(
+    await page.evaluate(() => Storage.prototype.setItem === original),
     true,
   );
 });

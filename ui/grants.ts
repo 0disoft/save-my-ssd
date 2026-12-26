@@ -2,8 +2,10 @@ import { hasExperiment } from '../core/catalog';
 import { element } from './dom';
 import { available, blockKey, grant } from '../core/registry';
 import { approvals } from '../core/policies';
-import { t } from './i18n';
+import { labelText } from './i18n';
 import type { WebSite } from '../adapters/generic';
+
+declare const __HAS_SITE_ADAPTERS__: boolean;
 
 export function grantControls(parent: HTMLElement, site: WebSite, stored: unknown,
   mode: HTMLSelectElement, save: HTMLButtonElement, data: Record<string, unknown>, locked = false) {
@@ -11,17 +13,17 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
   const initial = approvals(site, stored, engine);
   const rules = available(site.origin, engine);
   const experimental = hasExperiment && rules.some(p => p.experimental);
-  if (experimental) mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.textContent = t('자동 최적화 (실험)', 'Adaptive (experimental)');
-  const choices = rules.filter(p => !data[blockKey(grant(p))]).map(p => {
+  if (experimental) mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.textContent = labelText('experimental');
+  const choices = !__HAS_SITE_ADAPTERS__ ? [] : rules.filter(p => !data[blockKey(grant(p))]).map(p => {
     const label = element('label');
     const input = element('input');
     input.type = 'checkbox';
     if (!experimental && p.scope === 'new-chat' && p.action === 'delay-draft') input.className = 'new-chat';
     input.value = grant(p);
     input.defaultChecked = input.checked = initial.includes(input.value);
-    label.append(input, experimental ? t('실험 · 새 채팅 초안 300–900ms', 'Experimental · new drafts 300–900 ms') : input.className
-      ? t('새 채팅 초안 간격 조정', 'New chat draft timing') : p.scope === 'conversation' && p.action === 'delay-draft'
-      ? t('기존 대화 초안 간격 조정','Existing chat draft timing') : p.scope + ' · ' + p.action);
+    label.append(input, experimental ? labelText('experiment-rule') : input.className
+      ? labelText('new-rule') : p.scope === 'conversation' && p.action === 'delay-draft'
+      ? labelText('chat-rule') : p.scope + ' · ' + p.action);
     parent.append(label);
     return input;
   });

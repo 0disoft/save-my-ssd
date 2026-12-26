@@ -1,8 +1,6 @@
 export type Language = 'ko' | 'en';
 export let language: Language = 'ko';
 
-export const t = (ko: string, en: string) => language === 'en' ? en : ko;
-
 export async function initializeLanguage() {
   try {
     if ((await browser.storage.local.get('language')).language === 'en') language = 'en';

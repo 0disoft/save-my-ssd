@@ -12,7 +12,7 @@ import { candidate, classify, nextStep, size } from '../../core/classifier';
 import { available, blockKey, grant, policyFor } from '../../core/registry';
 import { initializeLanguage, labelText } from '../../ui/i18n';
 
-type Status = 'saved' | 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
+type Status = 'checking' | 'saved' | 'ready' | 'partial' | 'blocked' | 'unavailable' | 'denied' | 'unsupported' | 'changed' | 'running' | 'limited' | 'safe' | 'stopped';
 
 const retry = id('retry') as HTMLButtonElement;
 const toggle = id('toggle') as HTMLButtonElement;
@@ -28,7 +28,7 @@ function status(state: Status) {
   id('status').dataset.state = state;
 }
 
-function renderMetrics(stats: Snapshot, eligible: boolean) {
+function renderMetrics(stats: Snapshot, eligible: boolean, stopped: boolean) {
   if (stats.automatic && stats.running) {
     setText('source', stats.pilot.targetOnly ? labelText('db-only') : labelText('automatic'));
     id('source').hidden = false;
@@ -122,8 +122,11 @@ function renderMetrics(stats: Snapshot, eligible: boolean) {
   compare.checked = stats.compare;
   status(!stats.running ? 'stopped' : !stats.intact ? 'limited' :
     pilot.state === 'paused' ? 'safe' : 'running');
-  const label = timingLabel(stats);
-  if (label) setText('status', label === 'timing' ? labelText(label, pilot.pending) : labelText(label));
+  const label = !stopped && eligible && timingLabel(stats);
+  if (label) {
+    id('status').dataset.phase = label === 'timing' ? 'active' : 'wait';
+    setText('status', label === 'timing' ? labelText(label, pilot.pending) : labelText(label));
+  }
 }
 
 const activeTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
@@ -138,13 +141,13 @@ async function refresh(command: Command = 'read') {
   id('pilot-counts').hidden = id('pilot-status').hidden = id('experiment').hidden = true;
   toggle.hidden = id('options').hidden = id('metrics').hidden = id('apis').hidden = true;
   setText('site', labelText('current-tab'));
-  setText('status', '…');
-  id('status').dataset.state = 'checking';
-  setText('message', labelText('checkingSite'));
+  status('checking');
+  id('status').dataset.phase = '';
   try {
     const tab = await activeTab();
+    const starting = command === 'start' || command === 'compare';
     if (command !== 'read' && (!selected || selected.id !== tab?.id ||
-        ((command === 'start' || command === 'compare') && selected.url !== tab.url))) {
+        (starting && selected.url !== tab.url))) {
       return status('changed');
     }
     if (!tab) return status('unavailable');
@@ -162,21 +165,21 @@ async function refresh(command: Command = 'read') {
     const site = tab.url && webSite(tab.url);
     const known = site && site.protocol === 'https:' && site.host as Host;
     if ('host' in result) setText('site', known && Object.hasOwn(names,known) ? names[known] : result.host);
-    if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, () => refresh(), true);
+    if (site && result.state === 'denied' && !tab.incognito) await showPolicy(site, refresh, true);
     if (!('apis' in result) || tab.id == null || !tab.url || !site) return status(result.state);
     const policy = policyFor(tab.url, engine);
-    const key = policy && blockKey(grant(policy));
+    const approval = policy && grant(policy);
+    const key = approval && blockKey(approval);
     const locked = key && (await browser.storage.local.get(key))[key];
     const eligible = !!policy && !locked && result.apis[policy.storage??'indexedDB'];
     setText('review', policy ? labelText('policy') + policy.revision +
       labelText('reviewed') + policy.reviewed : '');
-    const enable = eligible && optimize.checked && (command === 'start' || command === 'compare');
-    const stats = command === 'start' || command === 'compare'
-      ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: enable && policy ? grant(policy) : null })
+    const stats = starting
+      ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: eligible && optimize.checked ? approval : null })
       : (await browser.scripting.executeScript({
           target: { tabId: tab.id }, world: 'MAIN', func: control, args: [result.host, command, site.protocol],
         }))[0]?.result;
-    const saved = !tab.incognito && await showPolicy(site, () => refresh(), false, eligible);
+    const saved = !tab.incognito && await showPolicy(site, refresh, false, eligible ? approval : undefined);
     const current = await activeTab();
     if (current?.id !== tab.id || current.url !== tab.url) {
       id('automation').hidden = true;
@@ -188,18 +191,22 @@ async function refresh(command: Command = 'read') {
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
-    if (stats) renderMetrics(stats, eligible);
+    const stopped = !!locked || saved === 'paused' || saved === 'denied' ||
+      !!(eligible && stats?.automatic && !saved && stats.pilot.state !== 'off');
+    if (stats) renderMetrics(stats, eligible, stopped);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
         setText(api, ok ? labelText('detected') : labelText('unavailable'));
         id(api).dataset.ok = String(ok);
       }
       id('apis').hidden = false;
-      status(saved ? 'saved' : result.state);
+      status(saved === 'saved' ? 'saved' : result.state);
     }
-    if (!eligible) {
+    if (stopped) id('status').dataset.phase = 'stop';
+    if (!eligible || stopped) {
       id('pilot-status').hidden = false;
       setText('pilot-status', locked ? id('reason-locked').textContent :
+        saved === 'paused' ? labelText('resume-site') : stopped ? labelText('check-access') :
         known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
     }
     toggle.hidden = !running && result.state === 'blocked';

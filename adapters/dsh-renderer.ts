@@ -3,19 +3,24 @@ import { createDshDraft } from "../optimizers/dsh-draft";
 
 export function renderer(
   origin: string,
-  command: "read" | "start" | "stop",
-  onFailure?: () => void,
+  command: "read" | "start" | "stop" | "info",
+  notify?: (reason: string) => void,
 ) {
-  const host = window as Window & { __smsDshWeb1?: (stop: boolean) => string };
-  if (host.__smsDshWeb1) return host.__smsDshWeb1(command === "stop");
+  const host = window as Window & {
+    __smsDshWeb1?: (stop: boolean, info?: boolean) => string;
+  };
   const selector =
     "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]";
   const assets = Object.values(dshBuilds).map((path) => origin + path);
-  const supported = () =>
+  const known = () =>
     location.pathname === "/" &&
-    Array.from(document.scripts).some((s) => assets.includes(s.src)) &&
-    document.querySelectorAll(selector).length === 1;
-  if (!supported()) return;
+    Array.from(document.scripts).some((s) => assets.includes(s.src));
+  const supported = () =>
+    known() && document.querySelectorAll(selector).length === 1;
+  if (command === "info" && !known()) return;
+  if (host.__smsDshWeb1)
+    return host.__smsDshWeb1(command === "stop", command === "info");
+  if (!supported()) return command === "info" ? "unsupported" : undefined;
   if (command !== "start") return "off";
 
   const proto = Storage.prototype;
@@ -24,6 +29,13 @@ export function renderer(
   const options = { capture: true, signal: events.signal };
   let active = "",
     failed = false;
+  let reason = "on";
+  function report(next: string) {
+    if (reason !== next) {
+      reason = next;
+      notify?.(next);
+    }
+  }
   let input: InputEvent | undefined;
   const engine = createDshDraft({
     read: (key) => getItem.call(localStorage, key),
@@ -31,9 +43,9 @@ export function renderer(
     now: () => performance.now(),
     schedule: (fn, ms) => window.setTimeout(fn, ms),
     cancel: (id) => window.clearTimeout(id),
-    onFailure: () => {
+    onFailure: (cause) => {
       failed = true;
-      onFailure?.();
+      report(cause);
     },
   });
   document.addEventListener(
@@ -71,6 +83,8 @@ export function renderer(
     engine.bind(key);
     active = key;
     engine.save(key, value, !!event && supported());
+    if (!failed)
+      report(engine.short ? "short" : engine.pending ? "adjusted" : "native");
   }
   function read(this: Storage, key: string) {
     if (this === localStorage && active === key) engine.flush();
@@ -78,12 +92,18 @@ export function renderer(
   }
   function remove(this: Storage, key: string) {
     const result = Reflect.apply(removeItem, this, arguments);
-    if (this === localStorage && active === key) engine.discard();
+    if (this === localStorage && active === key) {
+      engine.discard();
+      if (!failed) report("on");
+    }
     return result;
   }
   function reset(this: Storage) {
     const result = Reflect.apply(clear, this, arguments);
-    if (this === localStorage) engine.discard();
+    if (this === localStorage) {
+      engine.discard();
+      if (!failed) report("on");
+    }
     return result;
   }
   function stop() {
@@ -117,12 +137,14 @@ export function renderer(
     },
     options,
   );
-  host.__smsDshWeb1 = (off) => {
+  host.__smsDshWeb1 = (off, info) => {
     if (off) {
       stop();
       return "off";
     }
-    return failed || proto.setItem !== save || !supported() ? "failed" : "on";
+    if (info && failed) return reason;
+    if (failed || proto.setItem !== save || !supported()) return "failed";
+    return info ? reason : "on";
   };
   return "on";
 }

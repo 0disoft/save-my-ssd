@@ -23,10 +23,22 @@ button:disabled { cursor:default; opacity:.55 }
 #settings { padding:6px 3px; font-size:12px; border:0 }
 section { padding:22px 0 2px }
 h1 { font-size:22px; line-height:1.25; margin:0; letter-spacing:-.035em; overflow-wrap:anywhere }
-#status { font-size:12px; font-weight:600; color:var(--muted); flex:none; max-width:50% }
-#status::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin:0 6px 1px 0 }
+#status { font-size:12px; font-weight:600; color:var(--muted); display:inline-block; margin-top:6px; max-width:100% }
+#phase::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin:0 6px 1px 0 }
 #status:is([data-state=running],[data-state=ready]) { color:var(--accent) }
-#status[data-state=running]::before { box-shadow:0 0 0 3px var(--wash) }
+#phase { font-size:13px; font-weight:600; color:var(--muted); flex:none }
+#phase span { display:none }
+section:has(#status[data-phase=active]) #phase { color:var(--accent) }
+section:has(#status[data-phase=active]) #phase .active,
+section:has(#status:is([data-phase=wait],[data-state=saved])) #phase .wait,
+section:has(#status[data-phase=""]:is([data-state=running],[data-state=ready],[data-state=partial])) #phase .monitor,
+section:has(#status:is([data-phase=stop],[data-state=safe],[data-state=stopped],[data-state=limited],[data-state=denied],[data-state=blocked])) #phase .stop { display:inline }
+section:has(#status:is([data-phase=stop],[data-state=safe],[data-state=stopped],[data-state=limited],[data-state=denied],[data-state=blocked])) #phase { color:var(--warning) }
+section:has(#status:is([data-state=checking],[data-state=unsupported],[data-state=changed],[data-state=unavailable])) #phase,
+section:has(#dsh-web:not([hidden])) :is(#phase,#message,#status[data-state=ready]),
+section:has(#pilot-status:not([hidden])) #message,
+section:has(#safety:not([hidden])) #message { display:none }
+section:has(#pilot-status:not([hidden])) #source { display:none }
 #status:is([data-state=limited],[data-state=safe],[data-state=denied],[data-state=blocked]),
 #safety,#risk,#policy-feedback,.frequent,dd[data-ok=false] { color:var(--warning) }
 
@@ -130,3 +142,11 @@ main:has(#status[data-state=saved]) #toggle {background:var(--paper); color:var(
 main:has(#quick:not([hidden])):has([value=off]:checked) #risk {display:none}
 #policy-feedback {color:var(--accent)}
 #timers:has(#pilot-counts[hidden]) { display:none }
+
+#dsh-web:not([data-state=off]) .off,
+#dsh-web:not([data-state=on]) .on,
+#dsh-web:not([data-state=failed]) .failed,
+#dsh-web[data-state=off] .stop,
+#dsh-web[data-state=unsupported] p { display:none }
+#dsh-web small:not(:empty) { display:block; font-size:13px; margin-top:4px }
+#dsh-web[data-state=failed] small { color:var(--warning) }

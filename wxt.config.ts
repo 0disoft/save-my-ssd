@@ -56,6 +56,12 @@ export default defineConfig({
   },
   zip: { zipSources: false },
   vite: ({ browser }) => ({
+    // Skip timing grant controls when the package has no site adapters.
+    define: {
+      __HAS_SITE_ADAPTERS__: JSON.stringify(JSON.parse(readFileSync(generated+'assets.json','utf8'))
+        .some((file: {browser: string; relativeDest: string}) =>
+          file.browser === browser && file.relativeDest.startsWith('policies/'))),
+    },
     build: { modulePreload: { polyfill: false } },
     plugins: [{
       name: 'dsh-popup',

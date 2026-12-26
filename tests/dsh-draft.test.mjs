@@ -100,6 +100,12 @@ test("DSH saves structured edits, composition, replacement, short text and unkno
   const { engine, writes } = fixture(state(seed.slice(1)));
   engine.save(key, state(seed), true);
   assert.equal(writes.length, 1);
+  assert.equal(engine.short, true);
+  engine.save(key, state(seed + "x"), true);
+  assert.equal(engine.short, false);
+  assert.equal(engine.pending, true);
+  engine.discard();
+  assert.equal(engine.short, false);
 });
 
 test("DSH refuses to overwrite a changed baseline and disables merging after failure", () => {

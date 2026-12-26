@@ -108,6 +108,8 @@ test('installed adaptive mode gates real timers without history and keeps monito
     if (document.querySelector('#grants input').disabled) throw Error('Grant still disabled');
   `);
   assert.match(enabled,/조정 허용됨/);
+  assert.match(enabled,/대기/);
+  assert.doesNotMatch(enabled,/조정 중/);
   assert.match(enabled,/초안을 복사한 뒤 새로고침/);
   assert.doesNotMatch(enabled,/관측을 시작하고 평소처럼|최적화 중/);
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
@@ -292,6 +294,8 @@ test('installed adaptive mode gates real timers without history and keeps monito
     if(!document.querySelector('#quick').hidden)throw Error('Lock bypass');
   `);
   assert.match(locked,/조정이 잠겼습니다/);
+  assert.match(locked,/중단/);
+  assert.doesNotMatch(locked,/조정 중/);
   assert.doesNotMatch(locked,/조정 허용됨|새 채팅 자동 조정 허용/);
 });
 

@@ -3,7 +3,7 @@ import { renderer } from "./dsh-renderer";
 // Bundled as a self-contained MAIN-world function. The result is only a state code.
 export default function control(
   origin: string,
-  command: "read" | "start" | "stop",
+  command: "read" | "start" | "stop" | "info",
 ) {
   if (
     window !== top ||

@@ -14,7 +14,7 @@ const panel = id('automation') as HTMLDetailsElement;
 const title = id('policy-title') as HTMLElement;
 const origin = id('origin') as HTMLElement;
 
-export async function showPolicy(site: WebSite, refresh: () => Promise<void>, disableOnly = false, eligible = false) {
+export async function showPolicy(site: WebSite, refresh: () => Promise<void>, disableOnly = false, approval?: string) {
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
@@ -43,7 +43,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     const quick = id('quick');
     const approved = selected().length > 0;
     const adaptive = active === 'adaptive';
-    quick.hidden = !!paused || !eligible || approved || !(active === 'off' || adaptive) ||
+    quick.hidden = !!paused || !approval || approved || !(active === 'off' || adaptive) ||
       choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
     quick.onclick = () => {
       if (quick.hidden || mode.disabled) return;
@@ -102,9 +102,11 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
         if (!applied) apply.disabled = false;
       }
     };
-    const saved = eligible && adaptive && approved && !paused;
-    if (saved && feedback.textContent === labelText('nextVisit')) feedback.textContent = '';
-    return saved;
+    if (paused) return 'paused';
+    if (!approval || !selected().includes(approval)) return;
+    if (!await browser.permissions.contains({ origins: [site.pattern] })) return 'denied';
+    if (feedback.textContent === labelText('nextVisit')) feedback.textContent = '';
+    return 'saved';
   } catch {
     panel.hidden = true;
   }

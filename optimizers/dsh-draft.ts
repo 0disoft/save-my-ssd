@@ -19,6 +19,7 @@ export function createDshDraft(io: DraftIO) {
   let last: number | undefined;
   let disabled = false;
   let mixed = false;
+  let short = false;
 
   function plain(raw: string | null): string | null {
     if (!raw) return null;
@@ -47,7 +48,7 @@ export function createDshDraft(io: DraftIO) {
     timer = undefined;
     pending = previous = base = null;
     last = undefined;
-    mixed = false;
+    mixed = short = false;
   }
 
   function flush() {
@@ -83,6 +84,7 @@ export function createDshDraft(io: DraftIO) {
       return io.write(target, value);
     }
     const text = plainInput ? plain(value) : null;
+    short = false;
     if (text !== null && text.length > 4096) {
       if (pending === null) {
         try {
@@ -121,6 +123,7 @@ export function createDshDraft(io: DraftIO) {
     }
     // A complete new snapshot supersedes any queued edit, including on send.
     discard();
+    short = text !== null && text.length <= 4096;
     try {
       io.write(target, value);
     } catch (error) {
@@ -135,6 +138,9 @@ export function createDshDraft(io: DraftIO) {
     save,
     flush,
     discard,
+    get short() {
+      return short;
+    },
     get pending() {
       return pending !== null;
     },
