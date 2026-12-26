@@ -38,20 +38,19 @@
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
         </div>
-        <p data-en="Save site addresses and totals locally for 30 days. Turning off deletes history.">사이트 주소와 통계를 30일간 이 기기에 보관합니다. 끄면 기록이 삭제됩니다.</p>
+        <p><span data-en="Keep site addresses and totals here for 30 days.">사이트 주소와 통계를 30일간 이 기기에 보관합니다.</span> <strong data-en="Turning this off deletes history.">끄면 기록이 삭제됩니다.</strong></p>
         <p class="usage"><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
           <strong id="nearLimit" hidden data-en="Nearly full">용량 부족</strong>
         </p>
-        <details>
-          <summary data-en="What gets saved?">보관 항목</summary>
+        <div class="privacy">
           <p data-en="Addresses include protocol and port. Random IDs prevent duplicate reports. No paths, text or private windows.">주소는 프로토콜과 포트를 포함하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
-        </details>
-        <details class="exclusions">
-          <summary data-en="Manage history">주소별 기록 관리</summary>
-          <p data-en="Enter an origin or a bare host for all ports and protocols. Excluding also deletes records.">주소 하나 또는 호스트 전체를 지정하세요. 예를 들어 https://example.com:8443은 해당 주소만, example.com은 모든 포트와 프로토콜에 적용됩니다. 제외하면 기록도 지워집니다.</p>
+        </div>
+        <section class="exclusions">
+          <h2 data-en="Manage history">주소별 기록 관리</h2>
+          <p data-en="Enter an origin or a bare host for all ports and protocols. Excluding also deletes records.">https://example.com:8443은 해당 주소만, example.com은 모든 포트와 프로토콜에 적용합니다. 기록에서 제외하면 기존 기록도 삭제됩니다.</p>
           <form id="excludeForm" class="filters"><label><span data-en="Origin">주소</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button id="removeScope" class="danger" data-en="Delete">삭제</button><button data-en="Exclude">기록 제외</button></form>
           <div id="excluded"></div>
-        </details>
+        </section>
         <details id="legacy" hidden>
           <summary data-en="Previous host history">이전 호스트 통계</summary>
           <p data-en="First report date, calls and requested bytes. Completed sizes unavailable. Turn on daily totals to start new records.">첫 집계일 기준 호출 수와 요청량입니다. 완료량은 미측정입니다. 새 기록은 보관을 다시 켠 뒤부터 시작합니다.</p>
@@ -81,18 +80,23 @@
           <label><span data-en="Origin">주소</span><input type="search" id="filter" placeholder="example.com" autocomplete="off"></label>
           <button id="reset" class="secondary" data-en="Reset filters">필터 초기화</button>
         </div>
-        <p id="empty" data-en="No activity matches this view.">선택한 조건에 맞는 기록이 없습니다.</p>
+        <p id="empty" data-en="No records for this period and filter. End a monitoring session or change the filters.">조회 조건에 맞는 기록이 없습니다. 관측을 마치거나 기간과 필터를 변경해 보세요.</p>
         <div id="results" hidden>
           <div class="panel overview">
-            <details id="totals"><summary data-en="Storage totals">저장 합계</summary>
+            <div id="totals">
               <dl>
                 <div><dt data-en="Est. completed">완료량 추정</dt><dd id="bytes"></dd></div>
                 <div><dt data-en="Write calls">저장 호출</dt><dd id="calls"></dd></div>
                 <div><dt data-en="Failures">실패</dt><dd id="failures"></dd></div>
               </dl>
-            </details>
-            <div id="chart" aria-hidden="true"></div>
-            <div class="line dates"><span id="from"></span><span id="to"></span></div>
+            </div>
+            <div class="trend">
+              <div id="chart" aria-hidden="true"></div>
+              <div class="line dates"><span id="from"></span><span id="to"></span></div>
+            </div>
+          </div>
+          <div class="method">
+            <p data-en="Estimated size of successful requests. Actual disk writes may differ.">저장에 성공한 요청의 추정치로, 디스크 쓰기량과 다릅니다.</p>
             <details class="help" id="coverage">
               <summary data-en="How estimates work">집계 기준</summary>
               <p id="quality"></p>
@@ -102,7 +106,7 @@
                 <span data-en="Checkpoint only">중간 집계만</span> <b></b> ·
                 <span data-en="Missing final report">종료 보고 없음</span> <b></b>
               </p>
-              <p data-en="Completed estimates include IndexedDB and localStorage only. Known unchanged values and unknown sizes are excluded. Not disk writes.">완료량은 IndexedDB와 localStorage에서 성공한 요청의 추정치입니다. 확인된 동일 값과 미산출 크기는 제외합니다. 실제 디스크 쓰기량과 다릅니다.</p>
+              <p data-en="Only IndexedDB and localStorage count. Known duplicates and unknown sizes are excluded.">IndexedDB와 localStorage만 집계하며, 확인된 동일 값과 미산출 크기는 제외합니다.</p>
               <p data-en="Hourly rates need 1 minute of observation. Idle counts and repeat rates use completed segments, with repeats limited to detailed calls. A dash means unavailable.">시간당 완료량은 관측 1분 이상부터 표시합니다. 유휴 건수와 반복 비율은 종료가 확인된 기록만 사용하며, 반복 비율은 상세 호출 기준입니다. 미측정은 —로 표시합니다.</p>
             </details>
           </div>
@@ -148,7 +152,7 @@
       <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
     </div>
     <details id="morePatterns" hidden><summary data-en="Other patterns">함께 감지한 패턴</summary><div></div></details>
-    <details id="impact" hidden>
+    <details id="impact" open hidden>
       <summary>
         <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
         <strong id="verdict"></strong><b id="effect"></b>
@@ -175,18 +179,17 @@
       <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
     </details>
-    <details>
-      <summary data-en="How to read this">분석 기준</summary>
-      <dl>
-        <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
-        <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
-        <div><dt data-en="Daily median">일별 중앙값</dt><dd id="middle"></dd></div>
-        <div><dt data-en="Prior period median">직전 기간 중앙값</dt><dd id="previous"></dd></div>
-        <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
-        <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
-      </dl>
-      <p data-en="Days with calls count as active. Only settled days with complete size coverage contribute to estimates and patterns. Compare the same number of prior calendar days with at least two measured days per period. Host share includes other ports and protocols even when filtered.">호출이 있는 날이 활동일입니다. 완료량과 패턴은 종료·크기가 확인된 날로 계산합니다. 직전 같은 기간과 비교하려면 각 기간에 측정일이 이틀 이상 필요합니다. 비중은 필터와 무관하게 같은 호스트의 모든 포트와 프로토콜을 포함합니다.</p>
-      <p data-en="Daily patterns do not establish why calls repeated or how much reached disk.">하루 합계만으로 재시도 원인이나 실제 디스크 쓰기량을 알 수는 없습니다.</p>
+    <dl>
+      <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
+      <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
+      <div><dt data-en="Daily median">일별 중앙값</dt><dd id="middle"></dd></div>
+      <div><dt data-en="Prior period median">직전 기간 중앙값</dt><dd id="previous"></dd></div>
+      <div><dt data-en="Above prior median / measured">이전 중앙값 초과일</dt><dd id="above"></dd></div>
+      <div><dt data-en="Share of host total">같은 호스트 내 비중</dt><dd id="share"></dd></div>
+    </dl>
+    <details><summary data-en="How to read this">분석 기준</summary>
+    <p data-en="Days with calls count as active. Only settled days with complete size coverage contribute to estimates and patterns. Compare the same number of prior calendar days with at least two measured days per period. Host share includes other ports and protocols even when filtered.">호출이 있는 날이 활동일입니다. 완료량과 패턴은 종료·크기가 확인된 날로 계산합니다. 직전 같은 기간과 비교하려면 각 기간에 측정일이 이틀 이상 필요합니다. 비중은 필터와 무관하게 같은 호스트의 모든 포트와 프로토콜을 포함합니다.</p>
+    <p data-en="Daily patterns do not establish why calls repeated or how much reached disk.">하루 합계만으로 재시도 원인이나 실제 디스크 쓰기량을 알 수는 없습니다.</p>
     </details>
   </dialog>
   <script type="module" src="./main.ts"></script>

@@ -197,7 +197,9 @@ test('Chromium diagnoses a generic HTTP origin without host grants', { timeout: 
   assert.doesNotMatch(text, /private|secret|간격 조정/);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /관측 중/);
   await page.evaluate(() => localStorage.setItem('key', 'hello'));
-  assert.doesNotMatch(await evaluatePopup("document.querySelector('#retry').click()"), /5 B/);
+  const refreshed = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(refreshed, /5 B/);
+  assert.doesNotMatch(refreshed, /저장 API 호출 결과|hello|private|secret/);
   assert.match(await evaluatePopup("document.querySelector('#analysis summary').click()"), /5 B/);
 });
 
@@ -391,6 +393,8 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   const running = await evaluatePopup("document.querySelector('#retry').click()");
   assert.doesNotMatch(running, /[가-힣]/);
   assert.doesNotMatch(running, /Size coverage/);
+  assert.match(running, /Estimated completed size/);
+  assert.match(running, /1,000/);
   assert.match(running, /How to check duplicates/);
   assert.doesNotMatch(running, /Review draft timing|Compare intervals|Web Storage recorded/);
   const expanded = await evaluatePopup("document.querySelector('#analysis summary').click()");
@@ -427,7 +431,8 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.getByRole('button', { name: 'notes.example Exclude' }).click();
   await options.locator('#empty').waitFor();
   await options.locator('nav a[href="#settings"]').click();
-  await options.locator('.exclusions summary').click();
+  await options.locator('#excludeHost').waitFor({ state: 'visible' });
+  assert.equal(await options.locator('#excludeHost').isEditable(), true);
   await options.getByRole('button', { name: 'notes.example Allow' }).click();
   await options.waitForFunction(() => !document.querySelector('#excluded button'));
   await options.locator('nav a[href="#activity"]').click();
@@ -463,11 +468,11 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.locator('#empty').waitFor();
   await options.locator('#reset').click();
   assert.equal(await options.locator('#ranking strong').count(), 8);
-  await options.locator('#totals summary').click();
+  assert.equal(await options.locator('#totals dl').isVisible(), true);
   assert.equal(await options.locator('#calls').innerText(), '693,000');
   await options.locator('#ranking .inspect').first().click();
   await options.locator('#profile').waitFor();
-  await options.locator('#profile > details:has(#activeDays) > summary').click();
+  assert.equal(await options.locator('#activeDays').isVisible(), true);
   assert.equal(await options.locator('#activeDays').innerText(), '7 / 7');
   assert.equal(await options.locator('#above').innerText(), '0 / 7');
   assert.equal(await options.locator('#share').innerText(), '100%');
@@ -526,6 +531,8 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   }
   await options.waitForFunction(() => !document.querySelector('#rates').hidden);
   assert.equal(await options.locator('#effect').textContent(), '');
+  assert.equal(await options.locator('#rates').isVisible(), true);
+  await options.locator('#impact summary').first().click();
   assert.equal(await options.locator('#rates').isVisible(), false);
   await options.locator('#impact summary').first().click();
   await options.locator('#rates').waitFor();
@@ -629,7 +636,8 @@ test('installed options separate legacy history, require consent and freeze new 
   const legacy = await options.evaluate(key => chrome.storage.local.get(key), oldKey);
   assert.equal(await options.locator('#clear').isVisible(), true);
   options.once('dialog', dialog => dialog.accept());
-  await options.locator('.exclusions summary').click();
+  await options.locator('#excludeHost').waitFor({ state: 'visible' });
+  assert.equal(await options.locator('#excludeHost').isEditable(), true);
   await options.locator('#excludeHost').fill('chatgpt.com');
   await options.locator('#removeScope').click();
   await options.locator('#legacy').waitFor({ state: 'hidden' });
@@ -644,7 +652,7 @@ test('installed options separate legacy history, require consent and freeze new 
   await page.evaluate(() => localStorage.setItem('key', 'ok'));
   await evaluatePopup("document.querySelector('#toggle').click()");
   await options.locator('#ranking strong').waitFor();
-  await options.locator('#totals summary').click();
+  assert.equal(await options.locator('#totals dl').isVisible(), true);
   assert.equal(await options.locator('#calls').innerText(), '1');
   await options.bringToFront();
   await options.locator('nav a[href="#settings"]').click();
@@ -753,7 +761,7 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.locator('#saveFailure').isVisible(), true);
   await page.evaluate(() => window.update({'v1:saveError': {oldValue:true}}, 'session'));
   assert.equal(await page.locator('#saveFailure').isVisible(), false);
-  await page.locator('#totals summary').click();
+  assert.equal(await page.locator('#totals dl').isVisible(), true);
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
   assert.equal(await page.locator('#rows tr').count(), 0);
   await page.locator('#daily summary').click();
@@ -805,7 +813,7 @@ test('settings defers daily reads and narrow activity views render details on de
   await page.locator('nav a[href="#activity"]').click();
   await page.locator('#ranking strong').waitFor();
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
-  await page.locator('#totals summary').click();
+  assert.equal(await page.locator('#totals dl').isVisible(), true);
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
 
   await page.locator('#ranking .inspect').first().click();
@@ -838,7 +846,8 @@ test('installed popup labels costly writes without granting an unreviewed site',
     for(let i=0;i<6;i++) localStorage.setItem('private-key','x'.repeat(100000)+i);
   });
   const text = await evaluatePopup("document.querySelector('#retry').click()");
-  assert.doesNotMatch(text,/localStorage 반복 저장/);
+  assert.match(text,/localStorage 반복 저장/);
+  assert.doesNotMatch(text,/저장 API 호출 결과/);
   const expanded = await evaluatePopup("document.querySelector('#analysis summary').click()");
   assert.match(expanded,/localStorage 반복 저장/);
   assert.doesNotMatch(expanded,/private-key|초안 간격 조정/);
