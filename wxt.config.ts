@@ -4,6 +4,7 @@ import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
 import { minifySync } from 'rolldown/utils';
 import { defineConfig } from 'wxt';
+import { dshStates } from './ui/dsh-state';
 
 const preview=process.env.SMS_DRAFT_PREVIEW==='1';
 const generated=preview?'.generated/preview-':'.generated/';
@@ -66,8 +67,16 @@ export default defineConfig({
     plugins: [{
       name: 'dsh-popup',
       transformIndexHtml: { order:'post', handler(html) {
-        if (!preview && html.includes('id="dsh-web"'))
-          return html.replace('</body>', '<script type="module" src="/chunks/dsh-web.js"></script></body>');
+        if (!preview && html.includes('id="dsh-web"')) {
+          const escape = (s: string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+          const messages = Object.entries(dshStates).map(([code,[mode,ko,en]]) =>
+            `<span hidden data-code="${code}" data-mode="${mode}" data-en="${escape(en)}">${escape(ko)}</span>`
+          ).join('');
+          const marker = '<small class="dsh-detail"></small>';
+          if (!html.includes(marker)) throw Error('Missing DSH status element');
+          return html.replace(marker, match => match + messages)
+            .replace('</body>', '<script type="module" src="/chunks/dsh-web.js"></script></body>');
+        }
       } },
     }, {
       name:'preview-timing-notice',

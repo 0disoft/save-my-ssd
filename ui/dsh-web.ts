@@ -1,9 +1,7 @@
-import { dshReason, dshState } from "./dsh-state";
-
 declare function dshControl(
   origin: string,
   command: "read" | "start" | "stop" | "info",
-): string | undefined;
+): Promise<string | undefined>;
 
 export default async function init() {
   const globals = globalThis as unknown as {
@@ -25,7 +23,7 @@ export default async function init() {
     url = tab.url;
   const panel = document.getElementById("dsh-web")!;
   const button = panel.querySelector("button")!;
-  const label = panel.querySelector("small")!;
+  const label = panel.querySelector<HTMLElement>(".dsh-detail")!;
   async function update(command: "start" | "stop" | "info") {
     button.disabled = true;
     try {
@@ -38,13 +36,16 @@ export default async function init() {
         args: [origin, command],
       });
       const reason = frame?.result;
-      const state = reason && dshState(reason);
+      const item = Array.from(
+        panel.querySelectorAll<HTMLElement>("[data-code]"),
+      ).find((el) => el.dataset.code === reason);
+      const state = item?.dataset.mode;
       if (!state) throw Error();
-      const en = (await api.storage.local.get("language")).language === "en";
       panel.hidden = false;
       panel.dataset.state = state;
       button.hidden = state === "unsupported";
-      label.textContent = dshReason(reason, !en);
+      label.dataset.en = item.dataset.en ?? "";
+      label.textContent = item.textContent;
       button.onclick = () => void update(state === "off" ? "start" : "stop");
       button.disabled = false;
     } catch {

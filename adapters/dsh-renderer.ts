@@ -1,7 +1,7 @@
 import { dshBuilds } from "./dsh-builds";
 import { createDshDraft } from "../optimizers/dsh-draft";
 
-export function renderer(
+export async function renderer(
   origin: string,
   command: "read" | "start" | "stop" | "info",
   notify?: (reason: string) => void,
@@ -23,10 +23,47 @@ export function renderer(
   if (!supported()) return command === "info" ? "unsupported" : undefined;
   if (command !== "start") return "off";
 
-  const proto = Storage.prototype;
-  const { setItem, getItem, removeItem, clear } = proto;
   const events = new AbortController();
   const options = { capture: true, signal: events.signal };
+  let release = () => {};
+  function leave() {
+    events.abort();
+    delete host.__smsDshWeb1;
+    release();
+    return "off";
+  }
+  // Keep native methods untouched until the browser grants exclusive ownership.
+  host.__smsDshWeb1 = (off) => (off ? leave() : "busy");
+  let cleanup: () => void = leave;
+  window.addEventListener(
+    "pagehide",
+    () => {
+      cleanup();
+      notify?.("off");
+    },
+    options,
+  );
+  const acquired = await new Promise<boolean>((resolve, reject) => {
+    navigator.locks
+      .request("save-my-ssd.dsh", { ifAvailable: true }, (lock) => {
+        resolve(!!lock);
+        if (lock)
+          return new Promise<void>((unlock) => {
+            release = unlock;
+          });
+      })
+      .catch(reject);
+  }).catch(() => null);
+  if (events.signal.aborted) {
+    release();
+    return "off";
+  }
+  if (!acquired || !supported()) {
+    leave();
+    return acquired === false ? "busy" : "unavailable";
+  }
+  const proto = Storage.prototype;
+  const { setItem, getItem, removeItem, clear } = proto;
   let active = "",
     failed = false;
   let reason = "on";
@@ -45,6 +82,7 @@ export function renderer(
     cancel: (id) => window.clearTimeout(id),
     onFailure: (cause) => {
       failed = true;
+      release();
       report(cause);
     },
   });
@@ -107,25 +145,41 @@ export function renderer(
     return result;
   }
   function stop() {
+    if (events.signal.aborted) return;
     try {
       engine.flush();
     } finally {
-      events.abort();
+      leave();
       if (proto.setItem === save) proto.setItem = setItem;
       if (proto.getItem === read) proto.getItem = getItem;
       if (proto.removeItem === remove) proto.removeItem = removeItem;
       if (proto.clear === reset) proto.clear = clear;
-      delete host.__smsDshWeb1;
       failed = true;
     }
   }
-  Object.assign(proto, {
-    setItem: save,
-    getItem: read,
-    removeItem: remove,
-    clear: reset,
-  });
-  window.addEventListener("pagehide", stop, options);
+  cleanup = stop;
+  try {
+    Object.assign(proto, {
+      setItem: save,
+      getItem: read,
+      removeItem: remove,
+      clear: reset,
+    });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  window.addEventListener(
+    "storage",
+    (e) => {
+      if (
+        e.storageArea === localStorage &&
+        (e.key === null || e.key === active)
+      )
+        engine.check();
+    },
+    options,
+  );
   window.addEventListener("blur", engine.flush, options);
   document.addEventListener("visibilitychange", engine.flush, options);
   document.addEventListener("pointerdown", engine.flush, options);

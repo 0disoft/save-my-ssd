@@ -175,3 +175,21 @@ test("large DSH drafts bridge irregular pauses without extending the two-second 
   for (const job of jobs) job.fn();
   assert.deepEqual(writes, [[key, state(large + "aaaa")]]);
 });
+
+test("a stale storage notification preserves the batch, a changed baseline cancels immediately", () => {
+  const { db, engine, append, writes, errors } = fixture();
+  const queued = append(1, 0);
+  engine.check();
+  assert.equal(engine.pending, true);
+  assert.equal(writes.length, 0);
+  db.delete(key);
+  engine.check();
+  assert.equal(queued.cancelled, true);
+  assert.equal(engine.pending, false);
+  assert.equal(engine.disabled, true);
+  queued.fn();
+  engine.flush();
+  assert.deepEqual(errors, ["conflict"]);
+  assert.deepEqual(writes, []);
+  assert.equal(db.has(key), false);
+});

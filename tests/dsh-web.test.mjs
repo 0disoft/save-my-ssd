@@ -1,4 +1,6 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { openFirefox } from "./firefox.mjs";
 import { openPopup } from "./chromium.mjs";
@@ -227,6 +229,190 @@ test("a known DSH build with no matching composer offers no activation", async (
   assert.doesNotMatch(text, /이 탭 초안 최적화/);
   assert.equal(
     await page.evaluate(() => Storage.prototype.setItem === original),
+    true,
+  );
+});
+
+// Run the packaged MAIN function in two independent windows. The toolbar's
+// activeTab grant itself cannot be active for both windows at the same time.
+async function windows(t) {
+  const ctx = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+  });
+  t.after(() => ctx.close());
+  const a = ctx.pages()[0];
+  const cdp = await ctx.browser().newBrowserCDPSession();
+  const opened = ctx.waitForEvent("page");
+  await cdp.send("Target.createTarget", {
+    url: "about:blank",
+    newWindow: true,
+  });
+  const b = await opened;
+  const script = await readFile(".output/chrome-mv3/chunks/dsh-web.js", "utf8");
+  const [control] = script.split("\nvar init=");
+  for (const tab of [a, b]) {
+    await tab.route("http://localhost:7016/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await tab.goto("http://localhost:7016/");
+    await tab.evaluate(fixture);
+    await tab.addScriptTag({ content: control });
+    await tab.evaluate(() => {
+      window.nativeRead = Storage.prototype.getItem;
+    });
+  }
+  return [a, b];
+}
+const command = (tab, cmd) =>
+  tab.evaluate((op) => window.dshControl(location.origin, op), cmd);
+const hooked = (tab) =>
+  tab.evaluate(() => Storage.prototype.setItem !== original);
+
+test("DSH two windows race 100 times with one adjusting writer and native fallback", async (t) => {
+  const tabs = await windows(t);
+  for (let i = 0; i < 100; i++) {
+    const results = await Promise.all(tabs.map((tab) => command(tab, "start")));
+    assert.deepEqual([...results].sort(), ["busy", "on"]);
+    assert.deepEqual(
+      await Promise.all(tabs.map(hooked)),
+      results.map((x) => x === "on"),
+    );
+    const owner = tabs[results.indexOf("on")];
+    const other = tabs[results.indexOf("busy")];
+    if (!i) {
+      await other.evaluate(() => save());
+      assert.equal(await other.evaluate(() => writes), 2);
+    }
+    assert.equal(await command(owner, "stop"), "off");
+    assert.equal(await hooked(owner), false);
+  }
+  assert.equal(await command(tabs[0], "start"), "on");
+  await tabs[0].close();
+  await tabs[1].waitForFunction(
+    async () =>
+      !(await navigator.locks.query()).held.some(
+        (l) => l.name === "save-my-ssd.dsh",
+      ),
+  );
+  assert.equal(await command(tabs[1], "start"), "on");
+  assert.equal(await command(tabs[1], "stop"), "off");
+});
+
+test("DSH discards pending saves on real cross-window writes, removal and clear", async (t) => {
+  const [a, b] = await windows(t);
+  await a.bringToFront();
+  for (const action of ["set", "remove", "clear"]) {
+    await a.evaluate(() => {
+      window.text = "x".repeat(5000);
+      save();
+    });
+    assert.equal(await command(a, "start"), "on");
+    await a.locator("div").focus();
+    await a.keyboard.type("z");
+    assert.equal(await command(a, "info"), "adjusted");
+    const before = await a.evaluate(() => writes);
+    await b.evaluate((op) => {
+      if (op === "clear") localStorage.clear();
+      else if (op === "remove") localStorage.removeItem(key);
+      else localStorage.setItem(key, "elsewhere");
+    }, action);
+    await a.waitForFunction(
+      () => window.__smsDshWeb1(false, true) === "conflict",
+    );
+    assert.equal(await command(b, "start"), "on");
+    assert.equal(await command(a, "stop"), "off");
+    assert.equal(await command(a, "stop"), "off");
+    assert.equal(await command(b, "stop"), "off");
+    await delay(750);
+    assert.equal(await a.evaluate(() => writes), before);
+    assert.equal(
+      await a.evaluate(() => localStorage.getItem(key)),
+      action === "set" ? "elsewhere" : null,
+    );
+    assert.ok((await a.locator("div").textContent()).endsWith("z"));
+  }
+  await a.evaluate(() => save());
+  assert.equal(await command(a, "start"), "on");
+  await a.keyboard.type("b");
+  await b.evaluate(() => localStorage.setItem("unrelated", "ok"));
+  assert.equal(await command(a, "info"), "adjusted");
+  const count = await a.evaluate(() => writes);
+  await a.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    ),
+  );
+  assert.equal(await hooked(a), false);
+  assert.equal(await a.evaluate(() => writes), count + 1);
+  assert.equal(
+    await a.evaluate(
+      () => JSON.parse(localStorage.getItem(key)).draft.text === text,
+    ),
+    true,
+  );
+  assert.equal(await command(b, "start"), "on");
+  await a.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  assert.equal(await command(a, "start"), "busy");
+  assert.equal(await command(b, "stop"), "off");
+  assert.equal(await command(a, "start"), "on");
+  assert.equal(await command(a, "stop"), "off");
+  await delay(750);
+  assert.equal(await a.evaluate(() => writes), count + 1);
+});
+
+test("Firefox ZIP keeps native saves while a second window holds the lock and retries after release", async (t) => {
+  const { send, page, evaluate, navigate, origin, options, run } =
+    await openFirefox(t);
+  await navigate(page, origin + "/");
+  await run("(" + fixture + ")()");
+  const { context: other } = await send("browsingContext.create", {
+    type: "window",
+    background: true,
+  });
+  await navigate(other, origin + "/");
+  await evaluate(
+    other,
+    `new Promise(ready => {
+    window.held=navigator.locks.request("save-my-ssd.dsh",()=>new Promise(done=>{
+      window.release=done; ready(true);
+    }));
+  })`,
+  );
+  await send("browsingContext.activate", { context: page });
+  const { context } = await send("browsingContext.create", {
+    type: "tab",
+    background: true,
+  });
+  await navigate(context, options.replace("options.html", "popup.html"));
+  const panel = (expr) => evaluate(context, expr);
+  await panel("(async()=>{" + waitFor("off") + "})()");
+  assert.equal(await panel(state), "off");
+  await panel(click);
+  await panel(
+    `(async()=>{for(let i=0;i<100 && !document.querySelector('#dsh-web small').textContent;i++)await new Promise(r=>setTimeout(r,30))})()`,
+  );
+  assert.match(
+    await panel("document.querySelector('#dsh-web small').textContent"),
+    /다른 창/,
+  );
+  assert.equal(await run("Storage.prototype.setItem===original"), true);
+  await evaluate(other, "release();held");
+  await panel(click);
+  await panel("(async()=>{" + waitFor("on") + "})()");
+  assert.equal(await panel(state), "on");
+  assert.equal(await run("Storage.prototype.setItem===original"), false);
+  await panel(click);
+  await panel("(async()=>{" + waitFor("off") + "})()");
+  assert.equal(
+    await evaluate(
+      other,
+      'navigator.locks.request("save-my-ssd.dsh",{ifAvailable:true},lock=>!!lock)',
+    ),
     true,
   );
 });

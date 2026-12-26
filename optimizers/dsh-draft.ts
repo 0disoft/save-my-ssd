@@ -51,23 +51,30 @@ export function createDshDraft(io: DraftIO) {
     mixed = short = false;
   }
 
-  function flush() {
+  // A storage event may have been queued before this batch started.
+  // Compare with the current value, not the event's stale newValue.
+  function check(commit = false) {
     const value = pending;
-    const expected = base;
-    discard();
     if (value === null) return;
     try {
-      if (io.read(key) !== expected) {
+      if (io.read(key) !== base) {
+        discard();
         disabled = true;
         io.onFailure("conflict");
-        return;
+      } else if (commit) {
+        discard();
+        io.write(key, value);
       }
-      io.write(key, value);
     } catch (error) {
+      discard();
       disabled = true;
       io.onFailure("storage", error);
       throw error;
     }
+  }
+
+  function flush() {
+    check(true);
   }
 
   function bind(next: string) {
@@ -135,6 +142,7 @@ export function createDshDraft(io: DraftIO) {
 
   return {
     bind,
+    check,
     save,
     flush,
     discard,
