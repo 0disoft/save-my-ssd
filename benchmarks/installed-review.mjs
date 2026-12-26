@@ -8,6 +8,7 @@ import {previewGroups} from '../scripts/preview-catalog.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
 import {signatureId,buildId} from '../scripts/build-selection.mjs';
 import {grant} from '../core/catalog.ts';
+import {indexEvidence,nextTrials,cadences,copyRun} from '../scripts/evidence.mjs';
 import {report} from '../scripts/trials.mjs';
 import {openPopup} from '../tests/chromium.mjs';
 import {setupDraftFixture} from '../tests/draft-fixture.mjs';
@@ -16,7 +17,11 @@ import {approve,revoke} from './consent.mjs';
 import {installMeter} from './installed-meter.mjs';
 import {sample,pilot,editor} from './installed-sample.mjs';
 
-const [mode,site,...extra]=process.argv.slice(2);
+const [mode,site,option,value,...extra]=process.argv.slice(2);
+const resume=option==='--resume';
+const only=option==='--only';
+assert.ok(!option || (mode==='--live' && (resume && value || only && cadences.includes(value))),
+  'Use --resume <report> or --only normal|rapid|mixed');
 const fixture=mode==='--fixture';
 const origins={chatgpt:'https://chatgpt.com',gemini:'https://gemini.google.com'};
 assert.ok(!extra.length && (fixture?!site:mode==='--live' && Object.hasOwn(origins,site) && process.stdin.isTTY),
@@ -24,7 +29,9 @@ assert.ok(!extra.length && (fixture?!site:mode==='--live' && Object.hasOwn(origi
 const groups=previewGroups.filter(g=>fixture||g.origin===origins[site]);
 assert.equal(groups.length,fixture?2:1);
 const output='.output/'+base+'-review-'+(fixture?'fixture':'live-'+site)+'.json';
-await rm(output,{force:true});
+if(fixture)await rm(output,{force:true});
+const previous=resume?indexEvidence(JSON.parse(await readFile(value,'utf8')),groups.flatMap(g=>g.items)):null;
+const destination=resume?output.replace('.json','-continued-'+Date.now()+'.json'):only?output.replace('.json','-'+value+'.json'):output;
 
 function identify(rules,assets,chat){
   const matches=rules.filter(rule=>{
@@ -86,6 +93,10 @@ async function trial({origin,items:[binding]}){
       await visit(p);
     },dir,profile,fixture);
     const {page,ctx,reopen}=action;
+    const prior=previous?.get(grant(binding.policy));
+    const selection=nextTrials(binding,prior,archive,signature,ctx.browser().version());
+    if(selection.expired || selection.blocked || !selection.runs.length)throw Error('No compatible missing runs');
+    const names=only?[value]:selection.runs;
     const cdp=await ctx.browser().newBrowserCDPSession();
     await action.evaluatePopup('');
     assert.equal(await pilot(page),undefined);
@@ -103,6 +114,7 @@ async function trial({origin,items:[binding]}){
       assert.ok((await read()).match,'Draft changed on revoke');
     }
     for(const [name,gaps] of Object.entries({normal:[380,380,380],rapid:[150,150,150],mixed:[380,380,150,150,323]})){
+      if(!names.includes(name))continue;
       const interval=fixture?gaps:Array(4).fill(gaps).flat();
       for(let i=0;i<count;i++){
         const pair={};
@@ -124,7 +136,7 @@ async function trial({origin,items:[binding]}){
               box.oninput=()=>{clearTimeout(window.timer);window.timer=setTimeout(save,300)};
             }
           },chat);
-          const last=name==='mixed' && i===count-1 && active?finish:null;
+          const last=name===names.at(-1) && i===count-1 && active?finish:null;
           const row=await sample({page,cdp,profile,selector,url,fixture,active,interval,last});
           if(fixture){
             assert.equal(row.starts.length,row.inputs);
@@ -154,7 +166,12 @@ async function trial({origin,items:[binding]}){
     const meta={...identity,signature:signature??null,engine,scope,lanes:chat?2:1,execution:'isolated',
       install:fixture?'modified-fixture':'unmodified',idle:{trials,adjusted:0},
       lifecycle:{...identity,consent:true,activation:true,revoke:true,restore:true}};
-    return {approval:grant(binding.policy),...Object.fromEntries(Object.entries(runs).map(([k,v])=>[k,report(v,meta)]))};
+    const result={approval:grant(binding.policy)};
+    for(const key of cadences){
+      if(names.includes(key))result[key]=report(runs[key],meta);
+      else if(prior?.[key])result[key]=copyRun(prior[key]);
+    }
+    return result;
   }finally{
     try{await close?.()}finally{await rm(root,{recursive:true,force:true,maxRetries:5})}
   }
@@ -162,6 +179,6 @@ async function trial({origin,items:[binding]}){
 const results=[];
 for(const group of groups){
   try{results.push(await trial(group))}
-  catch(e){if(fixture)throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
+  catch(e){if(fixture||e.message==='No compatible missing runs')throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
 }
-await writeFile(output,JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n');
+await writeFile(destination,JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n',resume?{flag:'wx'}:{});

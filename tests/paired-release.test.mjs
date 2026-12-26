@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindings,grant,pairedRoute,previewCatalog,selectRelease,geminiCandidate} from '../core/catalog.ts';
+import {evidenceTable} from '../scripts/review-matrix.mjs';
 import {entry,plan,timingTuple,fingerprint,reviewedBuilds} from '../scripts/policies.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
 import {report,gaps,promptTotals} from '../scripts/trials.mjs';
@@ -23,7 +24,7 @@ test('paired identity replaces only legacy, with no inherited approval or execut
 
 function dossier(route=pairedRoute){
   const runtime=fingerprint(route);
-  const review={archive:'a'.repeat(64),version:'1.86.0',fingerprint:runtime};
+  const review={archive:'a'.repeat(64),version:'1.87.0',fingerprint:runtime};
   const clean={trials:1,mismatches:0};
   const builds=route.signatures.map(rule=>{
     const signature=signatureId(rule),build=buildId(runtime,signature);
@@ -106,4 +107,18 @@ test('popup distinguishes matching, pending and completed writes without inferre
   assert.equal(state({adjusted:1,confirmed:true}),'confirmed');
   for(const mode of ['paused','off'])assert.equal(state({state:mode,confirmed:true}),undefined);
   for(const stats of [{running:false},{intact:false}])assert.equal(state({adjusted:1,confirmed:true},stats),undefined);
+});
+
+test('each candidate still needs its exact ZIP and formal policy proof even after timing passes',()=>{
+  for(const candidate of [pairedRoute,geminiCandidate]){
+    const {review}=dossier(candidate);
+    const inspect=archive=>evidenceTable({chrome:archive},new Map(),new Map([[grant(candidate.policy),review]]))
+      .filter(r=>r.policy===candidate.policy.id);
+    const rows=inspect(review.archive);
+    assert.equal(rows.length,candidate.signatures.length);
+    assert.ok(rows.every(r=>r.state==='blocked'&&r.reasons.includes('policy-proof')));
+    assert.ok(inspect('b'.repeat(64)).every(r=>r.reasons.includes('archive')));
+    review.builds[0].account.mismatches++;
+    assert.ok(inspect(review.archive).every(r=>r.reasons.includes('build-review')));
+  }
 });

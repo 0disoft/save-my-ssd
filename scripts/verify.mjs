@@ -26,6 +26,7 @@ try {
   execFileSync(process.execPath,['benchmarks/archive-trial.mjs','--fixture'],{cwd,stdio:'inherit',windowsHide:true});
   npm('run','review:fixture');
   npm('run','review:policies','--','--file','.output/'+base+'-review-fixture.json');
+  npm('run','review:matrix','--','--file','.output/'+base+'-review-fixture.json');
   const attended=process.argv.includes('--archive');
   if(attended)npm('run','test:archive');
   execFileSync(process.execPath, ['benchmarks/startup.mjs'], { cwd, stdio: 'inherit', windowsHide: true });

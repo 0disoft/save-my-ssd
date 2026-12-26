@@ -5,7 +5,8 @@ import {hash,pkg} from '../scripts/sources.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
 import {report} from '../scripts/trials.mjs';
-import {assess,indexEvidence} from '../scripts/evidence.mjs';
+import {evidenceTable} from '../scripts/review-matrix.mjs';
+import {assess,indexEvidence,nextTrials,copyRun} from '../scripts/evidence.mjs';
 
 test('deployment rejects preview leakage and duplicate origins',()=>{
   const [origin,preview]=previewCatalog.services.entries().next().value;
@@ -36,9 +37,37 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
     {version:'old'},{browserVersion:'other'},{signature:null},{scope:'conversation'}])
     assert.equal(assess(b,{...row,rapid:{...row.rapid,...patch}},archive).status,'incomplete');
   assert.ok(assess(b,{...row,normal:row.rapid},archive).missing.includes('normal-saves'));
+  const custom=structuredClone(row.normal);
+  custom.pairs[0].control.text='private';
+  custom.lifecycle.account='private';
+  const copied=copyRun(custom);
+  assert.doesNotMatch(JSON.stringify(copied),/private/);
+  assert.equal(assess(b,{...row,normal:copied},archive).status,'awaiting-review');
+  const schedule=(r)=>nextTrials(b,r,archive,signature,'chromium');
+  assert.deepEqual(schedule(row),{runs:[]});
+  for(const name of ['normal','rapid','mixed']){
+    const partial={...row};
+    delete partial[name];
+    assert.deepEqual(schedule(partial),{runs:[name]});
+    const lone={approval:row.approval,[name]:row[name]};
+    assert.deepEqual(schedule(lone).runs,['normal','rapid','mixed'].filter(n=>n!==name));
+  }
+  for(const [field,value] of Object.entries({archive:'b'.repeat(64),version:'old',engine:'firefox',
+      scope:'conversation',signature:'wrong',build:'wrong',source:'fixture',browserVersion:'old',fingerprint:'old'})){
+    const change=schedule({...row,rapid:{...row.rapid,[field]:value}});
+    assert.deepEqual(change.expired,[field]);
+    assert.deepEqual(change.runs,['normal','rapid','mixed']);
+  }
+  const files={chrome:'d'.repeat(64),firefox:'e'.repeat(64),'draft-preview':archive};
+  const table=evidenceTable(files,new Map([[row.approval,[{...row,account:'secret',text:'hidden-draft'}]]]));
+  assert.doesNotMatch(JSON.stringify(table),/secret|hidden-draft/);
+  assert.deepEqual(table.filter(r=>r.state==='awaiting-review').map(r=>r.signature),[signature]);
+  assert.ok(table.filter(r=>r.channel==='candidate').every(r=>r.state==='blocked'));
   const results=[row],digest=hash(JSON.stringify(results));
   assert.equal(indexEvidence({results,digest},reviewBindings).size,1);
   row.normal.pairs[0].active.lateMatch=false;
   assert.throws(()=>indexEvidence({results,digest},reviewBindings),/digest/);
   assert.ok(assess(b,row,archive).missing.includes('normal-storage'));
+  assert.ok(schedule(row).blocked.includes('normal-storage'));
+  assert.deepEqual(schedule(row).runs,[]);
 });

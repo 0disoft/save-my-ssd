@@ -1,0 +1,231 @@
+import { existsSync, readFileSync } from "node:fs";
+import { unzipSync } from "fflate";
+import {
+  bindings,
+  grant,
+  reviewBindings,
+  pairedRoute,
+  geminiCandidate,
+  geckoCatalog,
+} from "../core/catalog.ts";
+import { indexEvidence, nextTrials } from "./evidence.mjs";
+import { base, hash, pkg } from "./sources.mjs";
+import { previewPins } from "./build-pins.mjs";
+import { inventoryFor } from "./build-selection.mjs";
+import { fingerprint, plan, reviewedBuilds } from "./policies.mjs";
+import { gaps } from "./trials.mjs";
+import { packageGroups, previewGroups } from "./preview-catalog.mjs";
+import { auditRules } from "./rule-audit.mjs";
+
+const candidates = [pairedRoute, geminiCandidate, ...geckoCatalog.bindings];
+const deployed = plan(bindings);
+const packages = packageGroups(deployed);
+const items = (groups) => groups.flatMap((g) => g.items);
+const key = (b) => grant(b.policy);
+
+export function archive(kind) {
+  const file = ".output/" + base + "-" + kind + ".zip";
+  if (!existsSync(file)) return null;
+  const bytes = readFileSync(file),
+    files = unzipSync(bytes);
+  const manifest = JSON.parse(Buffer.from(files["manifest.json"]).toString());
+  const preview = kind === "draft-preview";
+  if (
+    manifest.version !== pkg.version ||
+    preview !== manifest.name.includes("Draft Preview") ||
+    (kind === "firefox") !== Boolean(manifest.browser_specific_settings?.gecko)
+  )
+    throw Error("Wrong package: " + kind);
+  const digest = hash(bytes);
+  if (
+    preview &&
+    digest !==
+      JSON.parse(readFileSync(".output/" + base + "-preview.json")).sha256
+  )
+    throw Error("Preview ZIP changed");
+  const expected = items(
+    preview ? previewGroups : packages.filter((g) => g.browser === kind),
+  );
+  auditRules(files, expected);
+  const adapters = Object.entries(files)
+    .filter(([name]) => /^policies\/\d+\.js$/.test(name))
+    .map(([, bytes]) => Buffer.from(bytes).toString());
+  for (const route of [
+    ...expected,
+    ...candidates.filter((b) => b.policy.browser === kind),
+  ]) {
+    if (
+      expected.some((b) => key(b) === key(route)) !==
+      adapters.some((src) => src.includes(key(route)))
+    )
+      throw Error("Package policy mismatch: " + route.policy.id);
+  }
+  return digest;
+}
+
+export function evidenceTable(
+  archives,
+  reports = new Map(),
+  reviews = new Map(),
+) {
+  return reviewBindings.flatMap((binding) => {
+    const { policy: p } = binding,
+      approval = key(binding),
+      preview = binding.channel === "preview";
+    const runtime = fingerprint(binding);
+    const zip = archives[preview ? "draft-preview" : p.browser];
+    const canonical = candidates.find((c) => key(c) === approval) ?? binding;
+    const review = reviews.get(approval) ?? binding.review;
+    const target = { ...canonical, review };
+    const bundles = reports.get(approval) ?? [];
+    const installed = items(deployed).some((b) => key(b) === approval);
+    const rows = inventoryFor(
+      binding,
+      runtime,
+      preview ? previewPins : (review?.builds ?? []),
+    );
+    const issues = [];
+    if (!zip) issues.push("missing-package");
+    if (!preview) {
+      if (!installed) issues.push("not-in-stable-package");
+      if (review) {
+        if (review.archive !== zip) issues.push("archive");
+        if (review.version !== pkg.version) issues.push("version");
+        if (review.fingerprint !== runtime) issues.push("fingerprint");
+      }
+      issues.push(...gaps(target));
+      if (!reviewedBuilds(target)) issues.push("build-review");
+      if (
+        !installed &&
+        review &&
+        !issues.some((i) => i !== "not-in-stable-package")
+      ) {
+        try {
+          plan([target]);
+        } catch {
+          issues.push("policy-proof");
+        }
+      }
+    }
+    const anchor = (r) => r.mixed ?? r.normal ?? r.rapid;
+    const unmatched = bundles.some(
+      (r) => !rows.some((b) => b.signature === anchor(r)?.signature),
+    );
+    return (rows.length ? rows : [{ status: "no-build" }]).map((b) => {
+      const reasons = [...issues];
+      let next = [],
+        state = installed ? "deployed" : "blocked";
+      if (preview) {
+        if (b.status !== "preview") reasons.push(b.status);
+        if (unmatched) reasons.push("unmatched-build");
+        if (zip && b.status === "preview") {
+          const same = bundles.find(
+            (r) => anchor(r)?.signature === b.signature,
+          );
+          const check = nextTrials(
+            binding,
+            same,
+            zip,
+            b.signature,
+            same && anchor(same)?.browserVersion,
+          );
+          next = check.runs;
+          reasons.push(...(check.expired ?? []), ...(check.blocked ?? []));
+          state =
+            check.expired || (!same && unmatched)
+              ? "expired"
+              : check.blocked
+                ? "failed"
+                : next.length
+                  ? "missing"
+                  : "awaiting-review";
+        }
+      } else if (review && b.status !== "approved") reasons.push(b.status);
+      return {
+        engine: p.browser,
+        route: p.url,
+        policy: p.id,
+        channel: binding.channel,
+        fingerprint: runtime,
+        archive: zip,
+        signature: b.signature ?? null,
+        build: b.build ?? null,
+        decision: b.status,
+        state,
+        reasons: [...new Set(reasons)],
+        next,
+      };
+    });
+  });
+}
+
+if (import.meta.main) {
+  const reports = new Map(),
+    reviews = new Map();
+  const args = process.argv.slice(2);
+  const json = args[0] === "--json";
+  if (json) args.shift();
+  while (args.length) {
+    const [flag, file] = args.splice(0, 2);
+    if (!file || !["--file", "--dossier"].includes(flag))
+      throw Error(
+        "Expected [--json] [--file preview.json] [--dossier candidates.json]",
+      );
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    if (flag === "--file") {
+      for (const [id, result] of indexEvidence(data, reviewBindings)) {
+        const group = reports.get(id) ?? [];
+        const signature = (r) => (r.mixed ?? r.normal ?? r.rapid)?.signature;
+        if (group.some((r) => signature(r) === signature(result)))
+          throw Error("Duplicate preview bundle");
+        group.push(result);
+        reports.set(id, group);
+      }
+    } else {
+      if (
+        !Array.isArray(data.results) ||
+        !data.results.length ||
+        hash(JSON.stringify(data.results)) !== data.digest
+      )
+        throw Error("Candidate digest mismatch");
+      for (const { approval, review } of data.results) {
+        if (
+          !candidates.some((c) => key(c) === approval) ||
+          reviews.has(approval) ||
+          !Array.isArray(review?.builds)
+        )
+          throw Error("Invalid candidate bundle");
+        reviews.set(approval, review);
+      }
+    }
+  }
+  const kinds = ["chrome", "firefox", "draft-preview"];
+  const rows = evidenceTable(
+    Object.fromEntries(kinds.map((k) => [k, archive(k)])),
+    reports,
+    reviews,
+  );
+  if (json) console.log(JSON.stringify(rows, null, 2));
+  else {
+    const short = (s) => s?.slice(0, 10) ?? "-";
+    console.log(
+      "engine | route | policy | channel | runtime | ZIP | build | decision | state | reasons | run",
+    );
+    for (const r of rows)
+      console.log(
+        [
+          r.engine,
+          r.route,
+          r.policy,
+          r.channel,
+          short(r.fingerprint),
+          short(r.archive),
+          short(r.build),
+          r.decision,
+          r.state,
+          r.reasons.join(",") || "-",
+          r.next.join(",") || "-",
+        ].join(" | "),
+      );
+  }
+}
