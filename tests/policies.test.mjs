@@ -33,6 +33,7 @@ for (const engine of ['chrome', 'firefox']) {
     const pattern = origin + '/*';
     const tab = { url: origin + '/path', id: 'test', frameId: 0, tab: { id: 3 } };
     const mock = {
+      tabs: { onUpdated: listener('updated') },
       runtime: { id: 'test', getURL: path => 'extension://test' + path,
         onConnect: listener('connect'), onStartup: listener('startup'), onInstalled: listener('install'), onMessage: listener('message') },
       storage: { local: {
@@ -60,6 +61,23 @@ for (const engine of ['chrome', 'firefox']) {
     const send = (sender, msg) => new Promise(resolve => {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
     });
+    const loopback = 'http://localhost:9123';
+    data['dsh:'+loopback] = '/assets/index-DhkunP1Z.js';
+    grants.add('http://localhost/*');
+    for(const url of [loopback+'/', 'https://localhost:9123/', 'http://localhost:9124/', loopback+'/other']){
+      handlers.updated(42,{status:'complete'},{url, incognito:url===loopback+'/'});
+    }
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(starts,[]);
+    handlers.updated(42,{status:'complete'},{url:loopback+'/'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual([...starts.at(-1)], [loopback,data['dsh:'+loopback]]);
+    starts.length=0;
+    grants.delete('http://localhost/*');
+    handlers.updated(42,{status:'complete'},{url:loopback+'/'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(data['dsh:'+loopback],undefined);
+    assert.deepEqual(starts,[]);
     // Finals for different paths of the same origin share a commit, never an ACK.
     mock.storage.session = { get: async () => ({}), remove: async () => {} };
     data[consent] = crypto.randomUUID();

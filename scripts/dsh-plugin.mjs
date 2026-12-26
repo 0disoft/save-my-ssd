@@ -42,7 +42,12 @@ if (
   const save = (file, data) => writeFileSync(resolve(dir, file), data);
   for (const file of ["LICENSE", "NOTICE.txt"]) save(file,readFileSync(file));
   save("client.js", await buildClient());
-  save("index.js", "export function apply() {}\n");
+  save("index.js", `import z from "@deepseek-ai/schemastery";
+export const Config = z.object({ resumeBuild: z.string().default("").volatile() });
+export function apply(ctx) {
+  ctx.inject(["settings"], scope => scope.effect(() => scope.settings.configure({auto:false}, ctx.fiber)));
+}
+`);
   save(
     "cordis.patch.yml",
     "- insert:\n    - id: save-my-ssd\n      name: '" + name + "'\n",
@@ -59,6 +64,7 @@ if (
         repository: pkg.repository,
         description: "Opt-in draft coalescing for DeepSeek Harness Desktop",
         engines: { dsh: Object.keys(dshBuilds).join(" || ") },
+        dependencies: { "@deepseek-ai/schemastery": "3.20.1" },
         main: "./index.js",
         exports: {
           ".": "./index.js",
@@ -70,7 +76,7 @@ if (
           bundle: { patch: "./cordis.patch.yml" },
           client: {
             platform: "web",
-            inject: ["@deepseek-ai/dsh-client-ui-conversation"],
+            inject: ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-settings"],
           },
         },
       },

@@ -1,7 +1,18 @@
 import { dshStatus } from "../ui/dsh-state";
 import { renderer } from "./dsh-renderer";
 
+interface Form {
+  getSnapshot(): {
+    status: string;
+    writable: boolean;
+    user?: { resumeBuild?: string };
+    value?: { resumeBuild?: string };
+  };
+  subscribe(refresh: () => void): () => void;
+  set(field: string, value: string): Promise<boolean>;
+}
 interface Context {
+  configForms?: { get(id: string): Form };
   slots: {
     inject(name: string, register: () => unknown): void;
     register(
@@ -24,7 +35,7 @@ declare function require(module: "react"): {
   ): string;
 };
 
-export const inject = ["slots"];
+export const inject = ["slots", "configForms"];
 export function apply(ctx: Context) {
   const origin = "dsh-app://app";
   if (window !== top || location.origin !== origin) return;
@@ -41,8 +52,11 @@ export function apply(ctx: Context) {
     for (const refresh of listeners) refresh();
   }
   let pending = false;
+  let disposed = false;
+  let generation = 0;
   async function toggle() {
-    if (pending) return;
+    if (pending || disposed) return;
+    generation++;
     pending = true;
     try {
       const [current] = dshStatus(state);
@@ -56,12 +70,133 @@ export function apply(ctx: Context) {
     }
   }
   ctx.effect(() => () => {
+    disposed = true;
+    generation++;
     listeners.clear();
     const [current] = dshStatus(state);
     if (pending || current === "on" || current === "failed")
       void renderer(origin, "stop").catch(() => update("failed"));
   });
   const name = "conversation.input.right";
+  let form: Form | undefined;
+  try {
+    form = ctx.configForms?.get("save-my-ssd");
+  } catch {
+    /* Manual toggle remains available. */
+  }
+  if (form) {
+    let saved = "",
+      editing = false,
+      error = false;
+    function refreshPreference() {
+      const snap = form!.getSnapshot();
+      const user = snap.user?.resumeBuild;
+      const next =
+        snap.status === "ready" &&
+        snap.writable &&
+        user &&
+        user === snap.value?.resumeBuild
+          ? user
+          : "";
+      if (next !== saved) {
+        const old = saved;
+        saved = next;
+        const ticket = ++generation;
+        if (old)
+          void renderer(origin, "stop").then(
+            () => update("off"),
+            () => update("failed"),
+          );
+        if (next && !old && state === "off" && !pending)
+          void resume(next, ticket);
+      }
+      for (const refresh of listeners) refresh();
+    }
+    async function resume(path: string, ticket: number) {
+      for (let i = 0; i < 60 && ticket === generation; i++) {
+        const current = await renderer(origin, "build");
+        if (ticket !== generation || (current && current !== path)) return;
+        if (current === path) {
+          pending = true;
+          try {
+            const result = await renderer(origin, "start", update, path);
+            if (ticket === generation) update(result ?? "unsupported");
+          } catch {
+            update("failed");
+          } finally {
+            pending = false;
+          }
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+    const read = () => {
+      const snap = form.getSnapshot();
+      return error
+        ? "error"
+        : editing
+          ? "writing"
+          : snap.status !== "ready" || !snap.writable
+            ? "unavailable"
+            : saved
+              ? "saved"
+              : "off";
+    };
+    async function remember() {
+      if (editing || disposed) return;
+      const previous = saved;
+      editing = true;
+      error = false;
+      refreshPreference();
+      try {
+        const next = previous ? "" : await renderer(origin, "build");
+        if (disposed || previous !== saved) return;
+        if (next === undefined) throw Error();
+        if (!(await form!.set("resumeBuild", next))) throw Error();
+      } catch {
+        error = true;
+      } finally {
+        editing = false;
+        refreshPreference();
+      }
+    }
+    ctx.effect(() => {
+      const unsubscribe = form.subscribe(refreshPreference);
+      refreshPreference();
+      return unsubscribe;
+    });
+    ctx.slots.inject(name, () =>
+      ctx.slots.register({ name, id: "save-my-ssd-resume" }, () => {
+        const mode = React.useSyncExternalStore(subscribe, read);
+        if (mode === "unavailable") return null;
+        return React.createElement(
+          "button",
+          {
+            type: "button",
+            "data-sms-remember": mode,
+            disabled: mode === "writing",
+            "aria-pressed": !!saved,
+            title: ko
+              ? "이 프로필과 앱 빌드에서 자동으로 시작합니다. 강제 종료 시 최대 2초의 입력을 잃을 수 있습니다."
+              : "Resume for this profile and build. A crash may lose up to two seconds of edits.",
+            onClick: remember,
+          },
+          mode === "error"
+            ? ko
+              ? "저장 실패"
+              : "Save failed"
+            : saved
+              ? ko
+                ? "기억 해제"
+                : "Forget"
+              : ko
+                ? "이 프로필에서 기억"
+                : "Remember profile",
+        );
+      }),
+    );
+  }
   ctx.slots.inject(name, () =>
     ctx.slots.register({ name, id: "save-my-ssd" }, () => {
       const reason = React.useSyncExternalStore(subscribe, () => state);

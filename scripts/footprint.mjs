@@ -59,22 +59,40 @@ export async function footprint(engine, groups, files) {
     pages[page] = [...new Set([...refs, ...graphs.flatMap(relativeNames)])];
   }
   const routes = groups.flatMap((g,i) => g.browser === engine ? [{ origin:g.origin, path:'policies/'+i+'.js' }] : []);
-  const injections = scripts.flatMap(({name}) => injectionSizes(name,read(name)));
+  const injections = scripts.flatMap(({name}) => {
+    const code = read(name);
+    if (name !== 'chunks/dsh-panel.js') return injectionSizes(name,code);
+    // Resolve the panel's injected function from the preceding standalone script.
+    const binding = 'const dshControl=globalThis.__smsDshInit;';
+    const controller = read('chunks/dsh-web.js').match(/^\(\(\)=>\{(function dshControl[\s\S]+?\})\s*globalThis\.__smsDshInit=dshControl;/);
+    assert.ok(controller && code.startsWith(binding));
+    return injectionSizes(name,controller[1] + '\n' + code.slice(binding.length));
+  });
   return { ...pathsFor(scripts, routes, pages), injections, scripts };
 }
 
 // The mixed Chrome worker carries both IDB throttling and Web Storage debounce.
 // Only one origin adapter is injected per tab.
-export function scriptLimits(origins) {
+// The address-consent panel and its worker are separately bundled. Charge
+// only their actual bytes. Unused headroom cannot subsidize other code.
+export function scriptLimits(origins, scripts = []) {
+  const workers = scripts.filter(s => /^chunks\/dsh-worker-[\w-]+\.js$/.test(s.name));
+  const panels = scripts.filter(s => s.name === 'chunks/dsh-panel.js');
+  assert.equal(workers.length,panels.length);
+  assert.ok(workers.length <= 1 && workers.every(s=>s.worker) && panels.every(s=>!s.worker));
+  const workerBytes = sum(workers), panelBytes = sum(panels);
+  assert.ok(workerBytes <= 3500 && panelBytes <= 2600, 'DSH consent module exceeds its budget');
   const mixed = origins.length === 2 && origins.includes('https://chatgpt.com') &&
     origins.includes('https://gemini.google.com');
-  return mixed
+  const base = mixed
     ? { adapters: 14500, core: 71000, site: 49000, defaultSite: 45200, ui: 29200 }
     : { adapters: 7500, core: 68000, site: 46000, defaultSite: 43500, ui: 28500 };
+  return {...base,core:base.core+workerBytes+panelBytes,site:base.site+workerBytes,
+    defaultSite:base.defaultSite+workerBytes,ui:base.ui+panelBytes};
 }
 
 export function checkBudgets(report) {
-  const limits = scriptLimits(report.policies.map(p => p.origin));
+  const limits = scriptLimits(report.policies.map(p => p.origin),report.scripts);
   const { total, adapters, policies, site, defaultSite, uiOnly, injections } = report;
   assert.equal(injections.filter(i => i.policy).length, policies.length);
   assert.ok(adapters <= limits.adapters);
@@ -86,7 +104,7 @@ export function checkBudgets(report) {
   assert.ok(defaultSite <= limits.defaultSite);
   assert.ok(uiOnly <= limits.ui);
   assert.ok(injections.every(i => i.bytes <= 15000));
-  for (const page of Object.values(report.ui)) assert.ok(page.bytes <= limits.ui * 0.95, 'UI entry exceeds 95% of its budget');
+  for (const page of Object.values(report.ui)) assert.ok(page.bytes <= scriptLimits(report.policies.map(p=>p.origin)).ui * 0.95, 'UI entry exceeds 95% of its budget');
   for (const route of policies) {
     assert.ok(route.bytes <= 7500 && route.withHistory <= limits.site, route.origin);
   }

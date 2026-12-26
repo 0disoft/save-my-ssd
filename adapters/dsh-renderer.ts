@@ -3,8 +3,9 @@ import { createDshDraft } from "../optimizers/dsh-draft";
 
 export async function renderer(
   origin: string,
-  command: "read" | "start" | "stop" | "info",
+  command: "read" | "start" | "stop" | "info" | "build",
   notify?: (reason: string) => void,
+  expected?: string,
 ) {
   const host = window as Window & {
     __smsDshWeb1?: (stop: boolean, info?: boolean) => string;
@@ -12,11 +13,26 @@ export async function renderer(
   const selector =
     "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]";
   const assets = Object.values(dshBuilds).map((path) => origin + path);
-  const known = () =>
-    location.pathname === "/" &&
-    Array.from(document.scripts).some((s) => assets.includes(s.src));
+  const known = () => {
+    const scripts = Array.from(document.scripts).filter((s) =>
+      assets.includes(s.src),
+    );
+    return (
+      location.pathname === "/" &&
+      scripts.length === 1 &&
+      (!expected || scripts[0]!.src === origin + expected)
+    );
+  };
   const supported = () =>
     known() && document.querySelectorAll(selector).length === 1;
+  if (command === "build")
+    return supported()
+      ? assets
+          .find((url) =>
+            Array.from(document.scripts).some((s) => s.src === url),
+          )
+          ?.slice(origin.length)
+      : undefined;
   if (command === "info" && !known()) return;
   if (host.__smsDshWeb1)
     return host.__smsDshWeb1(command === "stop", command === "info");

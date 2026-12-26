@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { pathsFor, checkBudgets } from '../scripts/footprint.mjs';
+import { pathsFor, checkBudgets, scriptLimits } from '../scripts/footprint.mjs';
 import { prepareSummary, consent } from '../core/history.ts';
 
 test('count shared code once per path, both history worlds together and all origins in the package', () => {
@@ -100,4 +100,17 @@ test('DSH popup has its own bounded module and cannot expand the shared script b
   assert.throws(()=>checkBudgets({...report,total:74001}));
   assert.throws(()=>checkBudgets({...report,dsh:6001}));
   assert.throws(()=>checkBudgets({...report,ui:{popup:{bytes:23000,files:[]}}}));
+});
+
+test('DSH consent cannot borrow from core or transfer unused bytes across modules',()=>{
+  const files=[{name:'chunks/dsh-worker-123.js',bytes:2100,worker:true},{name:'chunks/dsh-panel.js',bytes:1900,worker:false}];
+  const base=scriptLimits([]), combined=scriptLimits([],files);
+  assert.equal(combined.ui-base.ui,1900);
+  assert.equal(combined.core-base.core,4000);
+  assert.equal(combined.defaultSite-base.defaultSite,2100);
+  assert.equal(combined.site-base.site,2100);
+  for(const [i,bytes] of [[0,3501],[1,2601]])
+    assert.throws(()=>scriptLimits([],files.map((s,j)=>j===i?{...s,bytes}:s)));
+  assert.throws(()=>scriptLimits([],files.slice(1)));
+  assert.throws(()=>scriptLimits([],files.map(s=>({...s,worker:!s.worker}))));
 });

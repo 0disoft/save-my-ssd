@@ -13,12 +13,14 @@ function load(
       return callback({});
     },
   },
+  form,
 ) {
   const react = {
     useSyncExternalStore: (_, read) => read(),
     createElement: (name, props, text) => ({ name, ...props, text }),
   };
-  let plugin, render, dispose;
+  let plugin, render, preference;
+  const cleanups = [];
   class Storage {
     getItem() {
       return null;
@@ -58,10 +60,17 @@ function load(
     Storage,
     localStorage,
     AbortController,
+    setTimeout,
   });
   plugin.apply({
+    configForms: form && {
+      get: (id) => {
+        assert.equal(id, "save-my-ssd");
+        return form;
+      },
+    },
     effect: (fn) => {
-      dispose = fn();
+      cleanups.push(fn());
     },
     slots: {
       inject(slot, fn) {
@@ -69,12 +78,23 @@ function load(
         fn();
       },
       register(slot, component) {
+        if (slot.id === "save-my-ssd-resume") {
+          preference = component;
+          return;
+        }
         assert.equal(slot.id, "save-my-ssd");
         render = component;
       },
     },
   });
-  return { render, dispose, localStorage, original, window };
+  return {
+    render,
+    preference,
+    dispose: () => cleanups.forEach((fn) => fn()),
+    localStorage,
+    original,
+    window,
+  };
 }
 
 test("desktop plugin ignores browsers and rejects unknown builds", async () => {
@@ -202,5 +222,55 @@ test("partial hook installation restores native methods and releases the lock", 
   assert.equal(app.localStorage.setItem, app.original);
   assert.equal(app.window.__smsDshWeb1, undefined);
   assert.ok(released);
+  app.dispose();
+});
+
+test("desktop remembers only writable user consent for this exact build", async () => {
+  const user = {},
+    value = { resumeBuild: "/assets/index-DhwETCdw.js" };
+  const listeners = new Set();
+  let writable = true;
+  const form = {
+    getSnapshot: () => ({ status: "ready", writable, user, value }),
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    async set(key, path) {
+      assert.equal(key, "resumeBuild");
+      user[key] = value[key] = path;
+      for (const notify of listeners) notify();
+      return true;
+    },
+  };
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const open = (asset) => load(undefined, asset, undefined, form);
+  let app = open();
+  await tick();
+  assert.equal(app.render()["data-sms-dsh"], "off");
+  await app.preference().onClick();
+  await tick();
+  assert.equal(user.resumeBuild, "/assets/index-DhwETCdw.js");
+  assert.equal(app.render()["data-sms-dsh"], "on");
+  app.dispose();
+  assert.equal(listeners.size, 0);
+  app = open("index-DhkunP1Z.js");
+  await tick();
+  assert.equal(app.localStorage.setItem, app.original);
+  app.dispose();
+  writable = false;
+  app = open();
+  await tick();
+  assert.equal(app.preference(), null);
+  assert.equal(app.localStorage.setItem, app.original);
+  app.dispose();
+  writable = true;
+  app = open();
+  await tick();
+  assert.equal(app.render()["data-sms-dsh"], "on");
+  await app.preference().onClick();
+  await tick();
+  assert.equal(user.resumeBuild, "");
+  assert.equal(app.localStorage.setItem, app.original);
   app.dispose();
 });

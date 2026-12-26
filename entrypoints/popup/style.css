@@ -150,3 +150,7 @@ main:has(#quick:not([hidden])):has([value=off]:checked) #risk {display:none}
 #dsh-web[data-state=unsupported] p { display:none }
 #dsh-web small:not(:empty) { display:block; font-size:13px; margin-top:4px }
 #dsh-web[data-state=failed] small { color:var(--warning) }
+
+#dsh-web .remember[data-saved=true] span:first-child,
+#dsh-web .remember[data-saved=false] span:last-child {display:none}
+#dsh-web .remember {margin-top:8px}

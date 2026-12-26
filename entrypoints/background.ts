@@ -1,3 +1,5 @@
+import {dshResume,usesDsh} from '../core/dsh-resume';
+declare const __DSH__: boolean;
 import { hasExperiment } from '../core/catalog';
 import { migrate } from '../core/migration';
 import { createDispatch } from '../core/dispatch';
@@ -10,7 +12,7 @@ import { limitCache, changeHost, needsPrune, prepareSummary, persistBatch, final
 
 const { storage: { local }, runtime, scripting, permissions } = browser;
 const engine = import.meta.env.BROWSER;
-const allowed = (site: WebSite) => permissions.contains({ origins: [site.pattern] });
+const allowed = (site: Pick<WebSite,'pattern'>) => permissions.contains({ origins: [site.pattern] });
 const read = async (key: string) => (await local.get(key))[key];
 
 async function reconcile(removed: string[] = []) {
@@ -38,9 +40,9 @@ function exactSite(origin: string) {
   const site = webSite(origin);
   return site?.origin === origin ? site : undefined;
 }
-async function release(site: WebSite) {
+async function release(site: Pick<WebSite,'pattern'>) {
   return entries(await readSiteSettings()).some(other => other.pattern === site.pattern) ||
-    !await allowed(site) || permissions.remove({ origins: [site.pattern] });
+    (__DSH__ && await usesDsh(site.pattern)) || !await allowed(site) || permissions.remove({ origins: [site.pattern] });
 }
 
 async function update(origin: string, value: unknown, grants: unknown = []) {
@@ -179,6 +181,7 @@ function main() {
       return work();
     }, key);
   };
+  if (__DSH__) dshResume(enqueue,pattern=>release({pattern}));
   const pending = new Map<number | string, object>();
   // MV3 workers can be recreated without onStartup. Repair registrations before
   // handling the first request, including after an interrupted settings change.

@@ -1,6 +1,7 @@
+import { approvedAsset, dshKey, localPattern } from "../core/dsh-access";
 declare function dshControl(
   origin: string,
-  command: "read" | "start" | "stop" | "info",
+  command: "read" | "start" | "stop" | "info" | "build",
 ): Promise<string | undefined>;
 
 export default async function init() {
@@ -13,17 +14,17 @@ export default async function init() {
     (await api.tabs.query({ active: true, currentWindow: true }))[0];
   const tab = await current();
   if (!tab?.url || tab.id == null || tab.incognito) return;
-  const { origin, hostname, protocol } = new URL(tab.url);
-  if (
-    protocol !== "http:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(hostname)
-  )
-    return;
+  const site = new URL(tab.url);
+  const { origin } = site,
+    pattern = localPattern(site);
+  if (!pattern) return;
   const tabId = tab.id,
     url = tab.url;
   const panel = document.getElementById("dsh-web")!;
   const button = panel.querySelector("button")!;
   const label = panel.querySelector<HTMLElement>(".dsh-detail")!;
+  const remember = panel.querySelector<HTMLButtonElement>(".remember")!;
+  const key = dshKey(origin);
   async function update(command: "start" | "stop" | "info") {
     button.disabled = true;
     try {
@@ -36,6 +37,55 @@ export default async function init() {
         args: [origin, command],
       });
       const reason = frame?.result;
+      let saved = Boolean((await api.storage.local.get(key))[key]);
+      const asset = (
+        await api.scripting.executeScript({
+          target: { tabId },
+          world: "MAIN",
+          func: dshControl,
+          args: [origin, "build"],
+        })
+      )[0]?.result;
+      remember.hidden = !saved && !approvedAsset(asset);
+      remember.dataset.saved = String(!!saved);
+      remember.title = origin;
+      remember.onclick = async () => {
+        remember.disabled = true;
+        try {
+          if (
+            !saved &&
+            globals.browser &&
+            !(await api.permissions.request({ origins: [pattern!] }))
+          )
+            throw Error();
+          const ok = await api.runtime.sendMessage({
+            type: "dsh",
+            tabId,
+            origin,
+            asset: saved ? null : asset,
+          });
+          if (!ok) throw Error();
+          if (saved) {
+            saved = false;
+            remember.dataset.saved = "false";
+            remember.hidden = !approvedAsset(asset);
+            panel.hidden = !reason;
+            panel.dataset.state = "off";
+            label.dataset.en = label.textContent = "";
+            button.onclick = () => void update("start");
+          } else await update("info");
+        } catch {
+          label.textContent = "⚠";
+        } finally {
+          remember.disabled = false;
+        }
+      };
+      if (!reason && saved) {
+        panel.hidden = false;
+        button.hidden = true;
+        label.textContent = origin;
+        return;
+      }
       const item = Array.from(
         panel.querySelectorAll<HTMLElement>("[data-code]"),
       ).find((el) => el.dataset.code === reason);

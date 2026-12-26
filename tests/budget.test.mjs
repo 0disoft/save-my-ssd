@@ -22,10 +22,16 @@ for (const browser of ['chrome', 'firefox']) {
     const scripts = (await readdir(dir, { recursive: true })).filter(p => p.endsWith('.js'));
     let total = 0;
     for (const script of scripts) total += (await stat(join(dir, script))).size;
-    const background = (await worker(browser)).bytes;
+    const graph = await worker(browser);
+    const background = graph.bytes;
     const bootstrap = (await stat(join(dir, 'content-scripts/auto.js'))).size;
     const groups=packageGroups();
-    const limits=scriptLimits(groups.filter(g=>g.browser===browser).map(g=>g.origin));
+    const consentFiles=await Promise.all(scripts.filter(p=>p.includes('dsh-worker-')||p.endsWith('dsh-panel.js')).map(async p=>({
+      name:p.replaceAll('\\','/'),bytes:(await stat(join(dir,p))).size,
+      worker:graph.modules.some(f=>f.replaceAll('\\','/').endsWith('/'+p.replaceAll('\\','/')))
+    })));
+    assert.equal(consentFiles.length,2);
+    const limits=scriptLimits(groups.filter(g=>g.browser===browser).map(g=>g.origin),consentFiles);
     const paths=groups.flatMap((g,i)=>g.browser===browser?['policies/'+i+'.js']:[]);
     const sizes=await Promise.all(paths.map(async p=>(await stat(join(dir,p))).size));
     const journal=(await stat(join(dir,'journal.js'))).size;

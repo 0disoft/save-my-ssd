@@ -1,5 +1,7 @@
 import test from "node:test";
-import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { cp, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { openFirefox } from "./firefox.mjs";
@@ -250,7 +252,7 @@ async function windows(t) {
   });
   const b = await opened;
   const script = await readFile(".output/chrome-mv3/chunks/dsh-web.js", "utf8");
-  const [control] = script.split("\nvar init=");
+  const control = script;
   for (const tab of [a, b]) {
     await tab.route("http://localhost:7016/", (route) =>
       route.fulfill({ contentType: "text/html", body: "<body></body>" }),
@@ -259,6 +261,7 @@ async function windows(t) {
     await tab.evaluate(fixture);
     await tab.addScriptTag({ content: control });
     await tab.evaluate(() => {
+      window.dshControl = window.__smsDshInit;
       window.nativeRead = Storage.prototype.getItem;
     });
   }
@@ -415,4 +418,132 @@ test("Firefox ZIP keeps native saves while a second window holds the lock and re
     ),
     true,
   );
+});
+
+const remember = "document.querySelector('#dsh-web .remember').click();";
+test("Chromium resumes only the approved DSH address and build across 20 reloads", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "sms-dsh-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(".output/chrome-mv3", dir, { recursive: true });
+  const path = join(dir, "manifest.json"),
+    manifest = JSON.parse(await readFile(path, "utf8"));
+  manifest.host_permissions = ["http://localhost/*"];
+  await writeFile(path, JSON.stringify(manifest));
+  const address = "http://localhost:7012/";
+  let asset = "/assets/index-DhkunP1Z.js";
+  const popup = await openPopup(
+    t,
+    async (page) => {
+      await page.route("http://localhost:*/**", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body:
+            "<body><script>(" +
+            fixture +
+            ")(" +
+            JSON.stringify(asset) +
+            ")</script></body>",
+        }),
+      );
+      await page.goto(address);
+    },
+    dir,
+  );
+  const { page, evaluatePopup } = popup;
+  await evaluatePopup(waitFor("off"));
+  assert.match(await evaluatePopup(remember + waitFor("on")), /최적화 켜짐/);
+  await popup.close();
+  const active = () =>
+    page.waitForFunction(() => Storage.prototype.setItem !== original, null, {
+      timeout: 4000,
+    });
+  const inactive = async () => {
+    await delay(500);
+    assert.equal(
+      await page.evaluate(() => Storage.prototype.setItem === original),
+      true,
+    );
+  };
+  for (let i = 0; i < 20; i++) {
+    await page.reload();
+    await active();
+  }
+  await page.goto("http://localhost:7013/");
+  await inactive();
+  asset = "/assets/index-DhwETCdw.js";
+  await page.goto(address);
+  await inactive();
+  asset = "/assets/other-app.js";
+  await page.reload();
+  await inactive();
+  asset = "/assets/index-DhkunP1Z.js";
+  await page.reload();
+  await active();
+  const again = await popup.reopen();
+  await again.evaluatePopup(waitFor("on"));
+  assert.equal(
+    await again.evaluatePopup(
+      "return chrome.runtime.sendMessage({type:'set-mode',origin:'http://localhost:7099',mode:'diagnose'})",
+    ),
+    true,
+  );
+  assert.match(
+    await again.evaluatePopup(remember + waitFor("off")),
+    /이 탭 초안 최적화/,
+  );
+  await again.close();
+  await inactive();
+  await page.reload();
+  await inactive();
+});
+test("Firefox ZIP resumes and forgets DSH on its exact loopback address", async (t) => {
+  const { send, page, evaluate, navigate, origin, options, run } =
+    await openFirefox(t);
+  const visit = async () => {
+    await navigate(page, origin + "/");
+    await run("(" + fixture + ")()");
+  };
+  await visit();
+  const { context } = await send("browsingContext.create", {
+    type: "tab",
+    background: true,
+  });
+  const toggle = async (before, after) => {
+    await navigate(context, options.replace("options.html", "popup.html"));
+    await evaluate(context, "(async()=>{" + waitFor(before) + "})()");
+    assert.equal(await evaluate(context, state), before);
+    await evaluate(context, "window.onclick=()=>{" + remember + "};void 0");
+    await send("input.performActions", {
+      context,
+      actions: [
+        {
+          type: "pointer",
+          id: "mouse",
+          actions: [
+            { type: "pointerMove", x: 5, y: 5 },
+            { type: "pointerDown", button: 0 },
+            { type: "pointerUp", button: 0 },
+          ],
+        },
+      ],
+    });
+    await evaluate(context, "(async()=>{" + waitFor(after) + "})()");
+    assert.equal(
+      await evaluate(context, state),
+      after,
+      await evaluate(context, "document.querySelector('#dsh-web').innerText"),
+    );
+  };
+  await toggle("off", "on");
+  await visit();
+  await run(
+    "(async()=>{for(let i=0;i<100&&Storage.prototype.setItem===original;i++)await new Promise(r=>setTimeout(r,30))})()",
+  );
+  assert.equal(await run("Storage.prototype.setItem===original"), false);
+  await toggle("on", "off");
+  await delay(300);
+  assert.equal(await run("Storage.prototype.setItem===original"), true);
+  await visit();
+  await delay(500);
+  assert.equal(await run("Storage.prototype.setItem===original"), true);
 });

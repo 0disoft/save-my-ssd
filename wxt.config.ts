@@ -12,7 +12,7 @@ export default defineConfig({
   ...(preview?{outDir:'.output/preview'}:{}),
   hooks: {
     'prepare:publicPaths'(_, paths) {
-      paths.push('journal.js', 'receiver.js');
+      paths.push('journal.js', 'receiver.js', 'chunks/dsh-web.js');
     },
     async 'build:publicAssets'(wxt, files) {
       for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
@@ -34,7 +34,8 @@ export default defineConfig({
         const web = await standalone('adapters/dsh-web.ts','control');
         const popup = await standalone('ui/dsh-web.ts','init');
         files.push({relativeDest:'chunks/dsh-web.js',
-          contents:'function dshControl(origin,command){'+web+'\nreturn control(origin,command)}\n'+popup+'\nvoid init();'});
+          contents:'(()=>{function dshControl(origin,command,asset){'+web+'\nreturn control(origin,command,asset)}\nglobalThis.__smsDshInit=dshControl;setTimeout(()=>{if(globalThis.__smsDshInit===dshControl)delete globalThis.__smsDshInit},15000)})();'});
+        files.push({relativeDest:'chunks/dsh-panel.js',contents:'const dshControl=globalThis.__smsDshInit;'+popup+'\nvoid init();'});
       }
       const receiver = await build({
         input: 'core/history-receiver.ts',
@@ -59,11 +60,14 @@ export default defineConfig({
   vite: ({ browser }) => ({
     // Skip timing grant controls when the package has no site adapters.
     define: {
+      __DSH__: JSON.stringify(!preview),
       __HAS_SITE_ADAPTERS__: JSON.stringify(JSON.parse(readFileSync(generated+'assets.json','utf8'))
         .some((file: {browser: string; relativeDest: string}) =>
           file.browser === browser && file.relativeDest.startsWith('policies/'))),
     },
-    build: { modulePreload: { polyfill: false } },
+    build: { modulePreload: { polyfill: false }, rolldownOptions: preview ? {} : {output:{
+      codeSplitting:{groups:[{name:'dsh-worker',test:/[\\/](?:dsh-resume|dsh-access|dsh-builds)\.ts$/,includeDependenciesRecursively:false}]}
+    }} },
     plugins: [{
       name: 'dsh-popup',
       transformIndexHtml: { order:'post', handler(html) {
@@ -75,7 +79,7 @@ export default defineConfig({
           const marker = '<small class="dsh-detail"></small>';
           if (!html.includes(marker)) throw Error('Missing DSH status element');
           return html.replace(marker, match => match + messages)
-            .replace('</body>', '<script type="module" src="/chunks/dsh-web.js"></script></body>');
+            .replace('</body>', '<script type="module" src="/chunks/dsh-web.js"></script><script type="module" src="/chunks/dsh-panel.js"></script></body>');
         }
       } },
     }, {

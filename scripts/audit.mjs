@@ -87,6 +87,11 @@ for (const engine of ['chrome', 'firefox']) {
       required.add(ref.slice(1));
     }
   }
+  const dshWorker=scripts.filter(s=>s.worker && /^chunks\/dsh-worker-[\w-]+\.js$/.test(s.name));
+  assert.equal(dshWorker.length,1);
+  required.add(dshWorker[0].name);
+  assert.ok(report.ui.popup.files.includes('chunks/dsh-panel.js'));
+  assert.ok(!report.ui.options.files.includes('chunks/dsh-panel.js'));
   assert.deepEqual(new Set(Object.keys(files)), required);
   for (const path of required) {
     if (path.endsWith('.js')) assert.doesNotMatch(read(path),
