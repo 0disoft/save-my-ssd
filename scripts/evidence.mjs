@@ -52,8 +52,11 @@ export function assess(binding,result,archive){
   if(!verifiedCost(normal)||!normal.pairs.every(p=>[p.control,p.active].every(s=>
     s.starts.slice(1).every((t,i)=>t-s.starts[i]>delay))))missing.push('normal-saves');
   missing.push(...cadenceGaps({signature,build:anchor?.build,browserVersion:anchor?.browserVersion,...mixed,rapid},review,delay,contract.strategy));
-  return {mixedPromptBytes:promptTotals(mixed),source:mixed?.source,version:mixed?.version,archive:mixed?.archive,signature,build:mixed?.build,
-    browserVersion:mixed?.browserVersion,missing:[...new Set(missing)],status:missing.length?'incomplete':'awaiting-review'};
+  const digest=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value)?value:undefined;
+  const version=value=>typeof value==='string' && /^\d+(?:\.\d+){1,4}$/.test(value)?value:undefined;
+  return {mixedPromptBytes:promptTotals(mixed),source:['live','fixture'].includes(anchor?.source)?anchor.source:undefined,
+    version:version(anchor?.version),archive:digest(anchor?.archive),signature:digest(signature),build:digest(anchor?.build),
+    browserVersion:version(anchor?.browserVersion),missing:[...new Set(missing)],status:missing.length?'incomplete':'awaiting-review'};
 }
 
 export const cadences=['normal','rapid','mixed'];

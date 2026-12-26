@@ -63,6 +63,11 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
   assert.doesNotMatch(JSON.stringify(table),/secret|hidden-draft/);
   assert.deepEqual(table.filter(r=>r.state==='awaiting-review').map(r=>r.signature),[signature]);
   assert.ok(table.filter(r=>r.channel==='candidate').every(r=>r.state==='blocked'));
+  const foreign={...row,mixed:{...row.mixed,signature:'private',source:'private',browserVersion:'private'}};
+  const unrelated=evidenceTable(files,new Map([[row.approval,[row,foreign]]]));
+  assert.equal(unrelated.filter(r=>r.state==='expired').length,1);
+  assert.deepEqual(unrelated.filter(r=>r.state!=='expired'),table);
+  assert.doesNotMatch(JSON.stringify([unrelated,assess(b,foreign,archive)]),/private/);
   const results=[row],digest=hash(JSON.stringify(results));
   assert.equal(indexEvidence({results,digest},reviewBindings).size,1);
   row.normal.pairs[0].active.lateMatch=false;

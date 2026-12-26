@@ -256,6 +256,7 @@ test("desktop remembers only writable user consent for this exact build", async 
   assert.equal(listeners.size, 0);
   app = open("index-DhkunP1Z.js");
   await tick();
+  assert.match(app.render().title,/빌드 변경/);
   assert.equal(app.localStorage.setItem, app.original);
   app.dispose();
   writable = false;

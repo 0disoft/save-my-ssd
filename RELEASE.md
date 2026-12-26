@@ -107,8 +107,8 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 
 1. `npm run build`와 `npm run build:preview` 후 `npm run review:matrix`를 실행합니다. 전체 해시가 필요하면 `node scripts/review-matrix.mjs --json`을 사용합니다. `deployed`는 현재 정식 정책에 포함된다는 뜻입니다. 기존 ChatGPT 정책은 재검증 항목이 별도로 표시됩니다. `blocked`인 후보는 적용되지 않습니다.
 2. `npm run review:preflight`는 임시 Chromium에 Chrome ZIP을 그대로 풀어 설치하고 두 비로그인 사이트의 공개 스크립트만 대조합니다. 로그인·입력·전송·권한 부여가 없습니다. 비로그인 결과는 실계정의 지원 여부나 승격 근거로 쓰지 않습니다.
-3. 미리보기에서 한 종류만 측정하려면 `npm run review:installed -- chatgpt --only normal`을 사용합니다. 서비스는 chatgpt 또는 gemini, 입력은 normal, rapid, mixed 중 하나입니다. 결과에 `npm run review:matrix -- --file <보고서>`를 실행합니다. 다른 서비스·빌드는 --file을 반복해 비교할 수 있습니다.
-4. `npm run review:installed -- chatgpt --resume <보고서>`는 같은 ZIP, 정책 지문, 엔진·버전, 경로, 빌드일 때만 누락된 입력 종류를 실행해 별도 continued 파일을 만듭니다. 기존 실패는 채워 넣을 수 없습니다. `expired`이면 새 묶음으로 시작합니다. `awaiting-review`는 미리보기 측정이 완성된 상태입니다.
+3. 미리보기에서 한 종류만 측정하려면 `npm run review:installed -- chatgpt --only normal`을 사용합니다. 서비스는 chatgpt 또는 gemini, 입력은 normal, rapid, mixed 중 하나입니다. 결과에 `npm run review:matrix -- --file <보고서>`를 실행합니다. 다른 서비스·빌드는 --file을 반복해 비교할 수 있습니다. 빌드가 일치하지 않는 보고서는 별도 unmatched-build 행에 표시하며, 일치하는 빌드의 판정은 유지합니다.
+4. `npm run review:installed -- chatgpt --resume <보고서>`는 같은 ZIP, 정책 지문, 엔진·버전, 경로, 빌드일 때만 누락된 입력 종류를 실행해 별도 continued 파일을 만듭니다. 기존 실패는 채워 넣을 수 없습니다. 로그인 요청 전에 보고서의 ZIP·정책과 측정 완료 여부를 검사합니다. 실제 브라우저 버전과 사이트 빌드는 실행 시 다시 대조합니다. `expired`이면 새 묶음으로 시작합니다. `awaiting-review`는 미리보기 측정이 완성된 상태입니다.
 5. 정식 후보 자료는 `--dossier <파일>`로 별도 점검합니다. JSON의 results 배열에는 후보별 approval(정식 grant)과 review(정책의 심사 객체)를 넣고 digest는 JSON.stringify(results)의 SHA-256입니다. 정식 패키지에 없는 후보나 증거가 부족한 경로는 그대로 차단됩니다. 승인 검사는 두 계정, 전송·복원·종료·전환, 불일치 0건, 공통 저장 횟수 20% 이상 감소 및 비용·경로별 추가 기준을 요구합니다. 검토 도구는 동의나 승인 기록을 변경하지 않습니다.
 
 ## v1.78 배포 자료
@@ -221,6 +221,6 @@ PC가 꺼져 있으면 다음 로그인 시 재개됩니다.
 1. 지원 버전은 0.3.0-rc.4와 0.4.0-alpha.1입니다. Windows는 기본 설치 경로 또는 `SMS_DSH_DESKTOP`의 공식 실행 파일을 사용합니다. Linux 웹은 PATH의 `dsh` 또는 `SMS_DSH_CLI`가 필요합니다. Linux에는 `xdg-user-dir`과 Playwright 의존성이 필요합니다. Linux 데스크톱은 해당 버전 공식 실행 파일을 직접 지정한 경우에만 시험하세요.
 2. 한 번만 `npm run build`, `npm run audit:packages`, `npm run build:dsh`를 실행하고 .output의 ZIP 두 개와 TGZ를 그대로 공유합니다. 하나의 OS에서 새로 빌드해 세 환경 모두 시험할 때는 `npm run verify:dsh`를 사용합니다. 다른 환경에서 다시 빌드한 파일은 섞지 않습니다.
 3. 환경별 시험은 `npm run matrix:dsh -- web`, `npm run matrix:dsh -- firefox`, `npm run matrix:dsh -- desktop`입니다. 부하를 줄이려면 한 번에 하나씩 실행합니다. Firefox는 BiDi로 DOM 조합 이벤트와 한글 키를 재현합니다. OS 한글 IME는 별도 확인 대상입니다. 지표는 localStorage에 요청한 값의 UTF-8 바이트입니다. 1 KiB는 원본과 같아야 하고 10 KiB·100 KiB·1 MiB의 합은 매회 패턴별로 75% 이상 줄어야 합니다.
-4. `.output/dsh-release/save-my-ssd-1.88.0/`에 환경별 JSON을 모은 뒤 세 환경을 모두 시험한 OS에서 `npm run stage:dsh`를 실행합니다. 실행 실패·버전 불일치·해시 변경은 게시를 차단합니다. 이전 시도는 .previous로 남습니다. 측정하지 않은 환경은 호환표에서 unverified로 표시합니다.
-5. `npm run smoke:dsh`로 깨끗한 프로필 설치·재시작·제거를 확인합니다. 소스 릴리스의 **게시 전** 단계에서 검증한 브라우저 패키지와 함께 `0disoft-dsh-save-my-ssd-1.88.0.tgz` 및 `save-my-ssd-1.88.0-dsh.json`을 첨부합니다. 두 파일 모두 생략하면 기존 브라우저 배포만 수행합니다.
+4. `.output/dsh-release/save-my-ssd-1.88.0/`에 환경별 JSON을 모은 뒤 세 환경을 모두 시험한 OS에서 `npm run stage:dsh`를 실행합니다. 각 회차의 표본 크기, 요청량 합계, Firefox 전환 결과와 중앙값을 재검산합니다. 실행 실패·버전 불일치·해시 변경은 게시를 차단합니다. 실패한 환경의 기록을 삭제하거나 다른 파일의 결과로 대체하지 마세요. 이전 시도는 .previous로 남습니다. 측정하지 않은 환경은 호환표에서 unverified로 표시합니다.
+5. `npm run smoke:dsh`로 깨끗한 프로필에서 설치 직후 꺼짐, 기억 설정 후 재시작 시 자동 재개, 기억 해제 후 재시작 시 꺼짐, 제거를 확인합니다. 소스 릴리스의 **게시 전** 단계에서 검증한 브라우저 패키지와 함께 `0disoft-dsh-save-my-ssd-1.88.0.tgz` 및 `save-my-ssd-1.88.0-dsh.json`을 첨부합니다. 두 파일 모두 생략하면 기존 브라우저 배포만 수행합니다.
 6. 공개 저장소에 DSH 첨부를 지원하는 워크플로가 먼저 반영돼 있어야 합니다. Mozilla 승인 후 export.sh는 원본 ZIP과 XPI를 구분하고 서명된 XPI가 Firefox 임시 프로필에서 활성화되는지 검사합니다. 별도의 `DSH-SHA256SUMS`로 TGZ와 호환표를 검증합니다. 공개 릴리스의 TGZ와 이 서명 목록을 같은 폴더에 내려받고 `npm run smoke:dsh -- <폴더>`로 검증 후 설치 시험합니다. 브라우저 자동 업데이트는 기존 SHA256SUMS와 주소를 유지합니다. 플러그인은 수동 설치 대상입니다.

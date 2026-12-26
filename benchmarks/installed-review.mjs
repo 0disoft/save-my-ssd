@@ -18,6 +18,7 @@ import {installMeter} from './installed-meter.mjs';
 import {sample,pilot,editor} from './installed-sample.mjs';
 
 const [mode,site,option,value,...extra]=process.argv.slice(2);
+class ReviewStop extends Error {}
 const resume=option==='--resume';
 const only=option==='--only';
 assert.ok(!option || (mode==='--live' && (resume && value || only && cadences.includes(value))),
@@ -44,7 +45,7 @@ function identify(rules,assets,chat){
     }
     return false;
   });
-  assert.equal(matches.length,1,'Unknown or ambiguous site build');
+  if(matches.length!==1)throw new ReviewStop('등록된 빌드를 하나로 확인할 수 없습니다. review:preflight로 지원 범위를 확인하세요.');
   return signatureId(matches[0]);
 }
 
@@ -57,6 +58,19 @@ async function trial({origin,items:[binding]}){
   let close,options,signature;
   try{
     const {archive,version,verify}=await unpackPreview(dir);
+    const prior=previous?.get(grant(binding.policy));
+    function select(buildSignature,browserVersion){
+      const selection=nextTrials(binding,prior,archive,buildSignature,browserVersion);
+    if(selection.expired)throw new ReviewStop('기존 측정과 환경이 다릅니다. --resume 없이 새로 측정하세요. '+selection.expired.join(', '));
+    if(selection.blocked)throw new ReviewStop('실패한 시험은 이어서 채울 수 없습니다. '+selection.blocked.join(', '));
+    if(!selection.runs.length)throw new ReviewStop('이미 세 입력 패턴을 모두 측정했습니다. review:matrix로 확인하세요.');
+      return selection.runs;
+    }
+    // Reject an expired or already complete report before asking for login.
+    if(prior){
+      const anchor=prior.mixed??prior.normal??prior.rapid;
+      select(anchor?.signature,anchor?.browserVersion);
+    }
     if(fixture){
       const path=join(dir,'manifest.json');
       const manifest=JSON.parse(await readFile(path,'utf8'));
@@ -93,10 +107,7 @@ async function trial({origin,items:[binding]}){
       await visit(p);
     },dir,profile,fixture);
     const {page,ctx,reopen}=action;
-    const prior=previous?.get(grant(binding.policy));
-    const selection=nextTrials(binding,prior,archive,signature,ctx.browser().version());
-    if(selection.expired || selection.blocked || !selection.runs.length)throw Error('No compatible missing runs');
-    const names=only?[value]:selection.runs;
+    const names=only?[value]:select(signature,ctx.browser().version());
     const cdp=await ctx.browser().newBrowserCDPSession();
     await action.evaluatePopup('');
     assert.equal(await pilot(page),undefined);
@@ -179,6 +190,6 @@ async function trial({origin,items:[binding]}){
 const results=[];
 for(const group of groups){
   try{results.push(await trial(group))}
-  catch(e){if(fixture||e.message==='No compatible missing runs')throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
+  catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
 }
 await writeFile(destination,JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n',resume?{flag:'wx'}:{});

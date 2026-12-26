@@ -50,7 +50,7 @@ const command = (args) =>
     windowsHide: true,
   });
 let version;
-async function launch(expected) {
+async function launch(expected, phase) {
   const app = await _electron.launch({
     executablePath: exe,
     args: ["--user-data-dir=" + profile, "--lang=en-US"],
@@ -80,7 +80,23 @@ async function launch(expected) {
       ),
       true,
     );
-    console.log("desktop", version, "buttons", expected);
+    if (phase) {
+      async function state(saved) {
+        await page
+          .locator("[data-sms-remember=" + (saved ? "saved" : "off") + "]")
+          .waitFor({ timeout: 15000 });
+        await page
+          .locator("[data-sms-dsh=" + (saved ? "on" : "off") + "]")
+          .waitFor({ timeout: 15000 });
+      }
+      const resume = phase === "restart";
+      await state(resume);
+      if (phase !== "revoked") {
+        await page.locator("[data-sms-remember]").click();
+        await state(!resume);
+      }
+    }
+    console.log("desktop", version, "buttons", expected, phase ?? "absent");
   } finally {
     await app.close();
   }
@@ -90,8 +106,9 @@ try {
   assert.ok(Object.hasOwn(dshBuilds, version));
   await launch(0);
   command(["plugin", "--profile", "desktop", "add", tgz]);
-  await launch(1);
-  await launch(1);
+  await launch(1, "remember");
+  await launch(1, "restart");
+  await launch(1, "revoked");
   command([
     "plugin",
     "--profile",

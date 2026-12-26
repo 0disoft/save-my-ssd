@@ -23,6 +23,7 @@ try {
   npm('run', 'audit:packages');
   npm('run','review:gecko');
   npm('run','test:preview');
+  execFileSync(process.execPath,['--experimental-strip-types','--test','tests/draft-review.test.mjs'],{cwd,stdio:'inherit'});
   execFileSync(process.execPath,['benchmarks/archive-trial.mjs','--fixture'],{cwd,stdio:'inherit',windowsHide:true});
   npm('run','review:fixture');
   npm('run','review:policies','--','--file','.output/'+base+'-review-fixture.json');

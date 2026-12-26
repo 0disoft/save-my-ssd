@@ -29,12 +29,48 @@ const cases = [
 
 export function compare(kind, control, active, digest) {
   const result = measurePair(kind, control, active, digest);
+  if (kind === "firefox") result.toggle = active.toggle;
   requireSavings(kind, result);
   return result;
 }
 function requireSavings(kind, result) {
-  for (const [mode, { before, after }] of Object.entries(result.patterns))
+  assert.equal(result.checks, kind === "firefox" ? 15 : cases.length);
+  if (kind === "firefox") checkToggle(result.toggle);
+  assert.ok(Object.hasOwn(dshBuilds, result.version));
+  assert.ok(typeof result.engine === "string" && result.engine);
+  assert.deepEqual(Object.keys(result.patterns).sort(), [...modes].sort());
+  for (const mode of modes) {
+    const { before, after, samples } = result.patterns[mode];
+    assert.deepEqual(
+      samples.map((s) => s.size),
+      sizes,
+    );
+    for (const s of samples) {
+      assert.ok(
+        [s.before, s.after, s.writes].every(Number.isSafeInteger) &&
+          s.writes > 0,
+      );
+      assert.ok(s.before >= 12 * s.size && s.after >= s.writes * s.size);
+      if (s.size === 1024) assert.ok(s.writes === 12 && s.after === s.before);
+      else assert.ok(s.writes < 12 && s.after < s.before);
+    }
+    for (const field of ["before", "after"])
+      assert.equal(
+        result.patterns[mode][field],
+        samples.slice(1).reduce((sum, s) => sum + s[field], 0),
+      );
     assert.ok(after * 4 <= before, kind + " " + mode + " reduction below 75%");
+  }
+}
+function checkToggle({ control, active, restored }) {
+  assert.equal(control.writes, 12);
+  assert.equal(restored.writes, 12);
+  assert.ok(
+    active.writes > 0 &&
+      active.writes < 12 &&
+      active.bytes > 0 &&
+      active.bytes * 4 <= control.bytes,
+  );
 }
 function measurePair(kind, control, active, digest) {
   assert.match(digest, /^[a-f0-9]{64}$/);
@@ -168,14 +204,7 @@ export async function repeat(kind, run, files = filesForRun()) {
       if (kind === "firefox") {
         const f = await run(kind, true);
         assert.equal(f.archive, digest);
-        assert.equal(f.control.writes, 12);
-        assert.equal(f.restored.writes, 12);
-        assert.ok(
-          f.active.writes > 0 &&
-            f.active.writes < 12 &&
-            f.active.bytes > 0 &&
-            f.active.bytes * 4 <= f.control.bytes,
-        );
+        checkToggle(f);
         result = measurePair(
           kind,
           { ...f, archive: undefined, rows: f.before },
@@ -249,7 +278,9 @@ export function stageMeasured(primary = process.platform) {
       assert.equal(log.version, pkg.version);
       assert.deepEqual(log.files, files);
       for (const pair of log.runs) requireSavings(kind, pair);
+      assert.deepEqual(log.failedRounds, []);
       results[kind] = aggregate(kind, log.runs);
+      assert.deepEqual(log.median, results[kind].median);
     }
     if (Object.keys(results).length) environments[platform] = results;
   }

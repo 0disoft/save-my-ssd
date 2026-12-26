@@ -63,7 +63,8 @@ def check_xpi(path, version):
 def check_result(kind, result, supported):
     runs = result["runs"]
     require(len(runs) == 3 and result["version"] in supported, "DSH version or repeats")
-    require(result["engine"] and len(result["engine"]) <= 80, "engine")
+    require(isinstance(result["engine"],str) and re.fullmatch(r"(?:Firefox )?[0-9]+(?:[.][0-9]+)*",result["engine"]), "engine")
+    require((kind=="firefox") == result["engine"].startswith("Firefox "), "wrong browser engine")
     median = {}
     for mode in ("normal","rapid","mixed"):
         values = []
@@ -79,6 +80,7 @@ def check_result(kind, result, supported):
             samples = pattern["samples"]
             require([s["size"] for s in samples] == [1024,10240,102400,1048576], "size matrix")
             for i,s in enumerate(samples):
+                require(all(type(s[k]) is int for k in ("before","after","size","writes")), "noninteger sample")
                 require(s["before"] >= 12*s["size"] and s["after"] >= s["writes"]*s["size"], "invalid byte count")
                 require((s["writes"] == 12 and s["before"] == s["after"]) if i == 0 else
                         (0 < s["writes"] < 12 and s["before"] > s["after"]), "draft behavior")
@@ -110,6 +112,7 @@ def prepare(tag, source, out):
         hashes[file] = digest((out if kind=="web" else source)/file)
         require(report["files"][kind]=={"name":file,"sha256":hashes[file]}, "measurement hash "+kind)
     require(report["platform"] in ("win32","linux"), "platform")
+    require(report["results"] == report["environments"][report["platform"]], "conflicting primary results")
     systems = {osname:{k:"unverified" for k in ("web","desktop","firefox")} for osname in ("win32","linux","darwin")}
     for system, results in report["environments"].items():
         require(system in ("win32","linux"), "unsupported platform")
@@ -123,7 +126,7 @@ def prepare(tag, source, out):
     check_xpi(xpi,version)
     hashes[xpi.name]=digest(xpi)
     table={"tag":tag,"supported":supported,"sha256":hashes,"environments":systems,
-           "firefox":"unsigned ZIP measured, signed XPI install checked","metric":"localStorage request bytes"}
+           "firefox":"unsigned ZIP measured, signed XPI install checked, DOM composition and Korean keys only","metric":"localStorage request bytes"}
     (out / (base+"-compatibility.json")).write_text(json.dumps(table,indent=2)+"\n")
     shutil.copyfile(source / name,out / name)
 

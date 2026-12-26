@@ -115,7 +115,11 @@ export function apply(ctx: Context) {
     async function resume(path: string, ticket: number) {
       for (let i = 0; i < 60 && ticket === generation; i++) {
         const current = await renderer(origin, "build");
-        if (ticket !== generation || (current && current !== path)) return;
+        if (ticket !== generation) return;
+        if (current && current !== path) {
+          update("changed");
+          return;
+        }
         if (current === path) {
           pending = true;
           try {
@@ -184,8 +188,8 @@ export function apply(ctx: Context) {
           },
           mode === "error"
             ? ko
-              ? "저장 실패"
-              : "Save failed"
+              ? "설정 저장 실패 · 다시 시도"
+              : "Settings not saved · retry"
             : saved
               ? ko
                 ? "기억 해제"

@@ -66,5 +66,15 @@ export async function openAction(page,ctx,session,id) {
   const clickQuick=()=>session.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({
     id:2,method:'Runtime.evaluate',params:{userGesture:true,expression:"document.querySelector('#quick').click()"}
   })});
-  return { close:()=>session.send("Target.closeTarget",{targetId:popup.targetId}), evaluatePopup, clickQuick, page, ctx, url, reopen:()=>openAction(page,ctx,session,id) };
+  async function close() {
+    await session.send("Target.closeTarget",{targetId:popup.targetId});
+    // Reopening immediately can otherwise attach to the previous popup.
+    for(let i=0;i<100;i++){
+      const {targetInfos}=await session.send("Target.getTargets");
+      if(!targetInfos.some(t=>t.targetId===popup.targetId))return;
+      await delay(30);
+    }
+    throw Error("Popup did not close");
+  }
+  return { close, evaluatePopup, clickQuick, page, ctx, url, reopen:()=>openAction(page,ctx,session,id) };
 }

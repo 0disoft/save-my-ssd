@@ -15,7 +15,7 @@ def sample(kind):
                "samples":[{"size":n,"writes":3 if i else 12,"before":12*n,
                            "after":n*(3 if i else 12)} for i,n in enumerate(sizes)]}
     modes = ("normal","rapid","mixed")
-    result = {"engine":"162","version":"0.4.0-alpha.1"}
+    result = {"engine":"Firefox 162" if kind=="firefox" else "162","version":"0.4.0-alpha.1"}
     run = dict(result, checks=15 if kind=="firefox" else 21, patterns=dict.fromkeys(modes,pattern))
     if kind=="firefox":
         run["toggle"] = {"control":{"writes":12,"bytes":1200},"active":{"writes":2,"bytes":200},"restored":{"writes":12}}
@@ -33,6 +33,19 @@ class DshPublication(unittest.TestCase):
         bad = result["runs"][1]["patterns"]["mixed"]
         bad["after"] += 1
         bad["samples"][3]["after"] += 1
+        with self.assertRaises(ValueError):
+            dsh.check_result("web",result,["0.4.0-alpha.1"])
+
+    def test_reject_cross_engine_and_fractional_counts(self):
+        for kind in ("web","desktop","firefox"):
+            result=sample(kind)
+            result["engine"]="162" if kind=="firefox" else "Firefox 162"
+            for run in result["runs"]:
+                run["engine"]=result["engine"]
+            with self.assertRaises(ValueError):
+                dsh.check_result(kind,result,["0.4.0-alpha.1"])
+        result=sample("web")
+        result["runs"][0]["patterns"]["rapid"]["samples"][1]["writes"]=1.5
         with self.assertRaises(ValueError):
             dsh.check_result("web",result,["0.4.0-alpha.1"])
 
@@ -58,6 +71,7 @@ class DshPublication(unittest.TestCase):
             report={"version":"1.88.0","platform":"win32",
                     "files":{k:{"name":path.name,"sha256":dsh.digest(path)} for k,path in files.items()},
                     "environments":{"win32":{k:sample(k) for k in files}}}
+            report["results"]=report["environments"]["win32"]
             dest=src/(base+"-dsh.json")
             dest.write_text(json.dumps(report))
             dsh.prepare("v1.88.0",src,out)

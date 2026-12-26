@@ -111,13 +111,26 @@ export function evidenceTable(
     const unmatched = bundles.some(
       (r) => !rows.some((b) => b.signature === anchor(r)?.signature),
     );
-    return (rows.length ? rows : [{ status: "no-build" }]).map((b) => {
+    // Reject foreign reports separately. They say nothing about the current builds.
+    const decisions = rows.length ? rows : [{ status: "no-build" }];
+    if (unmatched) decisions.push({ status: "unmatched-build" });
+    return decisions.map((b) => {
       const reasons = [...issues];
       let next = [],
         state = installed ? "deployed" : "blocked";
       if (preview) {
-        if (b.status !== "preview") reasons.push(b.status);
-        if (unmatched) reasons.push("unmatched-build");
+        if (b.status !== "preview") {
+          reasons.push(b.status);
+          if (
+            [
+              "unmatched-build",
+              "expired",
+              "runtime-changed",
+              "retired",
+            ].includes(b.status)
+          )
+            state = "expired";
+        }
         if (zip && b.status === "preview") {
           const same = bundles.find(
             (r) => anchor(r)?.signature === b.signature,
@@ -131,14 +144,13 @@ export function evidenceTable(
           );
           next = check.runs;
           reasons.push(...(check.expired ?? []), ...(check.blocked ?? []));
-          state =
-            check.expired || (!same && unmatched)
-              ? "expired"
-              : check.blocked
-                ? "failed"
-                : next.length
-                  ? "missing"
-                  : "awaiting-review";
+          state = check.expired
+            ? "expired"
+            : check.blocked
+              ? "failed"
+              : next.length
+                ? "missing"
+                : "awaiting-review";
         }
       } else if (review && b.status !== "approved") reasons.push(b.status);
       return {

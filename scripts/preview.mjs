@@ -14,10 +14,18 @@ import {join} from 'node:path';
 if (spawnSync(process.execPath,['scripts/engine.mjs'],{stdio:'inherit',env:{...process.env,SMS_DRAFT_PREVIEW:'0'}}).status!==0)
   throw Error('Base build failed');
 const env={...process.env,SMS_DRAFT_PREVIEW:'1'};
-for(const args of [['scripts/engine.mjs'],[process.env.npm_execpath,'exec','--offline','--','wxt','build','-b','chrome']]){
-  const r=spawnSync(process.execPath,args,{env,stdio:'inherit'});
-  if(r.status!==0)throw Error('Preview build failed');
+// The review harness exercises single-timer routes which the preview excludes.
+// Keep the normal harness even if preview generation fails partway through.
+const harness='.generated/review.js';
+const normal=readFileSync(harness);
+try {
+  if(spawnSync(process.execPath,['scripts/engine.mjs'],{env,stdio:'inherit'}).status!==0)
+    throw Error('Preview engine build failed');
+} finally {
+  writeFileSync(harness,normal);
 }
+if(spawnSync(process.execPath,[process.env.npm_execpath,'exec','--offline','--','wxt','build','-b','chrome'],{env,stdio:'inherit'}).status!==0)
+  throw Error('Preview build failed');
 const cwd='.output/preview/chrome-mv3';
 const files=Object.fromEntries(globSync('**/*',{cwd,withFileTypes:true}).filter(f=>f.isFile()).map(f=>{
   const path=join(f.parentPath,f.name);

@@ -23,6 +23,17 @@ function resume(origin: string, asset: string) {
   if (location.origin === origin && window === top && init)
     return init(origin, "resume", asset);
 }
+function matches(origin: string, asset: string) {
+  return (
+    window === top &&
+    location.origin === origin &&
+    location.pathname === "/" &&
+    Array.from(document.scripts).some((s) => s.src === origin + asset) &&
+    document.querySelectorAll(
+      "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]",
+    ).length === 1
+  );
+}
 function watch(key: string, asset: string) {
   const globals = globalThis as unknown as {
     browser?: typeof browser;
@@ -127,11 +138,33 @@ export function dshResume(
           } else {
             if (!(await permissions.contains({ origins: [pattern] })))
               return false;
-            const tab = await tabs.get(msg.tabId);
-            if (tab.incognito || !tab.url || new URL(tab.url).origin !== origin)
+            const key = dshKey(origin);
+            let recorded = false;
+            try {
+              const tab = await tabs.get(msg.tabId);
+              if (
+                tab.incognito ||
+                !tab.url ||
+                new URL(tab.url).origin !== origin ||
+                (await local.get(key))[key]
+              )
+                return false;
+              const [frame] = await browser.scripting.executeScript({
+                target: { tabId: msg.tabId },
+                func: matches,
+                args: [origin, asset],
+              });
+              if (!frame?.result) return false;
+              await local.set({ [key]: asset });
+              recorded = true;
+              await activate(msg.tabId, origin, asset);
+            } catch {
+              if (recorded) await forget(origin);
+              recorded = false;
               return false;
-            await local.set({ [dshKey(origin)]: asset });
-            await activate(msg.tabId, origin, asset);
+            } finally {
+              if (!recorded) await release(pattern);
+            }
           }
           return true;
         }),

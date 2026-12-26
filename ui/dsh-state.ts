@@ -25,7 +25,21 @@ export const dshStates = {
     "저장 실패 · 초안을 복사하세요",
     "Save failed · copy your draft",
   ],
-  failed: ["failed", "", ""],
+  failed: [
+    "failed",
+    "다시 확인하거나 탭을 새로고침하세요",
+    "Check again or reload this tab",
+  ],
+  permission: [
+    "off",
+    "주소 설정 실패 · 사이트 권한과 입력창을 확인하세요",
+    "Could not save. Check site access and the composer.",
+  ],
+  changed: [
+    "off",
+    "빌드 변경 · 기억 해제 후 다시 승인하세요",
+    "Build changed · forget and approve again",
+  ],
   unsupported: ["unsupported", "입력창을 확인하세요", "Check the composer"],
 } as const;
 

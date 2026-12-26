@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { compare } from "../benchmarks/dsh-release.mjs";
 
 const digest = "a".repeat(64);
@@ -142,6 +143,26 @@ test("only a complete run stages all three measured archives and a success repor
       assert.equal(target.median.mixed, 0.75);
     }
     stageMeasured();
+    const record = join(
+      ".output",
+      "dsh-release",
+      base,
+      process.platform + "-web.json",
+    );
+    const clean = JSON.parse(readFileSync(record));
+    for (const change of [
+      (r) => delete r.runs[1].patterns.mixed,
+      (r) => (r.median.normal = 1),
+      (r) => r.runs[0].patterns.rapid.samples[0].writes--,
+      (r) => r.runs[2].patterns.normal.before++,
+    ]) {
+      const tampered = structuredClone(clean);
+      change(tampered);
+      writeFileSync(record, JSON.stringify(tampered));
+      assert.throws(() => stageMeasured());
+      assert.equal(existsSync(report), false);
+    }
+    writeFileSync(record, JSON.stringify(clean));
     let round = 0;
     await assert.rejects(
       repeat("web", async (kind, on) => {
@@ -194,4 +215,19 @@ test("alpha runs need matched baseline and installed versions", () => {
   assert.equal(check(control, active).version, control.version);
   active.version = control.version = "0.4.0-alpha.2";
   assert.throws(() => check(control, active));
+});
+
+test("matrix never accepts a trial engine as a measured package", () => {
+  for (const args of [
+    ["--matrix", "web", "--trial"],
+    ["--installed", "--matrix", "desktop"],
+    ["--matrix", "web", "desktop"],
+  ]) {
+    const proc = spawnSync(process.execPath, ["benchmarks/dsh.mjs", ...args], {
+      encoding: "utf8",
+      timeout: 15000,
+    });
+    assert.equal(proc.status, 1);
+    assert.match(proc.stderr, /Use --matrix/);
+  }
 });

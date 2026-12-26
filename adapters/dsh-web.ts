@@ -13,11 +13,20 @@ export default function control(
     !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
   )
     return;
-  if (command !== "resume") return renderer(origin, command);
+  const host = window as Window & { __smsDshReason?: string };
+  if (command !== "resume") {
+    if (command === "start" || command === "stop") delete host.__smsDshReason;
+    if (command === "info" && host.__smsDshReason)
+      return renderer(origin, command).then((value) =>
+        value === "off" ? host.__smsDshReason : value,
+      );
+    return renderer(origin, command);
+  }
   if (!asset) return;
   const events = new AbortController();
   const cancel = () => {
     events.abort();
+    delete host.__smsDshReason;
     void renderer(origin, "stop");
   };
   window.addEventListener("sms:dsh-revoke", cancel, { signal: events.signal });
@@ -28,7 +37,12 @@ export default function control(
   const start = async () => {
     if (events.signal.aborted) return;
     if ((await renderer(origin, "build")) === asset && !events.signal.aborted) {
-      await renderer(origin, "start", undefined, asset);
+      const result = await renderer(origin, "start", undefined, asset);
+      if (
+        !events.signal.aborted &&
+        (result === "busy" || result === "unavailable")
+      )
+        host.__smsDshReason = result;
     } else if (--attempts) setTimeout(start, 200);
     else events.abort();
   };

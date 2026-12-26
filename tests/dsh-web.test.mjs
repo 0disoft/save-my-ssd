@@ -473,9 +473,18 @@ test("Chromium resumes only the approved DSH address and build across 20 reloads
   asset = "/assets/index-DhwETCdw.js";
   await page.goto(address);
   await inactive();
+  const changed = await popup.reopen();
+  assert.match(await changed.evaluatePopup(waitFor("off")), /빌드 변경/);
+  await changed.close();
   asset = "/assets/other-app.js";
   await page.reload();
   await inactive();
+  const unknown = await popup.reopen();
+  assert.doesNotMatch(
+    await unknown.evaluatePopup("await new Promise(r=>setTimeout(r,300))"),
+    /DSH Web/,
+  );
+  await unknown.close();
   asset = "/assets/index-DhkunP1Z.js";
   await page.reload();
   await active();

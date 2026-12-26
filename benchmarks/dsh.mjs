@@ -709,17 +709,23 @@ async function measure(page, kind, stub, root, enable) {
   }
   return rows;
 }
-const kinds = process.argv
-  .slice(2)
-  .filter(
-    (arg) =>
-      arg !== "--trial" &&
-      arg !== "--installed" &&
-      arg !== "--release" &&
-      arg !== "--firefox" &&
-      arg !== "--matrix" &&
-      arg !== "firefox",
+const args = process.argv.slice(2);
+const matrix = args[0] === "--matrix";
+if (
+  args.includes("--matrix") &&
+  (!matrix ||
+    args.length !== 2 ||
+    !["web", "desktop", "firefox"].includes(args[1]))
+)
+  throw Error(
+    "Use --matrix web, --matrix desktop or --matrix firefox without additional flags.",
   );
+const kinds = matrix
+  ? []
+  : args.filter(
+      (arg) =>
+        !["--trial", "--installed", "--release", "--firefox"].includes(arg),
+    );
 if (requestedInstall) assert.ok(!trial && kinds.length === 1);
 if (!kinds.length) {
   kinds.push("web");
@@ -730,10 +736,9 @@ assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
 const stub = await startStub();
 try {
-  if (process.argv.includes("--matrix")) {
+  if (matrix) {
     const { repeat } = await import("./dsh-release.mjs");
-    const kind = process.argv[3];
-    assert.ok(["web", "desktop", "firefox"].includes(kind));
+    const kind = args[1];
     await repeat(kind, (name, on) => run(name, stub, on));
   } else if (process.argv.includes("--firefox")) {
     assert.deepEqual(process.argv.slice(2), ["--firefox"]);

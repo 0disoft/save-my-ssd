@@ -25,8 +25,15 @@ export default async function init() {
   const label = panel.querySelector<HTMLElement>(".dsh-detail")!;
   const remember = panel.querySelector<HTMLButtonElement>(".remember")!;
   const key = dshKey(origin);
+  const message = (code: string) => {
+    const item = panel.querySelector<HTMLElement>(
+      '[data-code="' + code + '"]',
+    )!;
+    label.dataset.en = item.dataset.en ?? "";
+    label.textContent = item.textContent;
+  };
   async function update(command: "start" | "stop" | "info") {
-    button.disabled = true;
+    button.disabled = remember.disabled = true;
     try {
       const active = await current();
       if (active?.id !== tabId || active.url !== url) throw Error();
@@ -37,7 +44,12 @@ export default async function init() {
         args: [origin, command],
       });
       const reason = frame?.result;
-      let saved = Boolean((await api.storage.local.get(key))[key]);
+      if (!reason) {
+        panel.hidden = true;
+        return;
+      }
+      const approval = (await api.storage.local.get(key))[key];
+      let saved = Boolean(approval);
       const asset = (
         await api.scripting.executeScript({
           target: { tabId },
@@ -50,7 +62,7 @@ export default async function init() {
       remember.dataset.saved = String(!!saved);
       remember.title = origin;
       remember.onclick = async () => {
-        remember.disabled = true;
+        button.disabled = remember.disabled = true;
         try {
           if (
             !saved &&
@@ -75,17 +87,11 @@ export default async function init() {
             button.onclick = () => void update("start");
           } else await update("info");
         } catch {
-          label.textContent = "⚠";
+          message("permission");
         } finally {
-          remember.disabled = false;
+          button.disabled = remember.disabled = false;
         }
       };
-      if (!reason && saved) {
-        panel.hidden = false;
-        button.hidden = true;
-        label.textContent = origin;
-        return;
-      }
       const item = Array.from(
         panel.querySelectorAll<HTMLElement>("[data-code]"),
       ).find((el) => el.dataset.code === reason);
@@ -94,14 +100,17 @@ export default async function init() {
       panel.hidden = false;
       panel.dataset.state = state;
       button.hidden = state === "unsupported";
-      label.dataset.en = item.dataset.en ?? "";
-      label.textContent = item.textContent;
+      message(
+        saved && asset && asset !== approval && reason === "off"
+          ? "changed"
+          : reason,
+      );
       button.onclick = () => void update(state === "off" ? "start" : "stop");
-      button.disabled = false;
+      button.disabled = remember.disabled = false;
     } catch {
       if (panel.hidden) return;
       panel.dataset.state = "failed";
-      label.textContent = "⚠";
+      message("failed");
       button.hidden = true;
     }
   }
