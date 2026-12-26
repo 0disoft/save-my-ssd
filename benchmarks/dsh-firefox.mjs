@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // Use Firefox's real ZIP and extension popup document in an isolated profile.
-export async function checkFirefox(url, installMeter) {
+export async function checkFirefox(url, installMeter, asset) {
   let close, engine;
   try {
     const { send, page, run, navigate, options, evaluate } = await openFirefox({
@@ -29,6 +29,14 @@ export async function checkFirefox(url, installMeter) {
       "Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='Continue')?.click()",
     );
     await sleep(1500);
+    assert.equal(
+      await run(
+        "Array.from(document.scripts).some(s => s.src === location.origin + " +
+          JSON.stringify(asset) +
+          ")",
+      ),
+      true,
+    );
     await run("(" + installMeter + ")()");
     await run(box + ".focus()");
     await send("input.performActions", {

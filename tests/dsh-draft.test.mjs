@@ -152,3 +152,20 @@ test("DSH keeps the final full snapshot and reduces large-draft payloads for eac
     );
   }
 });
+
+test("large DSH drafts bridge irregular pauses without extending the two-second limit", () => {
+  const large = "x".repeat(262143);
+  const { engine, jobs, writes, io } = fixture(state(large));
+  let now = 0;
+  io.now = () => now;
+  for (const [i, time] of [0, 700, 1450, 1950].entries()) {
+    now = time;
+    engine.save(key, state(large + "a".repeat(i + 1)), true);
+  }
+  assert.deepEqual(
+    jobs.map((job) => job.ms),
+    [900, 900, 550, 50],
+  );
+  for (const job of jobs) job.fn();
+  assert.deepEqual(writes, [[key, state(large + "aaaa")]]);
+});

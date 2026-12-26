@@ -4,12 +4,12 @@ import { openFirefox } from "./firefox.mjs";
 import { openPopup } from "./chromium.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
-function fixture() {
+function fixture(asset = "/assets/index-DhwETCdw.js") {
   document.body.innerHTML =
     '<div contenteditable="true" role="textbox" data-composer-input="true" data-lexical-editor="true" data-phase="plain"></div>';
   const script = document.createElement("script");
   script.type = "text/plain";
-  script.src = "/assets/index-DhwETCdw.js";
+  script.src = asset;
   document.head.append(script);
   const editor = document.querySelector("div");
   window.writes = 0;
@@ -140,6 +140,22 @@ test("Firefox ZIP enables DSH on loopback and restores native methods on stop", 
     await run(
       "Storage.prototype.setItem===original && JSON.parse(localStorage.getItem(key)).draft.text===text && writes===2",
     ),
+    true,
+  );
+});
+
+test("Chromium enables the exact alpha asset on a loopback origin", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://127.0.0.1:7013/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await page.goto("http://127.0.0.1:7013/");
+    await page.evaluate(fixture, "/assets/index-DhkunP1Z.js");
+  });
+  assert.match(await evaluatePopup(waitFor("off")), /이 탭 초안 최적화/);
+  assert.match(await evaluatePopup(click + ";" + waitFor("on")), /최적화 켜짐/);
+  assert.equal(
+    await page.evaluate(() => Storage.prototype.setItem !== original),
     true,
   );
 });

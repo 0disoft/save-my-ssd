@@ -1,3 +1,4 @@
+import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { build } from "rolldown";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -57,7 +58,7 @@ if (
         license: pkg.license,
         repository: pkg.repository,
         description: "Opt-in draft coalescing for DeepSeek Harness Desktop",
-        engines: { dsh: "0.3.0-rc.4" },
+        engines: { dsh: Object.keys(dshBuilds).join(" || ") },
         main: "./index.js",
         exports: {
           ".": "./index.js",

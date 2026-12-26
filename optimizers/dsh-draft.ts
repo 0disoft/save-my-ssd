@@ -103,11 +103,8 @@ export function createDshDraft(io: DraftIO) {
         if (pending === null) first = now;
         const gap = last === undefined ? 0 : now - last;
         mixed ||= gap >= 240;
-        const delay = mixed
-          ? 900
-          : gap < 90 || text.length >= 262144
-            ? 600
-            : 300;
+        const delay =
+          mixed || text.length >= 262144 ? 900 : gap < 90 ? 600 : 300;
         last = now;
         previous = text;
         pending = value;

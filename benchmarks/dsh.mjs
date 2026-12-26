@@ -1,3 +1,4 @@
+import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { chromium, _electron } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -61,7 +62,8 @@ async function run(kind, stub, installed = requestedInstall) {
       encoding: "utf8",
       timeout: 30000,
     }).trim();
-    assert.equal(version, "0.3.0-rc.4");
+    assert.ok(Object.hasOwn(dshBuilds, version), "Unsupported DSH " + version);
+    const asset = dshBuilds[version];
     writeFileSync(join(root, "probe.txt"), "fixture");
 
     if (desktop && installed) {
@@ -150,7 +152,7 @@ async function run(kind, stub, installed = requestedInstall) {
       if (kind === "firefox") {
         const { checkFirefox } = await import("./dsh-firefox.mjs");
         const archive = hash(readFileSync(".output/" + base + "-firefox.zip"));
-        const result = await checkFirefox(url, installMeter);
+        const result = await checkFirefox(url, installMeter, asset);
         assert.equal(
           hash(readFileSync(".output/" + base + "-firefox.zip")),
           archive,
@@ -230,6 +232,22 @@ async function run(kind, stub, installed = requestedInstall) {
       .click({ timeout: 2400 })
       .catch(() => {});
     await sleep(1600);
+    await page
+      .locator(
+        editor +
+          "[contenteditable=true][data-lexical-editor=true][role=textbox]",
+      )
+      .waitFor();
+    assert.ok(
+      await page.evaluate(
+        (path) =>
+          Array.from(document.scripts).some(
+            (script) => script.src === location.origin + path,
+          ),
+        asset,
+      ),
+      "DSH asset mismatch",
+    );
     const rows = await measure(page, kind, stub, root, enable);
     await unpacked?.verify();
     return {
@@ -553,7 +571,10 @@ async function measure(page, kind, stub, root, enable) {
   }
   const marker = "abcdefghijkl";
   await collect("new", "sms", () => page.keyboard.type("sms", { delay: 80 }));
-  await replace("Reply with OK only.");
+  await box.focus();
+  await page.keyboard.press("Control+a");
+  await page.waitForFunction(() => window.getSelection()?.toString() === "sms");
+  await page.keyboard.type("Reply with OK only.", { delay: 25 });
   assert.equal(await box.textContent(), "Reply with OK only.");
   const sent = stub.finished;
   const gate = Promise.withResolvers();
@@ -701,12 +722,16 @@ async function measure(page, kind, stub, root, enable) {
   await page.evaluate(() => smsMeter.seedReference());
   await page.reload();
   await page.locator(editor).first().waitFor();
-  await sleep(1250);
+  await page.waitForFunction(
+    (selector) =>
+      document.querySelector(selector)?.textContent.includes("probe.txt"),
+    editor,
+  );
   await page.evaluate(
     trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
   );
   await enable?.();
-  await box.focus();
+  await box.click();
   await page.keyboard.press("Control+End");
   const file = await collect("reference-restored", "@probe.txt edit", () =>
     page.keyboard.type("edit"),

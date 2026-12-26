@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { dshBuilds } from "../adapters/dsh-builds.ts";
 import {
   mkdirSync,
   readFileSync,
@@ -32,7 +33,8 @@ export function compare(kind, control, active, digest) {
   assert.ok(control.engine && control.engine === active.engine);
   for (const report of [control, active]) {
     assert.equal(report.kind, kind);
-    assert.equal(report.version, "0.3.0-rc.4");
+    assert.ok(Object.hasOwn(dshBuilds, report.version));
+    assert.equal(report.version, control.version);
     assert.deepEqual(
       report.rows.map((r) => r.name),
       cases,
@@ -126,7 +128,9 @@ export async function verifyDsh(run) {
 function stageDsh(summary, firefox) {
   const report = join(target, "report.json");
   assert.equal(summary.version, pkg.version);
-  assert.equal(firefox.version, "0.3.0-rc.4");
+  assert.ok(Object.hasOwn(dshBuilds, firefox.version));
+  for (const kind of ["web", "desktop"])
+    assert.equal(summary.results[kind].version, firefox.version);
   assert.equal(firefox.control.writes, 12);
   assert.equal(firefox.restored.writes, 12);
   assert.ok(

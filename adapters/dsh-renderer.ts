@@ -1,3 +1,4 @@
+import { dshBuilds } from "./dsh-builds";
 import { createDshDraft } from "../optimizers/dsh-draft";
 
 export function renderer(
@@ -9,11 +10,10 @@ export function renderer(
   if (host.__smsDshWeb1) return host.__smsDshWeb1(command === "stop");
   const selector =
     "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]";
+  const assets = Object.values(dshBuilds).map((path) => origin + path);
   const supported = () =>
     location.pathname === "/" &&
-    Array.from(document.scripts).some(
-      (s) => s.src === origin + "/assets/index-DhwETCdw.js",
-    ) &&
+    Array.from(document.scripts).some((s) => assets.includes(s.src)) &&
     document.querySelectorAll(selector).length === 1;
   if (!supported()) return;
   if (command !== "start") return "off";

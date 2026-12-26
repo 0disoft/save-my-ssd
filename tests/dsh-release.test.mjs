@@ -121,6 +121,15 @@ test("only a complete run stages all three measured archives and a success repor
     assert.equal(data.results.firefox.unsigned, true);
     await assert.rejects(
       verifyDsh(async (kind, on) => {
+        const row = await run(kind, on);
+        if (kind === "firefox") row.version = "0.4.0-alpha.1";
+        return row;
+      }),
+      { code: "ERR_ASSERTION" },
+    );
+    assert.equal(existsSync(report), false);
+    await assert.rejects(
+      verifyDsh(async (kind, on) => {
         if (kind === "firefox")
           writeFileSync(join(".output", files.desktop), "changed");
         return run(kind, on);
@@ -132,4 +141,15 @@ test("only a complete run stages all three measured archives and a success repor
     process.chdir(cwd);
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("alpha runs need matched baseline and installed versions", () => {
+  const control = sample(false),
+    active = sample(true);
+  active.version = "0.4.0-alpha.1";
+  assert.throws(() => check(control, active));
+  control.version = active.version;
+  assert.equal(check(control, active).version, control.version);
+  active.version = control.version = "0.4.0-alpha.2";
+  assert.throws(() => check(control, active));
 });

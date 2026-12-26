@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { buildClient } from "../scripts/dsh-plugin.mjs";
 
 const code = await buildClient();
-function load(origin = "dsh-app://app", supported = true) {
+function load(origin = "dsh-app://app", asset = "index-DhwETCdw.js") {
   const react = {
     useSyncExternalStore: (_, read) => read(),
     createElement: (name, props) => ({ name, ...props }),
@@ -25,10 +25,7 @@ function load(origin = "dsh-app://app", supported = true) {
   const document = Object.assign(new EventTarget(), {
     scripts: [
       {
-        src:
-          origin +
-          "/assets/" +
-          (supported ? "index-DhwETCdw.js" : "unknown.js"),
+        src: origin + "/assets/" + asset,
       },
     ],
     querySelectorAll: () => [{}],
@@ -73,7 +70,7 @@ function load(origin = "dsh-app://app", supported = true) {
 
 test("desktop plugin ignores browsers and rejects unknown builds", () => {
   assert.equal(load("http://localhost").render, undefined);
-  const { render, localStorage, original } = load(undefined, false);
+  const { render, localStorage, original } = load(undefined, "unknown.js");
   render().onClick();
   assert.equal(render()["data-sms-dsh"], "unsupported");
   assert.equal(localStorage.setItem, original);
@@ -96,4 +93,19 @@ test("desktop plugin exposes a storage failure and restores methods on reset and
   assert.notEqual(localStorage.setItem, original);
   dispose();
   assert.equal(localStorage.setItem, original);
+});
+
+test("desktop plugin accepts the exact 0.4 alpha entry and rejects lookalikes", () => {
+  const { render, dispose, localStorage, original } = load(
+    undefined,
+    "index-DhkunP1Z.js",
+  );
+  render().onClick();
+  assert.equal(render()["data-sms-dsh"], "on");
+  assert.notEqual(localStorage.setItem, original);
+  dispose();
+  assert.equal(localStorage.setItem, original);
+  const other = load(undefined, "index-DhkunP1Z.js.bak");
+  other.render().onClick();
+  assert.equal(other.render()["data-sms-dsh"], "unsupported");
 });
