@@ -1,17 +1,10 @@
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { chromium, _electron } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
-import {
-  writeFileSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  readFileSync,
-  existsSync,
-} from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { openAction } from "../tests/chromium.mjs";
 import { resolve, join } from "node:path";
-import { tmpdir } from "node:os";
+
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
@@ -21,38 +14,11 @@ import { base, hash, pkg } from "../scripts/sources.mjs";
 const requestedInstall = process.argv.includes("--installed");
 const release = process.argv.includes("--release");
 const trial = process.argv.includes("--trial");
-if (process.platform !== "win32")
-  throw Error(
-    "DSH measurements require Windows and an installed DeepSeek Harness.",
-  );
+import { host } from "./dsh-host.mjs";
 const editor = "[data-composer-input=true]";
-const dir = join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness"),
-  exe = join(dir, "DeepSeek Harness.exe");
-const cli = [
-  "--expose-internals",
-  join(
-    dir,
-    "resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js",
-  ),
-];
 async function run(kind, stub, installed = requestedInstall) {
-  const desktop = kind === "desktop",
-    root = mkdtempSync(join(tmpdir(), "sms-dsh-")),
-    profile = join(root, "electron");
-  const env = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([key]) => !/^(DSH_|DEEPSEEK_|ELECTRON_|NODE_OPTIONS$)/i.test(key),
-      ),
-    ),
-    DSH_HOME: join(root, "dsh"),
-    HOME: root,
-    USERPROFILE: root,
-    DEEPSEEK_API_KEY: "test-only",
-    DEEPSEEK_BASE_URL: stub.url,
-    LANG: "en-US",
-  };
-  if (!desktop) env.ELECTRON_RUN_AS_NODE = "1";
+  const desktop = kind === "desktop";
+  const { exe, cli, root, profile, env, close, detached } = host(kind, stub);
   let proc, browser, enable, archive, unpacked;
   try {
     const version = execFileSync(exe, [...cli, "--version"], {
@@ -120,7 +86,7 @@ async function run(kind, stub, installed = requestedInstall) {
             "--disable-background-networking",
           ]
         : [...cli, "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
-      { env, cwd: root, windowsHide: true },
+      { env, cwd: root, windowsHide: true, detached },
     );
     let output = "";
     for (const s of [proc.stdout, proc.stderr])
@@ -258,16 +224,11 @@ async function run(kind, stub, installed = requestedInstall) {
       rows,
     };
   } finally {
-    await browser?.close().catch(() => {});
-    if (proc?.pid && proc.exitCode === null)
-      try {
-        execFileSync("taskkill", ["/pid", String(proc.pid), "/t", "/f"], {
-          windowsHide: true,
-          stdio: "ignore",
-        });
-      } catch {}
-    await sleep(600);
-    rmSync(root, { recursive: true, force: true, maxRetries: 6 });
+    try {
+      await browser?.close();
+    } finally {
+      await close(proc);
+    }
   }
 }
 
@@ -755,15 +716,26 @@ const kinds = process.argv
       arg !== "--trial" &&
       arg !== "--installed" &&
       arg !== "--release" &&
-      arg !== "--firefox",
+      arg !== "--firefox" &&
+      arg !== "--matrix" &&
+      arg !== "firefox",
   );
 if (requestedInstall) assert.ok(!trial && kinds.length === 1);
-if (!kinds.length) kinds.push("web", "desktop");
+if (!kinds.length) {
+  kinds.push("web");
+  if (process.platform === "win32" || process.env.SMS_DSH_DESKTOP)
+    kinds.push("desktop");
+}
 assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
 const stub = await startStub();
 try {
-  if (process.argv.includes("--firefox")) {
+  if (process.argv.includes("--matrix")) {
+    const { repeat } = await import("./dsh-release.mjs");
+    const kind = process.argv[3];
+    assert.ok(["web", "desktop", "firefox"].includes(kind));
+    await repeat(kind, (name, on) => run(name, stub, on));
+  } else if (process.argv.includes("--firefox")) {
     assert.deepEqual(process.argv.slice(2), ["--firefox"]);
     const report = await run("firefox", stub);
     writeFileSync(

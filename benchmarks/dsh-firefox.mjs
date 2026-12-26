@@ -134,7 +134,222 @@ export async function checkFirefox(url, installMeter, asset) {
     await check("off");
     const restored = await type("abcdefghijklabcdefghijkl");
     assert.equal(restored.writes, 12);
-    return { engine, control, active, restored };
+    const before = [],
+      after = [];
+    const replace = async (expr) => {
+      await run(box + ".focus()");
+      await send("input.performActions", {
+        context: page,
+        actions: [
+          {
+            type: "key",
+            id: "typing",
+            actions: [
+              { type: "keyDown", value: "\uE009" },
+              { type: "keyDown", value: "a" },
+              { type: "keyUp", value: "a" },
+              { type: "keyUp", value: "\uE009" },
+            ],
+          },
+        ],
+      });
+      await sleep(120);
+      assert.equal(
+        await run("document.execCommand('insertText',false," + expr + ")"),
+        true,
+      );
+      await sleep(350);
+      if (!(await run("smsMeter.snapshot(" + expr + ").storedMatch")))
+        console.log(
+          await run(
+            "JSON.stringify([smsMeter.snapshot(" +
+              expr +
+              ")," +
+              box +
+              ".textContent.length])",
+          ),
+        );
+      await wait(
+        () =>
+          run(
+            "smsMeter.snapshot(" +
+              expr +
+              ").storedMatch && smsMeter.snapshot(" +
+              expr +
+              ").editorMatch",
+          ),
+        "replace " + expr,
+      );
+    };
+    const snapshot = async (name, expected) => {
+      const row = JSON.parse(
+        await run(
+          "JSON.stringify({...smsMeter.snapshot(" +
+            expected +
+            "),...smsMeter.row})",
+        ),
+      );
+      assert.ok(row.storedMatch && row.editorMatch, name + " mismatch");
+      assert.equal(row.failures, 0);
+      const {
+        storedMatch,
+        editorMatch,
+        failures,
+        inputs,
+        writes,
+        valueBytes,
+        storedLength,
+        compositions,
+      } = row;
+      return {
+        name,
+        storedMatch,
+        editorMatch,
+        failures,
+        inputs,
+        writes,
+        valueBytes,
+        storedLength,
+        compositions,
+      };
+    };
+    const keys = async (text, gaps) =>
+      send("input.performActions", {
+        context: page,
+        actions: [
+          {
+            type: "key",
+            id: "typing",
+            actions: [...text].flatMap((value, i) => [
+              ...(i
+                ? [{ type: "pause", duration: gaps[(i - 1) % gaps.length] }]
+                : []),
+              { type: "keyDown", value },
+              { type: "keyUp", value },
+            ]),
+          },
+        ],
+      });
+    const openPanel = async () => {
+      await navigate(context, options.replace("options.html", "popup.html"));
+      await check("off");
+    };
+    for (const rows of [before, after]) {
+      const enabled = rows === after;
+      if (enabled) {
+        await toggle();
+        await check("on");
+      }
+      // BiDi supports DOM composition events and real Korean keys, not a system IME.
+      await replace("'a'");
+      await run(`(()=>{const el=${box};el.focus();document.getSelection().selectAllChildren(el);document.getSelection().collapseToEnd();smsMeter.reset();
+        el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+
+        el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,data:'ㅎ',inputType:'insertCompositionText'}));
+        el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));})()`);
+      await sleep(150);
+      await keys("한글", [90]);
+      await sleep(1100);
+      console.log(
+        "ime",
+        await run(
+          "JSON.stringify([smsMeter.snapshot('a한글')," +
+            box +
+            ".textContent.length,smsMeter.row.compositions])",
+        ),
+      );
+      rows.push(await snapshot("ime", "'a한글'"));
+      await replace("'reload-marker'");
+      await send("browsingContext.reload", { context: page, wait: "complete" });
+      await wait(() => run(box + "?.textContent==='reload-marker'"), "reload");
+      await run("(" + installMeter + ")()");
+      await openPanel();
+      if (enabled) {
+        await toggle();
+        await check("on");
+      }
+      await run(
+        box +
+          ".focus();document.getSelection().selectAllChildren(" +
+          box +
+          ");document.getSelection().collapseToEnd()",
+      );
+      await keys("!", [15]);
+      await sleep(1100);
+      rows.push(await snapshot("reload", "'reload-marker!'"));
+      if (!enabled) {
+        await replace("'Reply with OK only.'");
+        await keys("\uE007", [15]);
+        await wait(
+          () =>
+            run(
+              "document.body.innerText.includes('DSH fixture response complete')",
+            ),
+          "stub response",
+        );
+      }
+      await wait(
+        () => run("document.body.innerText.includes('Completed')"),
+        "saved session",
+      );
+      await replace("'session-marker'");
+      await run(
+        "smsMeter.pin();Array.from(document.querySelectorAll('button')).find(b=>(b.getAttribute('aria-label')||b.innerText).trim().toLowerCase()==='new session')?.click()",
+      );
+      await wait(
+        () =>
+          run(box + "?.textContent===" + (enabled ? "'second-marker'" : "''")),
+        "second session",
+      );
+      await replace(enabled ? "'second-marker-2'" : "'second-marker'");
+      assert.equal(
+        await run(
+          "smsMeter.switched() && smsMeter.pinnedMatch('session-marker')",
+        ),
+        true,
+      );
+      await run(
+        "Array.from(document.querySelectorAll('span,div,button')).find(e=>e.textContent.trim()==='DSH fixture response complete')?.click()",
+      );
+      await wait(
+        () => run(box + "?.textContent==='session-marker'"),
+        "session return",
+      );
+      await replace("'session-marker!'");
+      rows.push(await snapshot("session-return", "'session-marker!'"));
+      for (const size of [1024, 10240, 102400, 1048576]) {
+        for (const [mode, gaps] of Object.entries({
+          normal: [115],
+          rapid: [15],
+          mixed: [20, 40, 340, 85, 450, 15, 180, 60, 620, 30, 120],
+        })) {
+          const seed = "'x'.repeat(" + size + ")";
+          await replace(seed);
+          await run("smsMeter.reset()");
+          await keys("abcdefghijkl", gaps);
+          await sleep(1100);
+          const row = await snapshot(
+            mode + "-" + size,
+            seed + "+'abcdefghijkl'",
+          );
+          console.log("Firefox", enabled, row.name, row.writes);
+          rows.splice(rows.length - 3, 0, row);
+        }
+      }
+      if (enabled) {
+        await toggle();
+        await check("off");
+      }
+    }
+    return {
+      engine,
+      control,
+      active,
+      restored,
+      before,
+      after,
+      kind: "firefox",
+    };
   } finally {
     await close?.();
   }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -27,6 +28,15 @@ const cases = [
 ];
 
 export function compare(kind, control, active, digest) {
+  const result = measurePair(kind, control, active, digest);
+  requireSavings(kind, result);
+  return result;
+}
+function requireSavings(kind, result) {
+  for (const [mode, { before, after }] of Object.entries(result.patterns))
+    assert.ok(after * 4 <= before, kind + " " + mode + " reduction below 75%");
+}
+function measurePair(kind, control, active, digest) {
   assert.match(digest, /^[a-f0-9]{64}$/);
   assert.equal(control.archive, undefined);
   assert.equal(active.archive, digest);
@@ -37,7 +47,9 @@ export function compare(kind, control, active, digest) {
     assert.equal(report.version, control.version);
     assert.deepEqual(
       report.rows.map((r) => r.name),
-      cases,
+      kind === "firefox"
+        ? [...cases.slice(3, 16), "reload", "session-return"]
+        : cases,
     );
     for (const row of report.rows) {
       assert.equal(row.storedMatch, true, row.name);
@@ -85,13 +97,13 @@ export function compare(kind, control, active, digest) {
         after: b.valueBytes,
       });
     }
-    assert.ok(after * 4 <= before, kind + " " + mode + " reduction below 75%");
+
     patterns[mode] = { before, after, samples };
   }
   return {
     engine: active.engine,
     version: active.version,
-    checks: cases.length,
+    checks: active.rows.length,
     patterns,
   };
 }
@@ -102,46 +114,164 @@ const names = {
   desktop: "0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
 };
 const target = join(".output", "dsh-release", base);
-export async function verifyDsh(run) {
-  mkdirSync(target, { recursive: true });
-  rmSync(join(target, "report.json"), { force: true });
-  const files = Object.fromEntries(
+export function aggregate(kind, runs) {
+  assert.equal(runs.length, 3);
+  const first = runs[0];
+  for (const run of runs) {
+    assert.equal(run.engine, first.engine);
+    assert.equal(run.version, first.version);
+  }
+  const median = {};
+  for (const mode of modes) {
+    const values = runs.map(
+      (r) => 1 - r.patterns[mode].after / r.patterns[mode].before,
+    );
+    median[mode] = values.sort((a, b) => a - b)[1];
+  }
+  return {
+    engine: first.engine,
+    version: first.version,
+    runs,
+    median,
+    ...(kind === "firefox" ? { unsigned: true } : {}),
+  };
+}
+function filesForRun() {
+  return Object.fromEntries(
     Object.entries(names).map(([kind, name]) => [
       kind,
       { name, sha256: hash(readFileSync(join(".output", name))) },
     ]),
   );
-  const summary = { version: pkg.version, files, results: {} };
-  for (const kind of ["web", "desktop"]) {
-    console.log("DSH baseline", kind);
-    const control = await run(kind, false);
-    console.log("DSH installed", kind);
-    const active = await run(kind, true);
-    summary.results[kind] = compare(kind, control, active, files[kind].sha256);
-  }
-  console.log("DSH Firefox on/off");
-  const firefox = await run("firefox", true);
-  assert.equal(firefox.archive, files.firefox.sha256);
-  stageDsh(summary, firefox);
 }
-
-function stageDsh(summary, firefox) {
+export async function repeat(kind, run, files = filesForRun()) {
+  mkdirSync(target, { recursive: true });
+  rmSync(join(target, "report.json"), { force: true });
+  rmSync(join(target, base + "-dsh.json"), { force: true });
+  const path = join(target, process.platform + "-" + kind + ".json");
+  if (existsSync(path)) renameSync(path, path + "." + Date.now() + ".previous");
+  const log = {
+    platform: process.platform,
+    version: pkg.version,
+    files,
+    kind,
+    runs: [],
+    status: "incomplete",
+  };
+  const save = () => writeFileSync(path, JSON.stringify(log, null, 2) + "\n");
+  save();
+  for (let i = 0; i < 3; i++) {
+    console.log("DSH", process.platform, kind, i + 1);
+    try {
+      const digest = files[kind].sha256;
+      let result;
+      if (kind === "firefox") {
+        const f = await run(kind, true);
+        assert.equal(f.archive, digest);
+        assert.equal(f.control.writes, 12);
+        assert.equal(f.restored.writes, 12);
+        assert.ok(
+          f.active.writes > 0 &&
+            f.active.writes < 12 &&
+            f.active.bytes > 0 &&
+            f.active.bytes * 4 <= f.control.bytes,
+        );
+        result = measurePair(
+          kind,
+          { ...f, archive: undefined, rows: f.before },
+          { ...f, rows: f.after },
+          digest,
+        );
+        result.toggle = {
+          control: f.control,
+          active: f.active,
+          restored: f.restored,
+        };
+      } else
+        result = measurePair(
+          kind,
+          await run(kind, false),
+          await run(kind, true),
+          digest,
+        );
+      assert.deepEqual(filesForRun(), files);
+      log.runs.push(result);
+      save();
+    } catch (e) {
+      log.status = "failed";
+      log.failedRound = i + 1;
+      save();
+      throw e;
+    }
+  }
+  const result = aggregate(kind, log.runs);
+  log.median = result.median;
+  log.failedRounds = [];
+  for (const [index, pair] of result.runs.entries()) {
+    try {
+      requireSavings(kind, pair);
+    } catch {
+      log.failedRounds.push(index + 1);
+    }
+  }
+  log.status = log.failedRounds.length ? "failed" : "passed";
+  save();
+  for (const pair of result.runs) requireSavings(kind, pair);
+  return result;
+}
+export async function verifyDsh(run) {
+  mkdirSync(target, { recursive: true });
+  rmSync(join(target, "report.json"), { force: true });
+  rmSync(join(target, base + "-dsh.json"), { force: true });
+  const files = filesForRun();
+  for (const kind of Object.keys(names)) await repeat(kind, run, files);
+  stageMeasured();
+}
+export function stageMeasured(primary = process.platform) {
+  const files = filesForRun(),
+    environments = {};
+  assert.ok(["linux", "win32"].includes(primary));
+  rmSync(join(target, "report.json"), { force: true });
+  rmSync(join(target, base + "-dsh.json"), { force: true });
+  for (const platform of ["win32", "linux"]) {
+    const results = {};
+    for (const kind of Object.keys(names)) {
+      const path = join(target, platform + "-" + kind + ".json");
+      if (!existsSync(path)) continue;
+      const log = JSON.parse(readFileSync(path));
+      assert.equal(log.platform, platform);
+      assert.equal(log.kind, kind);
+      assert.equal(
+        log.status,
+        "passed",
+        platform + " " + kind + " did not pass",
+      );
+      assert.equal(log.version, pkg.version);
+      assert.deepEqual(log.files, files);
+      for (const pair of log.runs) requireSavings(kind, pair);
+      results[kind] = aggregate(kind, log.runs);
+    }
+    if (Object.keys(results).length) environments[platform] = results;
+  }
+  assert.ok(
+    Object.keys(names).every((k) => environments[primary]?.[k]),
+    "Missing primary measurements",
+  );
+  stageDsh({
+    version: pkg.version,
+    platform: primary,
+    files,
+    results: environments[primary],
+    environments,
+  });
+}
+if (import.meta.main) stageMeasured();
+function stageDsh(summary) {
   const report = join(target, "report.json");
   assert.equal(summary.version, pkg.version);
-  assert.ok(Object.hasOwn(dshBuilds, firefox.version));
-  for (const kind of ["web", "desktop"])
-    assert.equal(summary.results[kind].version, firefox.version);
-  assert.equal(firefox.control.writes, 12);
-  assert.equal(firefox.restored.writes, 12);
-  assert.ok(
-    firefox.active.writes > 0 &&
-      firefox.active.writes < 12 &&
-      firefox.active.bytes > 0 &&
-      firefox.active.bytes * 4 <= firefox.control.bytes,
-  );
+  for (const result of Object.values(summary.results))
+    assert.equal(result.version, summary.results.web.version);
   const { files } = summary;
-
-  summary.results.firefox = { ...firefox, unsigned: true };
   const staging = mkdtempSync(join(target, "stage-"));
   try {
     for (const [kind, name] of Object.entries(names)) {
@@ -161,5 +291,6 @@ function stageDsh(summary, firefox) {
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+  writeFileSync(join(target, base + "-dsh.json"), readFileSync(report));
   console.log("DSH release verification passed", report);
 }

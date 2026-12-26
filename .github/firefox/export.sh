@@ -28,6 +28,17 @@ for file in "$name-chrome.zip" "$name-firefox.xpi"; do
   echo "${digest#sha256:}  $out/$file" | sha256sum -c
   if unzip -Z1 "$out/$file" | grep -Ei '\.(map|tsx?|go|py|pem|key)$'; then exit 1; fi
 done
+plugin="0disoft-dsh-save-my-ssd-${tag#v}.tgz"
+report="$name-dsh.json"
+if grep -Fxq "$report" <<<"$files" || grep -Fxq "$plugin" <<<"$files"; then
+  mkdir "$work/dsh"
+  for file in "$plugin" "$report" "$name-firefox.zip"; do
+    gh release download "$tag" -R 0disoft/save-my-ssd -D "$work/dsh" -p "$file"
+    digest=$(gh release view "$tag" -R 0disoft/save-my-ssd --json assets --jq ".assets[]|select(.name==\"$file\")|.digest")
+    echo "${digest#sha256:}  $work/dsh/$file" | sha256sum -c
+  done
+  env -i PATH="$PATH" HOME="$work" python3 -B .github/firefox/dsh.py "$tag" "$work/dsh" "$out"
+fi
 (
   cd tools/desktop
   export CGO_ENABLED=0 GOARCH=amd64

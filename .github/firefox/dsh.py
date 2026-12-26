@@ -1,0 +1,132 @@
+"""Validate measured DSH artifacts without extracting or executing the TGZ."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+GUID = "save-my-ssd@save-my-ssd.local"
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_xpi(path, version):
+    # A fresh profile with no developer signing overrides. Check Firefox's
+    # own registration, not just the presence of META-INF files.
+    with tempfile.TemporaryDirectory() as root:
+        profile = Path(root)
+        (profile / "extensions").mkdir()
+        shutil.copyfile(path, profile / "extensions" / (GUID + ".xpi"))
+        (profile / "user.js").write_text(
+            'user_pref("extensions.autoDisableScopes", 0);\n'
+            'user_pref("extensions.startupScanScopes", 15);\n'
+            'user_pref("browser.shell.checkDefaultBrowser", false);\n')
+        env = {k: os.environ[k] for k in ("PATH", "LD_LIBRARY_PATH", "LANG") if k in os.environ}
+        env.update(HOME=root, MOZ_HEADLESS="1")
+        proc = subprocess.Popen([os.getenv("FIREFOX_BIN","firefox"), "-no-remote", "-profile", root, "about:blank"],
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(120):
+                time.sleep(.25)
+                require(proc.poll() is None, "Firefox exited")
+                state = profile / "extensions.json"
+                if state.exists():
+                    for addon in json.loads(state.read_text())["addons"]:
+                        if (addon["id"] == GUID and addon["version"] == version
+                                and addon["active"] and addon.get("signedState", 0) >= 2
+                                and not addon["userDisabled"] and not addon["appDisabled"]):
+                            return
+            raise ValueError("Signed Firefox install not active")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def check_result(kind, result, supported):
+    runs = result["runs"]
+    require(len(runs) == 3 and result["version"] in supported, "DSH version or repeats")
+    require(result["engine"] and len(result["engine"]) <= 80, "engine")
+    median = {}
+    for mode in ("normal","rapid","mixed"):
+        values = []
+        for run in runs:
+            require(run["version"] == result["version"] and run["engine"] == result["engine"], "engine changed")
+            require(run["checks"] == (15 if kind == "firefox" else 21), "incomplete checks")
+            if kind == "firefox":
+                toggle = run["toggle"]
+                require(toggle["control"]["writes"] == toggle["restored"]["writes"] == 12 and
+                        0 < toggle["active"]["writes"] < 12 and
+                        0 < 4 * toggle["active"]["bytes"] <= toggle["control"]["bytes"], "Firefox toggle")
+            pattern = run["patterns"][mode]
+            samples = pattern["samples"]
+            require([s["size"] for s in samples] == [1024,10240,102400,1048576], "size matrix")
+            for i,s in enumerate(samples):
+                require(s["before"] >= 12*s["size"] and s["after"] >= s["writes"]*s["size"], "invalid byte count")
+                require((s["writes"] == 12 and s["before"] == s["after"]) if i == 0 else
+                        (0 < s["writes"] < 12 and s["before"] > s["after"]), "draft behavior")
+            a,b = (sum(s[k] for s in samples[1:]) for k in ("before","after"))
+            require((a,b) == (pattern["before"],pattern["after"]) and 4*b <= a, "reduction")
+            values.append(1-b/a)
+        median[mode] = statistics.median(values)
+    require(median == result["median"], "median mismatch")
+    return {"version":result["version"], "engine":result["engine"], "median":median, "runs":runs}
+
+
+def prepare(tag, source, out):
+    require(re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+",tag), "tag")
+    version = tag[1:]
+    base = "save-my-ssd-" + version
+    name = "0disoft-dsh-save-my-ssd-" + version + ".tgz"
+    report = json.loads((source / (base+"-dsh.json")).read_text())
+    require(report["version"] == version, "report version")
+    with tarfile.open(source / name, "r:gz") as tar:
+        entries = tar.getmembers()
+        expected = {"package/"+s for s in ("LICENSE","NOTICE.txt","index.js","client.js","cordis.patch.yml","package.json")}
+        require(len(entries)==len(expected) and all(e.isfile() for e in entries)
+                and set(tar.getnames())==expected, "plugin contents")
+        pkg = json.load(tar.extractfile("package/package.json"))
+        require(pkg["name"]=="@0disoft/dsh-save-my-ssd" and pkg["version"]==version, "plugin identity")
+        supported = pkg["engines"]["dsh"].split(" || ")
+    hashes = {}
+    for kind,file in (("web",base+"-chrome.zip"),("firefox",base+"-firefox.zip"),("desktop",name)):
+        hashes[file] = digest((out if kind=="web" else source)/file)
+        require(report["files"][kind]=={"name":file,"sha256":hashes[file]}, "measurement hash "+kind)
+    require(report["platform"] in ("win32","linux"), "platform")
+    systems = {osname:{k:"unverified" for k in ("web","desktop","firefox")} for osname in ("win32","linux","darwin")}
+    for system, results in report["environments"].items():
+        require(system in ("win32","linux"), "unsupported platform")
+        for kind,result in results.items():
+            require(kind in systems[system], "unknown target")
+            systems[system][kind] = check_result(kind,result,supported)
+    primary = systems[report["platform"]]
+    require(all(isinstance(r,dict) for r in primary.values()) and
+            len({r["version"] for r in primary.values()})==1, "incomplete primary measurements")
+    xpi = out / (base+"-firefox.xpi")
+    check_xpi(xpi,version)
+    hashes[xpi.name]=digest(xpi)
+    table={"tag":tag,"supported":supported,"sha256":hashes,"environments":systems,
+           "firefox":"unsigned ZIP measured, signed XPI install checked","metric":"localStorage request bytes"}
+    (out / (base+"-compatibility.json")).write_text(json.dumps(table,indent=2)+"\n")
+    shutil.copyfile(source / name,out / name)
+
+
+if __name__=="__main__":
+    prepare(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]))

@@ -18,3 +18,12 @@ cd "$2"
 sig=$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$work/key.der" -in SHA256SUMS | base64 -w0)
 printf '# Ed25519 %s\n' "$sig" >> SHA256SUMS
 sha256sum --check SHA256SUMS
+if [[ -f "$name-compatibility.json" ]]; then
+  {
+    echo "# Save My SSD DSH $tag"
+    sha256sum "0disoft-dsh-save-my-ssd-${tag#v}.tgz" "$name-compatibility.json"
+  } > DSH-SHA256SUMS
+  sig=$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$work/key.der" -in DSH-SHA256SUMS | base64 -w0)
+  printf '# Ed25519 %s\n' "$sig" >> DSH-SHA256SUMS
+  sha256sum --check DSH-SHA256SUMS
+fi

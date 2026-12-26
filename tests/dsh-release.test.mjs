@@ -70,7 +70,11 @@ test("DSH release rejects mismatches, missing evidence, changed builds and alter
   }
   assert.throws(() => check(sample(true), sample(true)));
 });
-import { verifyDsh } from "../benchmarks/dsh-release.mjs";
+import {
+  repeat,
+  stageMeasured,
+  verifyDsh,
+} from "../benchmarks/dsh-release.mjs";
 import { base, pkg, hash } from "../scripts/sources.mjs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -103,6 +107,20 @@ test("only a complete run stages all three measured archives and a success repor
         ? {
             version: "0.3.0-rc.4",
             engine: "Firefox 162",
+            kind,
+            ...Object.fromEntries(
+              ["before", "after"].map((key, index) => {
+                const rows = sample(index === 1).rows;
+                return [
+                  key,
+                  [
+                    ...rows.slice(3, 16),
+                    { ...rows[0], name: "reload" },
+                    rows[16],
+                  ],
+                ];
+              }),
+            ),
             archive,
             control: { writes: 12, bytes: 1200 },
             active: { writes: 2, bytes: 200 },
@@ -119,6 +137,30 @@ test("only a complete run stages all three measured archives and a success repor
       );
     }
     assert.equal(data.results.firefox.unsigned, true);
+    for (const target of Object.values(data.results)) {
+      assert.equal(target.runs.length, 3);
+      assert.equal(target.median.mixed, 0.75);
+    }
+    stageMeasured();
+    let round = 0;
+    await assert.rejects(
+      repeat("web", async (kind, on) => {
+        const row = await run(kind, on);
+        if (on && ++round === 2)
+          row.rows.find((x) => x.name === "rapid-1048576").valueBytes++;
+        return row;
+      }),
+      /rapid reduction/,
+    );
+    const failed = JSON.parse(
+      readFileSync(
+        join(".output", "dsh-release", base, process.platform + "-web.json"),
+      ),
+    );
+    assert.equal(failed.median.rapid, 0.75);
+    assert.deepEqual(failed.failedRounds, [2]);
+    assert.throws(() => stageMeasured(), /did not pass/);
+    assert.equal(existsSync(report), false);
     await assert.rejects(
       verifyDsh(async (kind, on) => {
         const row = await run(kind, on);
