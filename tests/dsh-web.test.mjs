@@ -5,7 +5,7 @@ import { cp, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { openFirefox } from "./firefox.mjs";
-import { openPopup } from "./chromium.mjs";
+import { openAction, openPopup } from "./chromium.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
 function fixture(asset = "/assets/index-DhwETCdw.js") {
@@ -421,6 +421,53 @@ test("Firefox ZIP keeps native saves while a second window holds the lock and re
 });
 
 const remember = "document.querySelector('#dsh-web .remember').click();";
+test("forgetting DSH from a manually started tab stops that writer after another tab remembers", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "sms-dsh-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(".output/chrome-mv3", dir, { recursive: true });
+  const path = join(dir, "manifest.json");
+  const manifest = JSON.parse(await readFile(path, "utf8"));
+  manifest.host_permissions = ["http://localhost/*"];
+  await writeFile(path, JSON.stringify(manifest));
+  const address = "http://localhost:7012/";
+  const first = await openPopup(t, async (page, ctx) => {
+    await ctx.route(address + "**", route =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await page.goto(address);
+    await page.evaluate(fixture);
+  }, dir);
+  await first.evaluatePopup(waitFor("off"));
+  assert.match(await first.evaluatePopup(click + ";" + waitFor("on")), /최적화 켜짐/);
+  // Another port uses the same browser host permission.
+  assert.equal(await first.evaluatePopup(
+    "return chrome.runtime.sendMessage({type:'set-mode',origin:'http://localhost:7099',mode:'diagnose'})"
+  ), true);
+  await first.close();
+  const other = await first.ctx.newPage();
+  await other.goto(address + "?second");
+  await other.evaluate(fixture);
+  const session = await first.ctx.browser().newBrowserCDPSession();
+  const second = await openAction(other, first.ctx, session, new URL(first.url).hostname);
+  await second.evaluatePopup(waitFor("off"));
+  assert.match(await second.evaluatePopup(remember +
+    "while(document.querySelector('#dsh-web .remember').disabled) await new Promise(r=>setTimeout(r,30));"
+  ), /다른 창에서 조정 중/);
+  await second.close();
+  await first.page.bringToFront();
+  const manual = await first.reopen();
+  assert.match(await manual.evaluatePopup(waitFor("on")), /이 주소 기억 해제/);
+  assert.match(await manual.evaluatePopup(remember + waitFor("off")), /이 탭 초안 최적화/);
+  assert.equal(
+    await manual.evaluatePopup("return JSON.stringify(await chrome.storage.local.get('dsh:http://localhost:7012'))"),
+    "{}",
+  );
+  await first.page.waitForFunction(() => Storage.prototype.setItem === original, null, { timeout: 2000 });
+  assert.equal(await first.page.evaluate(async () =>
+    navigator.locks.request("save-my-ssd.dsh", { ifAvailable: true }, lock => !!lock)
+  ), true);
+});
+
 test("Chromium resumes only the approved DSH address and build across 20 reloads", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "sms-dsh-"));
   t.after(() => rm(dir, { recursive: true, force: true }));

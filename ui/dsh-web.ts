@@ -32,32 +32,28 @@ export default async function init() {
     label.dataset.en = item.dataset.en ?? "";
     label.textContent = item.textContent;
   };
+  async function run(command: "start" | "stop" | "info" | "build") {
+    const active = await current();
+    if (active?.id !== tabId || active.url !== url) throw Error();
+    const [frame] = await api.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func: dshControl,
+      args: [origin, command],
+    });
+    return frame?.result;
+  }
   async function update(command: "start" | "stop" | "info") {
     button.disabled = remember.disabled = true;
     try {
-      const active = await current();
-      if (active?.id !== tabId || active.url !== url) throw Error();
-      const [frame] = await api.scripting.executeScript({
-        target: { tabId },
-        world: "MAIN",
-        func: dshControl,
-        args: [origin, command],
-      });
-      const reason = frame?.result;
+      const reason = await run(command);
       if (!reason) {
         panel.hidden = true;
         return;
       }
       const approval = (await api.storage.local.get(key))[key];
       let saved = Boolean(approval);
-      const asset = (
-        await api.scripting.executeScript({
-          target: { tabId },
-          world: "MAIN",
-          func: dshControl,
-          args: [origin, "build"],
-        })
-      )[0]?.result;
+      const asset = await run("build");
       remember.hidden = !saved && !approvedAsset(asset);
       remember.dataset.saved = String(!!saved);
       remember.title = origin;
@@ -70,6 +66,11 @@ export default async function init() {
             !(await api.permissions.request({ origins: [pattern!] }))
           )
             throw Error();
+          // Manual starts in an existing tab have no listener for a grant
+          // created elsewhere. Stop the writer before releasing access.
+          if (saved && (state === "on" || state === "failed")) {
+            if ((await run("stop")) !== "off") throw Error();
+          }
           const ok = await api.runtime.sendMessage({
             type: "dsh",
             tabId,
@@ -87,6 +88,7 @@ export default async function init() {
             button.onclick = () => void update("start");
           } else await update("info");
         } catch {
+          if (saved) await update("info");
           message("permission");
         } finally {
           button.disabled = remember.disabled = false;
