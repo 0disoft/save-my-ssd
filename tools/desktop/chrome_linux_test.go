@@ -10,6 +10,29 @@ import (
 	"testing"
 )
 
+func TestBusyRecognizesBrowserSymlink(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, filepath.Join(dir, "google-chrome")); err != nil {
+		t.Fatal(err)
+	}
+	bin, err := findRegular()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := filepath.Join(dir, "Default")
+	if !busy(bin, profile) {
+		t.Fatal("missed running executable behind the browser symlink")
+	}
+	if busy(filepath.Join(dir, "missing"), profile) {
+		t.Fatal("unrelated executable reported as running")
+	}
+}
+
 // Use the two published packages that exposed the first-restart race.
 // Only the temporary user data directory is opened by the browser.
 func TestChromeImmediateExitAfterUpgrade(t *testing.T) {

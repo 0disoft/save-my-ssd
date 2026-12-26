@@ -47,9 +47,11 @@ func extractFirefox(root, file string) error {
 	return c.Run()
 }
 func busy(bin, profile string) bool {
+	// /proc reports the executable target, while LookPath may return a symlink.
+	resolved, err := filepath.EvalSymlinks(bin)
 	files, _ := filepath.Glob("/proc/[0-9]*/exe")
 	for _, f := range files {
-		if p, _ := os.Readlink(f); p == bin {
+		if p, readErr := os.Readlink(f); readErr == nil && (p == bin || err == nil && p == resolved) {
 			return true
 		}
 		if b, _ := os.ReadFile(filepath.Join(filepath.Dir(f), "cmdline")); strings.Contains(string(b), profile+"\x00") {
