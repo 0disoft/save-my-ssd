@@ -8,6 +8,34 @@ import { setupDraftFixture } from './draft-fixture.mjs';
 import { grant, policies } from '../core/registry.ts';
 
 for (const engine of [chromium, firefox]) {
+  test(engine.name() + ' rotates at midnight following a skipped local midnight', async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ timezoneId: 'America/Santiago' });
+    await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await page.goto('https://notes.example/');
+    await page.evaluate(() => {
+      window.reports = [];
+      window.addEventListener('test', e => {
+        if (e.detail.startsWith('F')) reports.push(JSON.parse(e.detail.slice(1)));
+      });
+      window.clock = 0;
+      const start = new Date(2025, 8, 7, 23, 59, 59).getTime();
+      Date.now = () => start + clock;
+      Object.defineProperty(performance, 'now', { value: () => clock });
+    });
+    await page.evaluate('(' + observe.toString() + ')("notes.example","start",null,"https:",false,"test")');
+    const daily = await page.evaluate(() => {
+      localStorage.setItem('draft', 'abc');
+      clock = 1000;
+      localStorage.setItem('draft', 'abcd');
+      clock = 2000;
+      window[Symbol.for('save-my-ssd.observer.v7')](true);
+      return reports.map(({ date, calls, bytes, durationMs }) => [date, calls, bytes, durationMs]);
+    });
+    assert.deepEqual(daily, [['2025-09-07', 1, 3, 1000], ['2025-09-08', 1, 4, 1000]]);
+  });
+
   test(engine.name() + ' excludes cross-midnight pairs from daily totals only', async t => {
     const browser = await engine.launch();
     t.after(() => browser.close());

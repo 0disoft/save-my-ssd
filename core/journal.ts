@@ -66,7 +66,9 @@ export function journal(stats: Snapshot, event: string | null | undefined, now: 
     wall = stamp;
     clock = elapsed;
     midnight = local.setHours(0, 0, 0, 0);
-    next = local.setDate(local.getDate() + 1);
+    // A skipped midnight can make today's first local time 01:00.
+    local.setDate(local.getDate() + 1);
+    next = local.setHours(0, 0, 0, 0);
     const d = new Date(midnight - new Date(midnight).getTimezoneOffset() * 60000);
     current = { recordPair, target: targeted ? { requests: 0, writes: 0, failed: 0, targetBytes: 0, missing: 0 } : undefined,
       date: d.toISOString().slice(0, 10), index, sequence: 0, idle: 0, end: 0, previous: '',
