@@ -216,16 +216,16 @@ func run() error {
 		return err
 	}
 	exe := filepath.Join(root, "save-my-ssd"+suffix)
-	if *unschedule {
-		return integrate(root, exe, *iso, true)
-	}
-	if *open == "" {
+	if *unschedule || *open == "" {
 		lock, err := acquireInstallLock(root)
 		if err != nil {
 			return err
 		}
 		// Never unlink the file: contenders must all lock the same object.
 		defer lock.Close()
+	}
+	if *unschedule {
+		return integrate(root, exe, *iso, true)
 	}
 	settings := filepath.Join(root, "settings.json")
 	var c config

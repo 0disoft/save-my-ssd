@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -81,6 +83,33 @@ func TestInstallLockCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock.Close()
+}
+
+func TestStopRespectsInstallLock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("LOCALAPPDATA", home)
+	// Even if the lock check regresses, never invoke the real scheduler.
+	t.Setenv("PATH", home)
+	root := filepath.Join(home, ".local", "share", "save-my-ssd")
+	if runtime.GOOS == "windows" {
+		root = filepath.Join(home, "SaveMySSD", "Public")
+	}
+	lock, err := acquireInstallLock(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	args, flags := os.Args, flag.CommandLine
+	defer func() { os.Args, flag.CommandLine = args, flags }()
+	for _, extra := range [][]string{nil, {"-open", "chrome"}} {
+		os.Args = append([]string{args[0], "-stop"}, extra...)
+		flag.CommandLine = flag.NewFlagSet(args[0], flag.ContinueOnError)
+		if err := run(); !errors.Is(err, errInstallBusy) {
+			t.Fatalf("%v: expected busy installer, got %v", os.Args, err)
+		}
+	}
 }
 
 func TestInstallLockPathError(t *testing.T) {
