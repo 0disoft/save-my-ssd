@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -268,18 +269,33 @@ func installFirefox(bin, profile, xpi string) error {
 	}
 	var addon struct{ Value string }
 	err = m.call("Addon:Install", map[string]any{"path": xpi, "temporary": false}, &addon)
-	time.Sleep(time.Second)
-	m.call("Marionette:Quit", map[string]any{"flags": []string{"eAttemptQuit"}}, nil)
-	select {
-	case <-done:
-	case <-time.After(25 * time.Second):
-		return fmt.Errorf("Firefox shutdown pending")
-	}
 	if err != nil {
-		return err
+		err = fmt.Errorf("Firefox Addon:Install: %w", err)
+	} else if addon.Value != fid {
+		err = fmt.Errorf("wrong Firefox extension ID")
 	}
-	if addon.Value != fid {
-		return fmt.Errorf("wrong Firefox extension ID")
+	time.Sleep(time.Second)
+	return finishFirefox(m, done, err, 25*time.Second)
+}
+
+func finishFirefox(m *marionette, done <-chan error, installErr error, timeout time.Duration) error {
+	// An expired install deadline must not prevent the quit request.
+	deadline := time.Now().Add(timeout)
+	quitErr := m.SetDeadline(deadline)
+	if quitErr == nil {
+		quitErr = m.call("Marionette:Quit", map[string]any{"flags": []string{"eAttemptQuit"}}, nil)
 	}
-	return nil
+	if quitErr != nil {
+		quitErr = fmt.Errorf("Firefox Marionette:Quit: %w", quitErr)
+	}
+	select {
+	case exitErr := <-done:
+		if exitErr != nil {
+			return errors.Join(installErr, quitErr, fmt.Errorf("Firefox exit: %w", exitErr))
+		}
+		// Firefox can close the connection before acknowledging a clean exit.
+		return installErr
+	case <-time.After(time.Until(deadline)):
+		return errors.Join(installErr, quitErr, fmt.Errorf("Firefox shutdown pending"))
+	}
 }

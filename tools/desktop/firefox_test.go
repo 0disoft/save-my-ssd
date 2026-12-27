@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -9,6 +11,57 @@ import (
 	"testing"
 	"time"
 )
+
+func TestFirefoxQuitAfterInstallTimeout(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	m := &marionette{Conn: client, reader: bufio.NewReader(client)}
+	if err := client.SetDeadline(time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	installErr := m.call("Addon:Install", nil, nil)
+	if !errors.Is(installErr, os.ErrDeadlineExceeded) {
+		t.Fatalf("expected expired install, got %v", installErr)
+	}
+	done := make(chan error, 1)
+	go func() {
+		peer := &marionette{Conn: server, reader: bufio.NewReader(server)}
+		var request []any
+		if err := peer.read(&request); err != nil {
+			done <- err
+			return
+		}
+		if len(request) != 4 || request[2] != "Marionette:Quit" {
+			done <- fmt.Errorf("unexpected request %v", request)
+			return
+		}
+		server.Close()
+		done <- nil
+	}()
+	if err := finishFirefox(m, done, installErr, 3*time.Second); err != installErr {
+		t.Fatalf("expected clean exit with original install error, got %v", err)
+	}
+}
+
+func TestFirefoxPreservesInstallAndShutdownErrors(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	server.Close()
+	m := &marionette{Conn: client, reader: bufio.NewReader(client)}
+	installErr := errors.New("install rejected")
+	exitErr := errors.New("process crashed")
+	done := make(chan error, 1)
+	done <- exitErr
+	err := finishFirefox(m, done, installErr, time.Second)
+	if !errors.Is(err, installErr) || !errors.Is(err, exitErr) || !strings.Contains(err.Error(), "Marionette:Quit") {
+		t.Fatalf("lost failure context: %v", err)
+	}
+	err = finishFirefox(m, done, installErr, 0)
+	if !errors.Is(err, installErr) || !strings.Contains(err.Error(), "shutdown pending") {
+		t.Fatalf("lost install failure on timeout: %v", err)
+	}
+}
 
 func TestFirefoxNeedsFreshProfilePort(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "MarionetteActivePort")
