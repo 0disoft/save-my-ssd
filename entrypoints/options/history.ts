@@ -132,8 +132,7 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
   const old = new Map(Array.from(container.children, e => [(e as HTMLElement).dataset.key, e]));
   items.forEach(({ key, build }, i) => {
     const el = old.get(key) ?? build();
-    (el as HTMLElement).dataset.key = key;
-    old.delete(key);
+    if (!old.delete(key)) (el as HTMLElement).dataset.key = key;
     if (container.children[i] !== el) container.insertBefore(el, container.children[i] ?? null);
   });
   for (const el of old.values()) el.remove();
@@ -155,6 +154,7 @@ function chart(target: HTMLElement, days: string[], values: number[]) {
       if (value === max) bar.className = 'peak';
       bar.style.setProperty('--height', (value > 0 ? Math.max(2, value / max * 100) : 0) + '%');
       bar.ariaLabel = days[i] + ' · ' + bar.dataset.amount;
+      bar.role = 'img';
       bar.tabIndex = 0;
       return bar;
     },

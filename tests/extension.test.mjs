@@ -422,6 +422,10 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   assert.doesNotMatch(JSON.stringify(settings), /secret|sensitive|draft|private/);
   await options.locator('#period').selectOption('30');
   assert.equal(await options.locator('#chart span').count(), 30);
+  const point = options.locator('#chart span').last();
+  await point.focus();
+  assert.match(await point.getAttribute('aria-label'), /^\d{4}-\d{2}-\d{2} · /);
+  assert.ok(await point.evaluate(el => el === document.activeElement && el.offsetHeight === el.parentElement.clientHeight));
   await options.bringToFront();
   options.on('dialog', dialog => dialog.accept());
   await options.locator('#sort').selectOption('repeat');
@@ -476,6 +480,8 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   await options.locator('#profile').waitFor();
   assert.equal(await options.locator('#activeDays').isVisible(), true);
   assert.equal(await options.locator('#activeDays').innerText(), '7 / 7');
+  assert.equal(await options.locator('#pairs span').count(), 7);
+  assert.equal(await options.locator('.compare-tools').isVisible(), false);
   assert.equal(await options.locator('#above').innerText(), '0 / 7');
   assert.equal(await options.locator('#share').innerText(), '100%');
   await options.keyboard.press('Escape');
@@ -540,6 +546,8 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   await options.locator('#rates').waitFor();
   assert.equal(await options.locator('#before').innerText(), '0.400');
   assert.equal(await options.locator('#after').innerText(), '0.200');
+  assert.deepEqual(await options.locator('.rate-pair b').evaluateAll(nodes =>
+    nodes.map(node => node.style.getPropertyValue('--width'))), ['100%', '50%']);
   assert.equal(await options.locator('#delta').innerText(), '-50%');
   assert.match(await options.locator('#verdict').innerText(), /자료 부족|Insufficient/);
   assert.match(await options.locator('#actual').innerText(), /1 \/ 1/);
@@ -817,6 +825,16 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.evaluate(() => window.dailyReads), 1);
   assert.equal(await page.locator('#totals dl').isVisible(), true);
   assert.equal(await page.locator('#bytes').innerText(), '512 B');
+  const redundantWrites = await page.evaluate(() => {
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.querySelector('#totals'), {childList:true, subtree:true});
+    observer.observe(document.querySelector('#chart'), {attributes:true, subtree:true, attributeFilter:['data-key']});
+    document.querySelector('#sort').dispatchEvent(new Event('change'));
+    const count = observer.takeRecords().length;
+    observer.disconnect();
+    return count;
+  });
+  assert.equal(redundantWrites, 0);
 
   await page.locator('#ranking .inspect').first().click();
   await page.locator('#profile').waitFor();

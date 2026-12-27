@@ -65,21 +65,8 @@
           <div class="row"><span data-en="Estimated requests">요청량 추정</span><b id="volume"></b></div>
           <div id="shares" aria-hidden="true"><span></span><span></span><span></span></div>
           <p id="breakdown"></p>
-          <p id="quality"></p>
-          <p id="coverage"></p>
           <p id="background"></p>
           <p id="also"></p>
-          <p id="simulation"></p>
-          <table id="intervals" hidden>
-            <caption data-en="Simulated merges · extra bytes vs. previous interval">가상 병합 · 추가량은 직전 간격 대비 증가분</caption>
-            <thead><tr><th data-en="Interval">간격</th><th data-en="Candidates">후보 건수</th><th data-en="Est. size">추정량</th><th data-en="Extra">추가량</th></tr></thead>
-            <tbody id="bins">
-              <tr><th>250 ms</th><td></td><td></td><td></td></tr>
-              <tr><th>500 ms</th><td></td><td></td><td></td></tr>
-              <tr><th>1,000 ms</th><td></td><td></td><td></td></tr>
-            </tbody>
-          </table>
-          <p id="limit"></p>
           <p id="pace"></p>
           <p id="activity"></p>
           <table>
@@ -93,6 +80,8 @@
           </table>
           <p id="transactions"></p>
           <p id="duplicates"></p>
+          <p id="quality"></p>
+          <p id="coverage"></p>
           <details><summary data-en="Calls by method">메서드별 호출</summary><table>
             <thead><tr><th>API</th><th>put / setItem</th><th>add</th><th>delete / removeItem</th><th>clear</th></tr></thead>
             <tbody id="methods">
@@ -101,6 +90,20 @@
               <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
             </tbody>
           </table></details>
+          <section class="estimate">
+            <h2 class="scope" data-en="Simulated only · no writes skipped">가상 병합 · 실제 저장은 생략하지 않습니다</h2>
+            <p id="simulation"></p>
+            <table id="intervals" hidden>
+              <caption data-en="Extra bytes vs. the previous interval">추가량은 직전 간격 대비 증가분</caption>
+              <thead><tr><th data-en="Interval">간격</th><th data-en="Candidates">후보 건수</th><th data-en="Est. size">추정량</th><th data-en="Extra">추가량</th></tr></thead>
+              <tbody id="bins">
+                <tr><th>250 ms</th><td></td><td></td><td></td></tr>
+                <tr><th>500 ms</th><td></td><td></td><td></td></tr>
+                <tr><th>1,000 ms</th><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+            <p id="limit"></p>
+          </section>
           <details><summary data-en="How estimates work">집계 기준</summary>
           <p data-en="Completed estimates exclude sessionStorage, known duplicates and unknown sizes. These figures do not measure disk writes.">완료량은 세션 저장소, 확인된 동일 값과 미산출 크기를 제외합니다. 실제 디스크 쓰기량과 다를 수 있습니다.</p>
           <p data-en="Only the main document’s IndexedDB and Web Storage methods are observed. Workers, embedded frames and direct property writes are excluded. Coverage counts submitted values, including samples.">최상위 문서의 IndexedDB와 Web Storage 메서드만 관측합니다. 워커, 하위 프레임, 직접 속성 할당은 제외합니다. 산출률은 제출된 값 중 크기를 직접 계산하거나 추정한 비율입니다.</p>

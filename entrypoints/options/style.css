@@ -68,6 +68,7 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
   background:linear-gradient(var(--bar) 0 0) center bottom/60% var(--height) no-repeat;
 }
 .plot .peak,.plot span:is(:hover,:focus) {--bar:var(--accent)}
+@media(forced-colors:active) { .plot span { forced-color-adjust:none; --bar:CanvasText;--tick:CanvasText } .plot span:focus {outline-color:Highlight} }
 .plot span:is(:hover,:focus) {background-color:color-mix(in srgb,var(--accent) 11%,transparent)}
 .plot span::before,.plot span::after {
   position:absolute; left:50%; transform:translateX(-50%); font-size:12px;
@@ -117,8 +118,6 @@ summary { list-style:none; display:flex; align-items:center; gap:9px; font-weigh
 #sites { margin-bottom:20px }
 #clear { margin-top:8px }
 
-
-
 #profile summary { color:var(--accent) }
 
 #profile dt { font-size:13px }
@@ -152,7 +151,7 @@ th { background:var(--paper); position:sticky; top:0 }
 @media(min-width:651px) and (max-width:920px) {
   .overview { padding:28px 20px; gap:3%; grid-template-columns:29% 1fr }
   #bytes { font-size:3.6vw }
-   #chart:not(:has(> :nth-child(8))) span::before { font-size:11px }
+  #chart:not(:has(> :nth-child(8))) span::before { font-size:11px }
 }
 @media(max-width:650px) {
   header { height:auto; flex-wrap:wrap; gap:6px; padding-top:16px }
@@ -168,11 +167,11 @@ th { background:var(--paper); position:sticky; top:0 }
   #chart:not(:has(> :nth-child(8))) span:is(:focus,:hover)::before {bottom:calc(100% + 2px);z-index:2;background:#103b3b;padding-inline:4px}
   .breakdown > .line {align-items:flex-start}
   .breakdown .hint {max-width:34ch}
-   #chart:not(:has(> :nth-child(8))) span:not(.peak,:focus,:hover)::before { display:none }
-   #chart:not(:has(> :nth-child(8))) .peak::before { font-size:11px }
-   #chart:not(:has(> :nth-child(8))) .peak:first-child::before { left:0; transform:none }
-   #chart:not(:has(> :nth-child(8))) .peak:last-child::before { left:auto; right:0; transform:none }
-   #chart:not(:has(> :nth-child(8))):has(.peak ~ .peak) .peak:not(:hover,:focus)::before { display:none }
+  #chart:not(:has(> :nth-child(8))) span:not(.peak,:focus,:hover)::before { display:none }
+  #chart:not(:has(> :nth-child(8))) .peak::before { font-size:11px }
+  #chart:not(:has(> :nth-child(8))) .peak:first-child::before { left:0; transform:none }
+  #chart:not(:has(> :nth-child(8))) .peak:last-child::before { left:auto; right:0; transform:none }
+  #chart:not(:has(> :nth-child(8))):has(.peak ~ .peak) .peak:not(:hover,:focus)::before { display:none }
   .method p { flex:1; min-width:180px; line-height:1.55 }
   .heading { row-gap:12px }
   .rank:has(.inspect) { display:grid; grid-template-columns:minmax(0,1fr) auto 32px; padding:12px 0; row-gap:3px }
@@ -183,22 +182,19 @@ th { background:var(--paper); position:sticky; top:0 }
   .rank b { min-width:0 }
 
   #profile { padding:0 16px 16px }
+  #address {font-size:16px}
   .heading #tools { margin-left:auto }
 
   .search label { font-size:13px }
-
-
-
+  #period,#sort {max-width:100%}
 }
 
 @media(max-width:420px) {
   .filters label { flex-basis:100% }
   .filters button { flex:1 }
-
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
 .inspect:hover strong { text-decoration:underline; text-underline-offset:4px }
-.inspect:hover { color:var(--accent) }
 dialog { width:min(870px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
 dialog::backdrop { background:#081e1a66 }
 #address { overflow-wrap:anywhere }
@@ -212,7 +208,7 @@ dialog dd { font-size:18px }
 #impact th,#impact td { text-align:right }
 #impact :is(th,td):first-child { text-align:left }
 
-#profile .line { position:sticky; top:-1px; z-index:4; background:var(--card); padding-top:16px; flex-wrap:nowrap; padding-bottom:16px; border-bottom:1px solid var(--line) }
+#profile .line { position:sticky; top:0; z-index:4; background:var(--card); padding-top:16px; flex-wrap:nowrap; padding-bottom:16px; border-bottom:1px solid var(--line) }
 #profile form { flex:none }
 #profile h3 { margin:0; font-size:15px }
 #profile p { font-size:13px; line-height:1.65; margin-top:6px }
@@ -226,8 +222,8 @@ dialog dd { font-size:18px }
 #verdict:has(+ #effect:not(:empty)),#effect { color:var(--accent) }
 #impact[open] #effect,#effect:empty { display:none }
 #rates,.profile-activity { display:grid; grid-template-columns:1fr 1.5fr; gap:24px; align-items:center; padding:16px 0 }
-#delta { font-size:clamp(34px,5vw,56px); letter-spacing:-.055em; color:var(--text) }
-#impact:has(#effect:not(:empty)) #delta { color:var(--accent) }
+#delta { font-size:26px; letter-spacing:-.04em; color:var(--muted); overflow-wrap:anywhere }
+#impact:has(#effect:not(:empty)) #delta { font-size:clamp(34px,5vw,56px); color:var(--accent) }
 .rate-pair { display:grid; gap:12px }
 .rate-pair div { position:relative; padding-bottom:10px; font-size:13px; color:var(--muted) }
 .rate-pair div::after,.rate-pair b::after { position:absolute; left:0; bottom:0; border-radius:6px; height:8px; background:var(--soft); content:""; width:100% }
@@ -257,7 +253,6 @@ dialog dd { font-size:18px }
  .profile-activity>section {margin-bottom:26px}
  .profile-activity {padding-bottom:12px}
  #verdict {order:3; flex-basis:100%}
-
 }
 
 #settings:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);gap:28px 36px}

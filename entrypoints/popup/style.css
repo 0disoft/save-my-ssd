@@ -68,7 +68,7 @@ dd { margin:0 }
 #analysis { border-bottom:1px solid var(--line) }
 
 #analysis[open] > summary { position:sticky; top:0; background:var(--paper);z-index:1 }
-#analysis .row { margin-top:8px }
+#analysis .row { margin-top:16px; font-size:14px }
 #action { color:var(--accent) }
 #why,#limit { color:var(--text); line-height:1.6; overflow-wrap:anywhere }
 #why:empty,#limit:empty { display:none }
@@ -101,9 +101,9 @@ main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p
 #advanced:has(#compare:checked) > summary::before { content:"✓"; padding-right:6px }
 #advanced:has(#compare:checked) > summary::after { margin-left:auto }
 #methods th { width:30%; font-weight:500 }
-#analysis table:last-child th { width:auto; overflow-wrap:anywhere }
-#analysis table:last-child { table-layout:fixed }
-#analysis table:last-child th:first-child { width:31% }
+#analysis details table th { width:auto; overflow-wrap:anywhere }
+#analysis details table { table-layout:fixed }
+#analysis details table th:first-child { width:31% }
 @media (max-width:379px) {
   body { width:100vw; min-width:300px; padding-inline:15px }
   header small { display:none }
@@ -171,3 +171,19 @@ main:has(#toggle[hidden]) #tab-title,main:has(#automation[hidden]) #site-title {
 #analysis p,#analysis caption {line-height:1.6}
 #metrics .summary {padding:18px}
 @media(max-width:379px){.controls,.policy-row {flex-wrap:wrap} .policy-row select{max-width:100%}}
+
+#analysis .estimate {padding:16px 0 8px;border-block:1px solid var(--line)}
+#analysis .estimate h2 {font-size:13px;line-height:1.55;word-break:keep-all}
+#analysis .estimate:has(#simulation:empty):has(#intervals[hidden]) {display:none}
+#analysis caption {color:var(--text);font-weight:600}
+#analysis #intervals caption {color:var(--muted);font-weight:400}
+#analysis p:empty {display:none}
+#analysis #why {margin-top:0;padding-left:12px;border-left:2px solid var(--accent)}
+#analysis #breakdown {font-weight:600;color:var(--text)}
+#analysis :is(#pace,#activity,#coverage,#quality) {margin-top:3px}
+#analysis #transactions {margin-top:12px}
+main:has(#metrics:not([hidden]) #analysis[open]) .controls {
+  position:sticky;bottom:0;background:var(--paper);padding:10px 0;z-index:2;
+  box-shadow:0 -6px 12px var(--paper)
+}
+body:has(#analysis[open]) {scroll-padding-block:46px 72px}

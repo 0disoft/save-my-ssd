@@ -222,8 +222,8 @@ async function refresh(command: Command = 'read') {
   }
 }
 
-retry.addEventListener('click', () => refresh());
-disable.addEventListener('click', () => refresh('disable'));
-toggle.addEventListener('click', () => refresh(running ? 'stop' : compare.checked ? 'compare' : 'start'));
-id('settings').addEventListener('click', () => browser.runtime.openOptionsPage());
+retry.onclick = () => refresh();
+disable.onclick = () => refresh('disable');
+toggle.onclick = () => refresh(running ? 'stop' : compare.checked ? 'compare' : 'start');
+id('settings').onclick = () => browser.runtime.openOptionsPage();
 void initializeLanguage().then(() => refresh());
