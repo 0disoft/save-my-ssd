@@ -35,6 +35,26 @@ declare function require(module: "react"): {
   ): string;
 };
 
+function controlStyle(active: boolean, warning: boolean) {
+  return {
+    color: "inherit",
+    backgroundColor: warning
+      ? "color-mix(in srgb, #e58745 26%, transparent)"
+      : active
+        ? "color-mix(in srgb, #2bbf9b 24%, transparent)"
+        : "color-mix(in srgb, currentColor 8%, transparent)",
+    border: "1px solid transparent",
+    borderRadius: 8,
+    minHeight: 30,
+    padding: "4px 9px",
+    cursor: "pointer",
+    fontSize: 12,
+    fontWeight: active || warning ? 650 : 500,
+    lineHeight: 1.4,
+    whiteSpace: "nowrap",
+  };
+}
+
 export const inject = ["slots", "configForms"];
 export function apply(ctx: Context) {
   const origin = "dsh-app://app";
@@ -181,6 +201,8 @@ export function apply(ctx: Context) {
             "data-sms-remember": mode,
             disabled: mode === "writing",
             "aria-pressed": !!saved,
+            "aria-busy": mode === "writing",
+            style: controlStyle(!!saved, mode === "error"),
             title: ko
               ? "이 프로필과 앱 빌드에서 자동으로 시작합니다. 강제 종료 시 최대 2초의 입력을 잃을 수 있습니다."
               : "Resume for this profile and build. A crash may lose up to two seconds of edits.",
@@ -238,14 +260,7 @@ export function apply(ctx: Context) {
           "aria-pressed": value === "on",
           "data-sms-dsh": value,
           onClick: toggle,
-          style: {
-            color: "inherit",
-            border: "1px solid currentColor",
-            borderRadius: 7,
-            padding: "3px 7px",
-            cursor: "pointer",
-            fontSize: 12,
-          },
+          style: controlStyle(value === "on", value === "failed"),
         },
         reason === "busy"
           ? ko
