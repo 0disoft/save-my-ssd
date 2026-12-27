@@ -102,27 +102,27 @@ export async function renderer(
       report(cause);
     },
   });
-  document.addEventListener(
-    "input",
-    (e) => {
-      input = undefined;
-      if (
-        e.isTrusted &&
-        e instanceof InputEvent &&
-        !e.isComposing &&
-        e.inputType === "insertText" &&
-        e.data?.length === 1 &&
-        e.target instanceof HTMLElement &&
-        e.target.matches(selector + "[data-phase=plain]")
-      ) {
-        input = e;
-        setTimeout(() => {
-          if (input === e) input = undefined;
-        }, 0);
-      }
-    },
-    options,
-  );
+  // A save can run between an earlier capture listener and our input handler.
+  // Keep the trusted pre-edit token for the same task, then verify the suffix.
+  function capture(e: Event) {
+    input = undefined;
+    if (
+      e.isTrusted &&
+      e instanceof InputEvent &&
+      !e.isComposing &&
+      e.inputType === "insertText" &&
+      e.data?.length === 1 &&
+      e.target instanceof HTMLElement &&
+      e.target.matches(selector + "[data-phase=plain]")
+    ) {
+      input = e;
+      setTimeout(() => {
+        if (input === e) input = undefined;
+      }, 0);
+    }
+  }
+  window.addEventListener("beforeinput", capture, options);
+  window.addEventListener("input", capture, options);
   function save(this: Storage, key: string, value: string) {
     if (
       this !== localStorage ||
@@ -136,7 +136,7 @@ export async function renderer(
     input = undefined;
     engine.bind(key);
     active = key;
-    engine.save(key, value, !!event && supported());
+    engine.save(key, value, !!event && supported(), event?.data);
     if (!failed)
       report(engine.short ? "short" : engine.pending ? "adjusted" : "native");
   }

@@ -167,6 +167,32 @@ test("Chromium enables the exact alpha asset on a loopback origin", async (t) =>
   );
 });
 
+test("DSH captures trusted input when an earlier window listener saves", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://localhost:7015/", route =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }));
+    await page.goto("http://localhost:7015/");
+    await page.evaluate(fixture);
+    await page.evaluate(() => {
+      const editor = document.querySelector("div");
+      const saveText = editor.oninput;
+      window.addEventListener("input", e => {
+        if (e.inputType === "insertText") saveText(e);
+      }, true);
+      editor.oninput = null;
+    });
+  });
+  await evaluatePopup(waitFor("off"));
+  await evaluatePopup(click + ";" + waitFor("on"));
+  await page.locator("div").focus();
+  await page.keyboard.type("abc");
+  assert.equal(await page.evaluate(() => writes), 1);
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await page.evaluate(() => [
+    writes, JSON.parse(localStorage.getItem(key)).draft.text.slice(-3)
+  ]), [2, "abc"]);
+});
+
 test("DSH popup explains short drafts and external conflicts without exposing text", async (t) => {
   const { evaluatePopup, page } = await openPopup(t, async (page) => {
     await page.route("http://localhost:7014/", (route) =>

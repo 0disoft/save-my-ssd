@@ -2,7 +2,7 @@ type DraftIO = {
   read: (key: string) => string | null;
   write: (key: string, value: string) => void;
   now: () => number;
-  schedule: (callback: () => void, ms: number) => number;
+  schedule: (callback: () => void, ms: number, reason: "cap" | "idle") => number;
   cancel: (timer: number) => void;
   onFailure: (reason: "conflict" | "storage", error?: unknown) => void;
 };
@@ -85,7 +85,7 @@ export function createDshDraft(io: DraftIO) {
     key = next;
   }
 
-  function save(target: string, value: string, plainInput: boolean) {
+  function save(target: string, value: string, plainInput: boolean, inserted?: string | null) {
     if (!key || target !== key || disabled) {
       if (target !== key) flush();
       return io.write(target, value);
@@ -106,6 +106,7 @@ export function createDshDraft(io: DraftIO) {
       if (
         previous !== null &&
         text.length === previous.length + 1 &&
+        (inserted === undefined || text.at(-1) === inserted) &&
         text.startsWith(previous)
       ) {
         const now = io.now();
@@ -119,11 +120,13 @@ export function createDshDraft(io: DraftIO) {
         pending = value;
         const ticket = ++generation;
         if (timer !== undefined) io.cancel(timer);
+        const remaining = Math.max(0, first + 2000 - now);
         timer = io.schedule(
           () => {
             if (ticket === generation) flush();
           },
-          Math.min(delay, Math.max(0, first + 2000 - now)),
+          Math.min(delay, remaining),
+          remaining <= delay ? "cap" : "idle",
         );
         return;
       }

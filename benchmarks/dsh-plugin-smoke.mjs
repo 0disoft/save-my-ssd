@@ -12,6 +12,10 @@ const dir = resolve(process.argv[2] ?? ".output");
 const tgz = join(dir, name);
 const digest = hash(readFileSync(tgz));
 if (process.argv[2]) {
+  const candidate = readFileSync(join(".output", "dsh-release", "save-my-ssd-" + pkg.version,
+    "save-my-ssd-" + pkg.version + "-dsh.json"), "utf8");
+  assert.deepEqual(JSON.parse(candidate).files.desktop, { name, sha256: digest },
+    "Downloaded plugin differs from measured candidate");
   const lines = readFileSync(join(dir, "DSH-SHA256SUMS"), "utf8")
     .trimEnd()
     .split("\n");

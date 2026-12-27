@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -95,7 +96,7 @@ export function host(kind, stub) {
         }
       }
       await sleep(600);
-      rmSync(root, { recursive: true, force: true, maxRetries: 8 });
+      await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
     },
   };
 }

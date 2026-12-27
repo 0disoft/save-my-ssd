@@ -210,6 +210,45 @@ test("only a complete run stages all three measured archives and a success repor
       { code: "ERR_ASSERTION" },
     );
     assert.equal(existsSync(report), false);
+    // The two supported 0.4 builds use the same artifacts, never pooled samples.
+    const rootDir = join(".output", "dsh-release", base, "measurements", data.candidate);
+    for (const platform of ["win32", "linux"]) {
+      for (const kind of Object.keys(files)) {
+        if (platform === "linux" && kind === "desktop") {
+          rmSync(join(rootDir, platform, kind), { recursive: true, force: true });
+          continue;
+        }
+        const current = join(rootDir, platform, kind);
+        for (const version of ["0.4.0-alpha.1", "0.4.0-rc.1"]) {
+          const { engine, runs, median } = structuredClone(data.results[kind]);
+          for (const pair of runs) pair.version = version;
+          mkdirSync(join(current, version), { recursive: true });
+          writeFileSync(join(current, version, engine + ".json"), JSON.stringify({
+            ...clean, platform, kind, runs, median,
+          }));
+          writeFileSync(join(current, "current.json"), JSON.stringify({ version, engine }));
+        }
+      }
+    }
+    stageMeasured("win32");
+    const both = JSON.parse(readFileSync(report));
+    assert.equal(both.environments.linux.web.version, "0.4.0-rc.1");
+    assert.equal(both.companion.win32.firefox.version, "0.4.0-alpha.1");
+    const alpha = join(rootDir, "linux", "web", "0.4.0-alpha.1");
+    writeFileSync(join(alpha, "..", "current.json"), JSON.stringify({
+      version: "0.4.0-alpha.1", engine: "160",
+    }));
+    stageMeasured("win32");
+    assert.deepEqual(JSON.parse(readFileSync(report)), both);
+    writeFileSync(join(alpha, "..", "current.json"), JSON.stringify({
+      version: "0.4.0-rc.1", engine: "160",
+    }));
+    writeFileSync(alpha + ".pending", "");
+    assert.throws(() => stageMeasured("win32"), /unfinished/);
+    rmSync(alpha + ".pending");
+    rmSync(join(alpha, "160.json"));
+    assert.throws(() => stageMeasured("win32"), /Missing or ambiguous/);
+    assert.equal(existsSync(report), false);
     await assert.rejects(
       verifyDsh(async (kind, on) => {
         if (kind === "firefox")

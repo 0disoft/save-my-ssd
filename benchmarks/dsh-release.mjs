@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   renameSync,
   mkdtempSync,
@@ -223,6 +224,11 @@ export async function repeat(kind, run, files = filesForRun()) {
   const dir = folder(files, process.platform, kind);
   mkdirSync(dir, { recursive:true });
   const pointer = join(dir, "current.json");
+  const expected = process.env.SMS_TEST_DSH_VERSION;
+  if (expected) {
+    assert.ok(Object.hasOwn(dshBuilds, expected));
+    writeFileSync(join(dir, expected + ".pending"), "");
+  }
   // Invalidate the old success before the first process starts, even if it never reports an engine.
   let path = pointer;
   const log = {
@@ -264,6 +270,7 @@ export async function repeat(kind, run, files = filesForRun()) {
           await run(kind, true),
           digest,
         );
+      if (expected) assert.equal(result.version, expected);
       assert.deepEqual(filesForRun(), files);
       if (!i) {
         const {version, engine} = result;
@@ -297,6 +304,7 @@ export async function repeat(kind, run, files = filesForRun()) {
   log.status = log.failedRounds.length ? "failed" : "passed";
   save();
   for (const pair of result.runs) requireSavings(kind, pair);
+  if (expected) rmSync(join(dir, expected + ".pending"));
   return result;
 }
 export async function verifyDsh(run) {
@@ -307,6 +315,55 @@ export async function verifyDsh(run) {
   for (const kind of Object.keys(names)) await repeat(kind, run, files);
   stageMeasured();
 }
+function measuredRecord(files, platform, kind, selected) {
+  const dir = folder(files, platform, kind);
+  const candidate = candidateId(files);
+  const log = JSON.parse(readFileSync(recordPath(dir, kind, selected)));
+  assert.equal(log.schema, 2);
+  assert.equal(log.candidate, candidate);
+  assert.equal(log.platform, platform);
+  assert.equal(log.kind, kind);
+  assert.equal(
+    log.status,
+    "passed",
+    platform + " " + kind + " did not pass",
+  );
+  assert.equal(log.version, pkg.version);
+  assert.deepEqual(log.files, files);
+  assert.deepEqual(log.failedRounds, []);
+  const result = {...selected, runs:log.runs, median:log.median, candidate,
+    ...(kind === "firefox" ? {unsigned:true} : {})};
+  validateResult(kind, result, candidate, selected.version);
+  assert.ok(!existsSync(join(dir, selected.version + ".pending")), "unfinished DSH run");
+  return result;
+}
+
+const builds = ["0.4.0-alpha.1", "0.4.0-rc.1"];
+const required = { win32: ["web", "desktop", "firefox"], linux: ["web", "firefox"] };
+
+function companionResults(files, environments) {
+  const results = {};
+  for (const [platform, kinds] of Object.entries(required)) {
+    results[platform] = {};
+    for (const kind of kinds) {
+      assert.ok(environments[platform]?.[kind], "Missing " + platform + " " + kind);
+      const current = environments[platform][kind];
+      const other = builds.find(build => build !== current.version);
+      const dir = join(folder(files, platform, kind), other);
+      const records = readdirSync(dir).filter(file => file.endsWith(".json"));
+      assert.equal(records.length, 1, "Missing or ambiguous DSH engine for " + other);
+      const previous = measuredRecord(files, platform, kind, {
+        version: other, engine: records[0].slice(0, -5),
+      });
+      // Retrying a platform must not make the last process select the release build.
+      const [alpha, rc] = current.version === builds[0] ? [current, previous] : [previous, current];
+      environments[platform][kind] = rc;
+      results[platform][kind] = alpha;
+    }
+  }
+  return results;
+}
+
 export function stageMeasured(primary = process.platform) {
   const files = filesForRun(), candidate = candidateId(files), environments = {};
   let version;
@@ -320,23 +377,10 @@ export function stageMeasured(primary = process.platform) {
       if (!existsSync(dir)) continue;
       const selected = JSON.parse(readFileSync(join(dir, "current.json")));
       assert.ok(!selected.status, platform + " " + kind + " did not finish");
-      const log = JSON.parse(readFileSync(recordPath(dir, kind, selected)));
-      assert.equal(log.schema, 2);
-      assert.equal(log.candidate, candidate);
-      assert.equal(log.platform, platform);
-      assert.equal(log.kind, kind);
-      assert.equal(
-        log.status,
-        "passed",
-        platform + " " + kind + " did not pass",
-      );
-      assert.equal(log.version, pkg.version);
-      assert.deepEqual(log.files, files);
-      assert.deepEqual(log.failedRounds, []);
+      const result = measuredRecord(files, platform, kind, selected);
       version ??= selected.version;
-      const result = {...selected, runs:log.runs, median:log.median, candidate,
-        ...(kind === "firefox" ? {unsigned:true} : {})};
-      validateResult(kind, result, candidate, version);
+      if (!builds.includes(version) || !builds.includes(selected.version))
+        assert.equal(selected.version, version);
       results[kind] = result;
     }
     if (Object.keys(results).length) environments[platform] = results;
@@ -350,6 +394,7 @@ export function stageMeasured(primary = process.platform) {
     version: pkg.version,
     platform: primary,
     files,
+    ...(builds.includes(version) ? { companion: companionResults(files, environments) } : {}),
     results: environments[primary],
     environments,
   });

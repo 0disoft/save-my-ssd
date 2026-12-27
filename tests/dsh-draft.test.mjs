@@ -193,3 +193,12 @@ test("a stale storage notification preserves the batch, a changed baseline cance
   assert.deepEqual(writes, []);
   assert.equal(db.has(key), false);
 });
+
+test("a trusted key cannot defer a different single-character append", () => {
+  const { engine, writes } = fixture();
+  engine.save(key, state(seed + "b"), true, "a");
+  assert.equal(engine.pending, false);
+  assert.equal(writes.length, 1);
+  engine.save(key, state(seed + "bc"), true, "c");
+  assert.equal(engine.pending, true);
+});

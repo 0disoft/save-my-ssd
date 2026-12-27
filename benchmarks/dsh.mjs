@@ -1,3 +1,4 @@
+import { cadence, typeAtDeadlines } from "./dsh-cadence.mjs";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { chromium, _electron } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
@@ -310,10 +311,17 @@ function installMeter(factory) {
   const read = Storage.prototype.getItem.bind(localStorage);
   const encoder = new TextEncoder();
   let row, active, lastInput, previous;
-  let plainInput = false;
+  let plainInput = false, start, token, firing;
+  const mark = (event, due) => row.timeline.push([
+    event, +(performance.now() - start).toFixed(2),
+    ...(due == null ? [] : [due]),
+  ]);
   function reset() {
-    previous = lastInput = null;
+    start = performance.now();
+    previous = lastInput = token = null;
+    plainInput = false;
     row = {
+      timeline: [],
       gaps: [],
       idbCalls: 0,
       inputs: 0,
@@ -328,6 +336,12 @@ function installMeter(factory) {
     };
   }
   reset();
+  for (const event of ["pagehide", "visibilitychange", "pointerdown", "blur"]) {
+    window.addEventListener(event, () => mark(event), true);
+  }
+  window.addEventListener("keydown", e => {
+    if (["Enter", "Escape"].includes(e.key) || e.ctrlKey || e.metaKey) mark("boundary");
+  }, true);
   for (const method of ["put", "add", "delete", "clear"]) {
     const original = IDBObjectStore.prototype[method];
     IDBObjectStore.prototype[method] = function (...args) {
@@ -335,7 +349,7 @@ function installMeter(factory) {
       return original.apply(this, args);
     };
   }
-  document.addEventListener(
+  window.addEventListener(
     "input",
     (e) => {
       if (e.target.closest?.("[data-composer-input=true]")) {
@@ -344,8 +358,10 @@ function installMeter(factory) {
           !e.isComposing &&
           e.inputType === "insertText" &&
           e.data?.length === 1;
+        mark(plainInput ? "input" : "other-input");
+        token = e;
         setTimeout(() => {
-          plainInput = false;
+          if (token === e) plainInput = false;
         }, 0);
         row.inputs++;
         if (e.isComposing) row.compositions++;
@@ -376,6 +392,7 @@ function installMeter(factory) {
     }
     active = key;
     if (plainInput) row.sameTaskWrites++;
+    mark("write");
     row.writes++;
     row.setMs.push(end - start);
     if (lastInput !== null) {
@@ -387,9 +404,19 @@ function installMeter(factory) {
   const write = Storage.prototype.setItem;
   const engine = factory?.({
     read: (key) => localStorage.getItem(key),
-    write: (key, value) => write.call(localStorage, key, value),
+    write: (key, value) => {
+      if (!firing) mark("immediate");
+      write.call(localStorage, key, value);
+    },
     now: () => performance.now(),
-    schedule: (fn, ms) => setTimeout(fn, ms),
+    schedule: (fn, ms, reason) => {
+      mark("arm-" + reason, +(performance.now() - start + ms).toFixed(2));
+      return setTimeout(() => {
+        mark("fire-" + reason);
+        firing = true;
+        try { fn(); } finally { firing = false; }
+      }, ms);
+    },
     cancel: (id) => clearTimeout(id),
     onFailure: () => row.failures++,
   });
@@ -402,12 +429,18 @@ function installMeter(factory) {
         typeof value !== "string"
       )
         return write.apply(this, arguments);
+      mark("request");
       engine.bind(key);
       const plain = plainInput;
       plainInput = false;
       engine.save(key, value, plain);
+      if (!engine.pending) mark(plain ? "ineligible" : "non-target");
     };
-    window.addEventListener("pagehide", engine.flush);
+    for (const event of ["pagehide", "blur"]) window.addEventListener(event, engine.flush);
+    for (const event of ["visibilitychange", "pointerdown"]) document.addEventListener(event, engine.flush, true);
+    document.addEventListener("keydown", e => {
+      if (["Enter", "Escape"].includes(e.key) || e.ctrlKey || e.metaKey) engine.flush();
+    }, true);
   }
   window.smsMeter = {
     get pending() {
@@ -570,11 +603,6 @@ async function measure(page, kind, stub, root, enable) {
   } finally {
     gate.resolve();
   }
-  const cadence = {
-    normal: [115],
-    rapid: [15],
-    mixed: [20, 40, 340, 85, 450, 15, 180, 60, 620, 30, 120],
-  };
   for (const size of [1024, 10240, 102400, 1048576]) {
     const base = "x".repeat(size);
     for (const [name, gaps] of Object.entries(cadence)) {
@@ -588,10 +616,7 @@ async function measure(page, kind, stub, root, enable) {
         if (attempt === 2) throw Error("seed mismatch " + size);
       }
       const row = await collect(name + "-" + size, base + marker, async () => {
-        for (let i = 0; i < marker.length; i++) {
-          if (i) await sleep(gaps[(i - 1) % gaps.length]);
-          await page.keyboard.type(marker[i]);
-        }
+        await typeAtDeadlines(marker, gaps, value => page.keyboard.type(value));
       });
       if (installed && size === 1024) assert.equal(row.writes, marker.length);
       if (installed && size > 1024) longDrafts.push(row);
@@ -667,7 +692,7 @@ async function measure(page, kind, stub, root, enable) {
         .getByText("DSH fixture response complete", { exact: true })
         .last()
         .selectText();
-      await page.getByRole("button", { name: "Quote text" }).first().click();
+      await page.getByRole("button", { name: "Quote text" }).first().click({ timeout: 45000 });
       await box.focus();
       await page.keyboard.type("quote");
     },

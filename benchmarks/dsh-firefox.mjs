@@ -1,3 +1,4 @@
+import { cadence, typeAtDeadlines } from "./dsh-cadence.mjs";
 import { openFirefox } from "../tests/firefox.mjs";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -38,7 +39,10 @@ export async function checkFirefox(url, installMeter, asset) {
       true,
     );
     await run("(" + installMeter + ")()");
-    await run(box + ".focus()");
+    await wait(() => run(
+      "(() => { const el = " + box + "; if (!el?.isContentEditable || !el.getClientRects().length) return false;" +
+      "el.focus(); return document.activeElement === el && el.dataset.phase === 'plain'; })()"
+    ), "initial plain editor focus");
     await send("input.performActions", {
       context: page,
       actions: [
@@ -56,7 +60,10 @@ export async function checkFirefox(url, installMeter, asset) {
     await wait(
       () => run("smsMeter.snapshot('x').storedMatch"),
       "initial character not persisted",
-    );
+    ).catch(async error => {
+      const state = await run("JSON.stringify({ ...smsMeter.snapshot('x'), inputs: smsMeter.row.inputs, writes: smsMeter.row.writes })");
+      throw new Error(error.message + " " + state, {cause: error});
+    });
     await run("smsMeter.seedText()");
     await send("browsingContext.reload", { context: page, wait: "complete" });
     await wait(
@@ -203,6 +210,7 @@ export async function checkFirefox(url, installMeter, asset) {
       } = row;
       return {
         name,
+        timeline: row.timeline,
         storedMatch,
         editorMatch,
         failures,
@@ -214,22 +222,14 @@ export async function checkFirefox(url, installMeter, asset) {
       };
     };
     const keys = async (text, gaps) =>
-      send("input.performActions", {
+      typeAtDeadlines(text, gaps, value => send("input.performActions", {
         context: page,
-        actions: [
-          {
-            type: "key",
-            id: "typing",
-            actions: [...text].flatMap((value, i) => [
-              ...(i
-                ? [{ type: "pause", duration: gaps[(i - 1) % gaps.length] }]
-                : []),
-              { type: "keyDown", value },
-              { type: "keyUp", value },
-            ]),
-          },
-        ],
-      });
+        actions: [{
+          type: "key",
+          id: "typing",
+          actions: [{ type: "keyDown", value }, { type: "keyUp", value }],
+        }],
+      }));
     const openPanel = async () => {
       await navigate(context, options.replace("options.html", "popup.html"));
       await check("off");
@@ -318,11 +318,7 @@ export async function checkFirefox(url, installMeter, asset) {
       await replace("'session-marker!'");
       rows.push(await snapshot("session-return", "'session-marker!'"));
       for (const size of [1024, 10240, 102400, 1048576]) {
-        for (const [mode, gaps] of Object.entries({
-          normal: [115],
-          rapid: [15],
-          mixed: [20, 40, 340, 85, 450, 15, 180, 60, 620, 30, 120],
-        })) {
+        for (const [mode, gaps] of Object.entries(cadence)) {
           const seed = "'x'.repeat(" + size + ")";
           await replace(seed);
           await run("smsMeter.reset()");
@@ -332,7 +328,7 @@ export async function checkFirefox(url, installMeter, asset) {
             mode + "-" + size,
             seed + "+'abcdefghijkl'",
           );
-          console.log("Firefox", enabled, row.name, row.writes);
+          console.log("Firefox", enabled, row.name, row.writes, JSON.stringify(row.timeline));
           rows.splice(rows.length - 3, 0, row);
         }
       }

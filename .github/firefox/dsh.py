@@ -107,6 +107,24 @@ def check_result(kind, result, supported, candidate=None):
     return {"version":result["version"], "engine":result["engine"], "median":median, "runs":runs}
 
 
+def companion_results(report, selected, supported, candidate):
+    versions = {"0.4.0-alpha.1", "0.4.0-rc.1"}
+    if "0.4.0-rc.1" not in supported:
+        return {}
+    require(versions.issubset(supported) and selected in versions, "DSH build matrix")
+    other, = versions - {selected}
+    companion = report.get("companion", {})
+    required = {"win32": {"web", "desktop", "firefox"}, "linux": {"web", "firefox"}}
+    require(set(companion) == set(required), "missing companion OS")
+    result = {}
+    for system, kinds in required.items():
+        require(kinds.issubset(report["environments"].get(system, {})), "missing primary target")
+        require(set(companion[system]) == kinds, "missing companion target")
+        result[system] = {kind: check_result(kind, data, [other], candidate)
+                          for kind, data in companion[system].items()}
+    return result
+
+
 def prepare(tag, source, out):
     require(re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+",tag), "tag")
     version = tag[1:]
@@ -142,11 +160,14 @@ def prepare(tag, source, out):
     primary = systems[report["platform"]]
     require(all(isinstance(r,dict) for r in primary.values()) and
             len({r["version"] for r in primary.values()})==1, "incomplete primary measurements")
+    companion = companion_results(report, selected, supported, candidate)
     xpi = out / (base+"-firefox.xpi")
     check_xpi(xpi,version)
     hashes[xpi.name]=digest(xpi)
     table={"tag":tag,"supported":supported,"sha256":hashes,"environments":systems,
            "firefox":"unsigned ZIP measured, signed XPI install checked, DOM composition and Korean keys only","metric":"localStorage request bytes"}
+    if companion:
+        table["companion"] = companion
     (out / (base+"-compatibility.json")).write_text(json.dumps(table,indent=2)+"\n")
     shutil.copyfile(source / name,out / name)
 

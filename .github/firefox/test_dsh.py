@@ -76,6 +76,28 @@ class DshPublication(unittest.TestCase):
         with self.assertRaises(ValueError):
             dsh.check_result("web",result,["0.4.0-alpha.1"])
 
+    def test_companion_requires_every_target_and_matching_artifacts(self):
+        builds = ["0.4.0-alpha.1", "0.4.0-rc.1"]
+        candidate = "a" * 64
+        matrix = {os: {kind: sample(kind) for kind in kinds} for os, kinds in
+                  [("win32", ["web", "desktop", "firefox"]), ("linux", ["web", "firefox"])]}
+        for row in matrix.values():
+            row["firefox"]["unsigned"] = True
+            for result in row.values():
+                result["candidate"] = candidate
+                for run in result["runs"]:
+                    run["candidate"] = candidate
+        report = {"environments": deepcopy(matrix), "companion": matrix}
+        def validate():
+            return dsh.companion_results(report, builds[1], builds, candidate)
+        self.assertEqual(validate()["linux"]["web"]["version"], builds[0])
+        matrix["linux"]["web"]["runs"][0]["candidate"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "candidate"):
+            validate()
+        del matrix["linux"]["web"]
+        with self.assertRaisesRegex(ValueError, "missing companion target"):
+            validate()
+
     @patch("dsh.check_xpi")
     def test_export_links_verified_archives(self, install):
         with tempfile.TemporaryDirectory() as root:
