@@ -1,4 +1,4 @@
-import { id, element, setText } from '../../ui/dom';
+import { id, element, setText, cloneRow } from '../../ui/dom';
 import { consent, dailyPrefix, saveError } from '../../core/history-schema';
 import { size } from '../../core/size';
 import { blockPrefix, blockKey, grant, policies } from '../../core/registry';
@@ -39,28 +39,20 @@ function renderSites() {
   function siteRow(site: typeof sites[number] & { row?: HTMLElement | null }) {
     const { origin } = site;
     if (site.row) return site.row;
-    const row = element('div');
-    row.className = 'site';
-    const name = element('strong');
-    name.textContent = origin;
-    const actions = element('div');
-    actions.className = 'actions';
-    const select = element('select');
-    select.setAttribute('aria-label', origin + labelText('mode'));
+    const row = cloneRow(id('siteRow'));
+    const name = row.querySelector('strong')!;
+    const actions = row.querySelector('div')!;
+    const select = row.querySelector('select')!;
+    const pause = actions.querySelector('button')!;
+    const save = actions.querySelector<HTMLButtonElement>('select + button')!;
     const stored = data[keyFor(site)];
-    if ((stored as {review?: boolean})?.review) {
-      name.append(labelText('changed'));
-    }
-    for (const value of ['adaptive', 'diagnose', 'detailed', 'off'])
-      select.add(new Option(labelText(value), value));
+    const paused = data[pauseKey(site)] === true;
+    name.textContent = origin;
+    if ((stored as {review?: boolean})?.review) name.append(labelText('changed'));
     select.value = savedMode(site, stored);
-    function button(text: string) {
-      const button = element('button');
-      button.textContent = text;
-      button.setAttribute('aria-label', origin + ' ' + text);
-      return button;
-    }
-    const save = button(labelText('apply'));
+    select.ariaLabel = origin + labelText('mode');
+    pause.textContent = paused ? labelText('resume') : labelText('pause');
+    for (const button of [pause, save]) button.ariaLabel = origin + ' ' + button.textContent;
     const { selected, disableChoices } = grantControls(actions, site, stored, select, save, data);
     save.onclick = async () => {
       const grants = selected();
@@ -69,14 +61,11 @@ function renderSites() {
       disableChoices(true);
       try {
         await apply({ type: 'set-mode', origin, mode: select.value, grants });
-        notice(origin + ' · ' + labelText(select.value));
+        notice(origin + ' · ' + select.selectedOptions[0]!.textContent);
         query.focus();
       } catch { error(); }
       finally { select.disabled = save.disabled = false; disableChoices(false); }
     };
-    const paused = data[pauseKey(site)] === true;
-    const pause = button(paused ? labelText('resume') : labelText('pause'));
-    pause.className = 'pause';
     pause.onclick = async () => {
       pause.disabled = true;
       try {
@@ -87,8 +76,6 @@ function renderSites() {
       } catch { error(); pause.disabled = false; }
     };
     if (paused) name.append(labelText('paused'));
-    actions.append(pause, select, save);
-    row.append(name, actions);
     row.onchange = () => { site.row = null; };
     return site.row = row;
   }

@@ -18,7 +18,8 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
   if (!browser.storage?.local || !browser.permissions?.request) return;
   const key = keyFor(site);
   try {
-    const data = await browser.storage.local.get([key, pauseKey(site), ...available(site.origin, import.meta.env.BROWSER).map(p => blockKey(grant(p)))]);
+    const rules = available(site.origin, import.meta.env.BROWSER);
+    const data = await browser.storage.local.get([key, pauseKey(site), ...rules.map(p => blockKey(grant(p)))]);
     const stored = data[key];
     const active = savedMode(site, stored);
     if (disableOnly && active === 'off') return;
@@ -36,26 +37,26 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     mode.value = active;
     const paused = data[pauseKey(site)];
     choices.replaceChildren();
-    const { selected, disableChoices } = grantControls(choices, site, stored, mode, apply, data, disableOnly);
-    title.textContent = labelText('site-settings') + (paused ? labelText('paused') : mode.selectedOptions[0]?.textContent);
-    risk.hidden = !choices.childElementCount;
-    mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.disabled = disableOnly || risk.hidden;
+    const { selected, disableChoices, adaptive: option, choices: inputs } = grantControls(choices, site, stored, mode, apply, data, disableOnly);
+    risk.hidden = !inputs.length;
+    option.disabled = disableOnly || risk.hidden;
     const quick = id('quick');
     const approved = selected().length > 0;
     const adaptive = active === 'adaptive';
     quick.hidden = !!paused || !approval || approved || !(active === 'off' || adaptive) ||
-      choices.childElementCount !== 1 || !choices.querySelector('.new-chat');
+      inputs.length !== 1 || inputs[0]!.className !== 'new-chat';
     quick.onclick = () => {
       if (quick.hidden || mode.disabled) return;
       panel.open = false;
       mode.value = 'adaptive';
       mode.dispatchEvent(new Event('change'));
-      choices.querySelector('input')!.checked = true;
+      inputs[0]!.checked = true;
       apply.disabled = false;
       apply.click();
     };
 
-    if (!paused && adaptive && !approved) title.textContent = labelText('unapproved');
+    title.textContent = labelText('site-settings') + (paused ? labelText('paused') :
+      adaptive && !approved ? labelText('unapproved') : mode.selectedOptions[0]!.textContent);
     for (const mode of ['revoke','mismatch']) {
       const button = id(mode) as HTMLButtonElement;
       button.hidden = !approved;
@@ -90,7 +91,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
           feedback.textContent = labelText('declined');
           return;
         }
-        if (saved !== true) throw Error('Settings unavailable');
+        if (saved !== true) throw Error();
         applied = true;
         feedback.textContent = desired === 'off' ? labelText('disabled') : labelText('nextVisit');
         await refresh();
@@ -102,12 +103,14 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
         if (!applied) apply.disabled = false;
       }
     };
-    if (paused) return 'paused';
-    if (!approval || !selected().includes(approval)) return;
-    if (!await browser.permissions.contains({ origins: [site.pattern] })) return 'denied';
+    if (paused) return 'resume-site';
+    if (!approval) return rules.length ? 'draft-scope' : 'unsupported';
+    if (!selected().includes(approval)) return adaptive ? 'select-rule' : undefined;
+    if (!await browser.permissions.contains({ origins: [site.pattern] })) return 'check-access';
     if (feedback.textContent === labelText('nextVisit')) feedback.textContent = '';
     return 'saved';
   } catch {
     panel.hidden = true;
+    return 'check-access';
   }
 }

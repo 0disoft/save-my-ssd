@@ -2,9 +2,28 @@ import { readFileSync } from 'node:fs';
 import { labels, compileLabels } from './scripts/labels.mjs';
 import { compact } from './scripts/compact.mjs';
 import { build } from 'rolldown';
-import { minifySync } from 'rolldown/utils';
+import { minifySync, parseSync, Visitor } from 'rolldown/utils';
 import { defineConfig } from 'wxt';
 import { dshStates } from './ui/dsh-state';
+
+// Fold constants before collecting repeated property strings. Minification can
+// join a quoted key to 'in'. Keep a token boundary if compact replaces the key
+// with an identifier. Preserve the names of functions used by executeScript.
+function compactChunk(code: string) {
+  const result = minifySync('chunk.js', code, {module: true, mangle: false});
+  if (result.errors.length) throw result.errors[0];
+  let source = result.code;
+  const boundaries: number[] = [];
+  new Visitor({
+    BinaryExpression({ operator, left }) {
+      if ((operator === 'in' || operator === 'instanceof') && source.startsWith(operator, left.end))
+        boundaries.push(left.end);
+    },
+  }).visit(parseSync('chunk.js', source).program);
+  for (const i of boundaries.sort((a, b) => b - a))
+    source = source.slice(0, i) + ' ' + source.slice(i);
+  return compact(source);
+}
 
 const preview=process.env.SMS_DRAFT_PREVIEW==='1';
 const generated=preview?'.generated/preview-':'.generated/';
@@ -122,7 +141,7 @@ export default defineConfig({
       name: 'share-property-strings',
       apply: 'build',
       enforce: 'post',
-      renderChunk: { order: 'post', handler(code) { return compact(code); } },
+      renderChunk: { order: 'post', handler: compactChunk },
     }],
   }),
   manifest: ({ browser }) => ({

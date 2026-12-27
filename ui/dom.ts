@@ -5,3 +5,7 @@ export function setText(name: string, value: string | null) {
   const node = id(name);
   if (node.textContent !== value) node.textContent = value;
 }
+
+export function cloneRow(template: HTMLElement) {
+  return (template as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+}

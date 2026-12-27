@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {pkg} from '../scripts/sources.mjs';
 import assert from 'node:assert/strict';
 import {bindings,grant,pairedRoute,previewCatalog,selectRelease,geminiCandidate} from '../core/catalog.ts';
 import {evidenceTable} from '../scripts/review-matrix.mjs';
@@ -24,7 +25,7 @@ test('paired identity replaces only legacy, with no inherited approval or execut
 
 function dossier(route=pairedRoute){
   const runtime=fingerprint(route);
-  const review={archive:'a'.repeat(64),version:'1.88.0',fingerprint:runtime};
+  const review={archive:'a'.repeat(64),version:pkg.version,fingerprint:runtime};
   const clean={trials:1,mismatches:0};
   const builds=route.signatures.map(rule=>{
     const signature=signatureId(rule),build=buildId(runtime,signature);

@@ -37,7 +37,7 @@
         <p id="remember-scope" data-en="Remember only this port and build. Browser access covers all ports on this host.">현재 포트와 빌드만 기억합니다. 브라우저 권한은 이 호스트의 모든 포트에 부여됩니다.</p>
         <button type="button" aria-describedby="remember-scope" class="remember" hidden><span data-en="Remember this address">이 주소에서 기억</span><span data-en="Forget this address">이 주소 기억 해제</span></button>
       </div>
-      <p id="pilot-status" hidden></p>
+      <p id="pilot-status" role="status" hidden></p>
       <details id="timers"><summary data-en="Draft activity">초안 저장 내역</summary>
         <p data-en="A confirmed write does not measure savings.">저장 확인은 절감량을 뜻하지 않습니다.</p>
         <dl id="pilot-counts" hidden>
@@ -153,7 +153,7 @@
         <button id="apply" type="button" data-en="Apply">적용</button>
       </div>
       <p id="adaptive-hint" data-en="Check a rule to adjust draft timing during repeated typing. Otherwise light monitoring only.">아래 항목을 체크해야 저장 간격을 조정합니다. 체크하지 않으면 경량 진단만 합니다.</p>
-      <p id="no-rules" data-en="No available rule for this site. Light monitoring only.">이 사이트에 적용할 조정 규칙이 없어 경량 진단만 합니다.</p>
+      <p id="no-rules" data-en="No draft timing rule is available for this site.">이 사이트에서는 초안 저장 간격을 조정할 수 없습니다.</p>
       <p id="monitor-hint" data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
       <div id="grants"></div>
       <button hidden id="mismatch" data-en="Draft mismatch · Lock timing">초안 불일치 · 조정 잠금</button>
@@ -198,11 +198,14 @@
   </div>
   <script type="module" src="./main.ts"></script>
   <template id="labels">
+    <span id="text-adaptive" data-ko="자동 최적화" data-en="Adaptive"></span>
     <span id="text-experimental" data-ko="자동 최적화 (실험)" data-en="Adaptive (experimental)"></span>
     <span id="text-experiment-rule" data-ko="실험 · 새 채팅 초안 300–900ms" data-en="Experimental · new drafts 300–900 ms"></span>
     <span id="text-new-rule" data-ko="새 채팅 초안 간격 조정" data-en="New chat draft timing"></span>
     <span id="text-chat-rule" data-ko="기존 대화 초안 간격 조정" data-en="Existing chat draft timing"></span>
-    <span id="text-check-access" data-ko="사이트 권한과 조정 승인을 확인하세요." data-en="Check site access and timing approval."></span>
+    <span id="text-missing-api" data-ko="초안 저장소에 접근할 수 없습니다. 사이트 저장 권한을 확인하세요." data-en="Draft storage unavailable. Check site storage permissions."></span>
+    <span id="text-select-rule" data-ko="자동 조정이 꺼져 있습니다. 사이트 설정에서 초안 규칙을 체크하고 적용하세요." data-en="Timing is off. Select a draft rule in Site settings and apply."></span>
+    <span id="text-check-access" data-ko="사이트 권한을 확인한 뒤 다시 시도하세요." data-en="Check site access and retry."></span>
     <span id="text-resume-site" data-ko="설정에서 이 사이트의 일시 중지를 해제하세요." data-en="Resume this site in settings."></span>
     <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
     <span id="text-details" data-ko="저장소별 상세 내역" data-en="Storage details"></span>
@@ -219,7 +222,7 @@
     <span id="text-action-series" data-ko="간격별 후보량 비교" data-en="Compare intervals"></span>
     <span id="text-why-series" data-ko="300ms 안에 같은 대상에 연속 저장했어요. 표의 추가량은 직전 간격과의 차이입니다." data-en="Consecutive writes targeted the same destination within 300 ms. Extra bytes are relative to the previous interval."></span>
     <span id="text-action-timing" data-ko="초안 간격 조정 검토" data-en="Review draft timing"></span>
-    <span id="text-why-timing" data-ko="초안 저장이 3회 이상 완료됐어요. 관측 종료 후 실험 항목을 확인하세요. 강제 종료 시 최근 입력을 잃을 수 있어요." data-en="At least three draft saves completed. Review the experiment after monitoring stops. A crash may lose recent edits."></span>
+    <span id="text-why-timing" data-ko="초안 저장이 3회 이상 완료됐어요. 사이트 설정에서 초안 규칙을 확인하세요. 강제 종료 시 최근 입력을 잃을 수 있어요." data-en="At least three draft saves completed. Review draft rules in Site settings. A crash may lose recent edits."></span>
     <span id="text-action-compare" data-ko="동일 값 비교 방법" data-en="How to check duplicates"></span>
     <span id="text-why-compare" data-ko="같은 대상에 3회 이상 반복 저장했어요. 관측을 멈춘 뒤 관측 옵션에서 동일 값 비교를 선택하고 다시 시작하세요." data-en="Web Storage recorded at least three repeat writes. Stop monitoring, select duplicate checks under Monitoring options, then restart."></span>
     <span id="text-action-light" data-ko="경량 진단 검토" data-en="Review light mode"></span>
@@ -255,9 +258,8 @@
     <span id="text-main-document" data-ko="최상위 문서" data-en="Main document"></span>
     <span id="text-incomplete" data-ko="관측 일부 누락 가능" data-en="Monitoring incomplete"></span>
     <span id="text-unchecked" data-ko="동일 값 비교 꺼짐" data-en="Duplicate check off"></span>
-    <span id="text-reviewed" data-ko=" · 확인일 " data-en=" · Checked "></span>
-    <span id="text-draft-scope" data-ko="Chrome 기본 새 채팅에서 조정을 켤 수 있습니다." data-en="Open a new default chat in Chrome to adjust timing."></span>
-    <span id="text-unsupported" data-ko="이 환경은 조정 미지원" data-en="Timing unavailable here"></span>
+    <span id="text-draft-scope" data-ko="이 페이지에서는 조정 미지원 · Chrome 기본 새 채팅을 열어 주세요." data-en="Timing unavailable on this page. Open a new default chat in Chrome."></span>
+    <span id="text-unsupported" data-ko="조정 미지원 · 이 환경에서는 진단만 사용할 수 있습니다." data-en="Monitoring only in this environment."></span>
     <span id="text-unavailable" data-ko="확인 불가" data-en="Unavailable"></span>
     <span id="text-stop-monitoring" data-ko="관측 중지" data-en="Stop monitoring"></span>
     <span id="text-start-monitoring" data-ko="관측 시작" data-en="Start monitoring"></span>
@@ -271,7 +273,7 @@
     <span id="text-stopped" data-ko="종료" data-en="Stopped"></span>
     <span id="text-retry" data-ko="다시 확인" data-en="Retry"></span>
     <span id="text-current-tab" data-ko="현재 탭" data-en="Current tab"></span>
-    <span id="text-policy" data-ko="정책 " data-en="Policy "></span>
+    <span id="text-policy" data-ko="정책 {0} · 확인일 {1}" data-en="Policy {0} · Checked {1}"></span>
     <span id="text-detected" data-ko="확인됨" data-en="Detected"></span>
     <span id="text-paused" data-ko="일시 중지" data-en="Paused"></span>
     <span id="text-measurements" data-ko="직접 계산 {0} · 추정 {1} · 미산출 {2}" data-en="Exact {0} · Estimated {1} · Unknown {2}"></span>

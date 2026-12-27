@@ -6,9 +6,13 @@ export function labels(html) {
   const document = parseDocument(html);
   const template = DomUtils.getElementById('labels',document.children);
   if (template?.name !== 'template') throw Error('Missing label template');
+  const seen = new Map();
   const keys = template.children.filter(node=>node.type==='tag').map(node=>{
     const {id,'data-ko':ko,'data-en':en}=node.attribs;
     if (!id?.startsWith('text-') || !ko || en == null) throw Error('Invalid label '+id);
+    const pair = JSON.stringify([ko,en]);
+    if (seen.has(pair)) throw Error('Duplicate translations '+seen.get(pair)+' and '+id);
+    seen.set(pair,id);
     return id.slice(5);
   });
   if (!keys.length || new Set(keys).size !== keys.length) throw Error('Invalid label list');

@@ -82,3 +82,17 @@ for (const dir of ['popup', 'options']) {
     }
   });
 }
+
+test('documented automatic draft support matches the packaged routes', async () => {
+  const readme = await readFile('README.md','utf8');
+  const groups = packageGroups();
+  for (const browser of ['Chrome','Firefox']) {
+    const modes = ['https://chatgpt.com','https://gemini.google.com'].map(origin => {
+      const group = groups.find(g => g.origin === origin && g.browser === browser.toLowerCase());
+      if (!group) return '진단 전용';
+      assert.ok(group.items.every(i => i.policy.scope === 'new-chat' && i.signatures.length));
+      return group.items.some(i => i.policy.experimental) ? '실험' : '정식';
+    });
+    assert.ok(readme.includes('| ' + browser + ' | ' + modes.join(' | ') + ' | 진단 전용 |'));
+  }
+});

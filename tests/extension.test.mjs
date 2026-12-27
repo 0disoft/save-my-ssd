@@ -1,3 +1,4 @@
+import { timingNotice } from '../ui/timing.ts';
 import { openPopup } from './chromium.mjs';
 import { observe } from '../core/observer.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
@@ -83,7 +84,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
     window.tab = { id: 1, url: 'https://claude.ai/new' };
     window.calls = 0;
     window.browser = {
-      runtime: { id: 'mock', getManifest: () => ({ version: '1.88.0' }) },
+      runtime: { id: 'mock', getManifest: () => ({ version: '1.89.0' }) },
       storage: { local: { get: async () => ({}) } },
       permissions: { request: async options => { window.requested = options.origins; return false; } },
       tabs: { query: async () => [window.tab] },
@@ -896,4 +897,23 @@ test('saved approval without site permission cannot claim automatic adjustment',
   assert.match(paused, /중단/);
   assert.match(paused, /일시 중지를 해제/);
   assert.doesNotMatch(paused, /조정 중|조정 허용됨|새 채팅 자동 조정 허용/);
+});
+
+test('timing notices distinguish next visit, live state and recovery actions', () => {
+  const active = {running:true, pilot:{state:'active',reason:null}};
+  const paused = {...active, pilot:{state:'paused',reason:'assets'}};
+  for (const [selection,lock,missing,stats,expected] of [
+    ['unsupported',false,false,null,'unsupported'],
+    ['draft-scope',false,false,null,'draft-scope'],
+    ['select-rule',false,false,null,'select-rule'],
+    ['saved',false,false,null,undefined],
+    ['saved',false,false,{running:true,pilot:{state:'off'}},'nextVisit'],
+    ['saved',false,false,active,undefined],
+    ['select-rule',false,false,active,undefined],
+    ['check-access',false,false,active,'check-access'],
+    ['resume-site',false,false,active,'resume-site'],
+    ['saved',true,true,active,'locked'],
+    ['saved',false,true,null,'missing-api'],
+    ['saved',false,false,paused,undefined],
+  ]) assert.equal(timingNotice(selection,lock,missing,stats),expected,selection);
 });

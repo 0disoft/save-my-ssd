@@ -209,6 +209,23 @@
     </details>
   </dialog>
   <script type="module" src="./main.ts"></script>
+  <template id="siteRow">
+    <div class="site">
+      <strong></strong>
+      <div class="actions">
+        <button class="pause"></button>
+        <select>
+          <option value="adaptive" data-en="Adaptive">자동 최적화</option>
+          <option value="diagnose" data-en="Monitor · Light">자동 진단 · 경량</option>
+          <option value="detailed" data-en="Monitor · Detailed">자동 진단 · 상세</option>
+          <option value="off" data-en="Disable and release access">끄고 권한 반납</option>
+        </select>
+        <button data-en="Apply">적용</button>
+        <small class="rule-note" data-en="Select a rule and apply to adjust saves. Without a rule, only light monitoring runs.">초안 규칙을 체크하고 적용하세요. 선택하지 않으면 경량 진단만 실행합니다.</small>
+        <small class="scope-note" data-en="No draft timing rule is available. Only light monitoring runs in this mode.">사용 가능한 초안 규칙이 없어 이 모드에서는 경량 진단만 실행합니다.</small>
+      </div>
+    </div>
+  </template>
   <template id="rankRow">
     <div class="rank">
       <button class="inspect" aria-haspopup="dialog"><strong></strong></button>
@@ -217,6 +234,7 @@
     </div>
   </template>
   <template id="labels">
+    <span id="text-adaptive" data-ko="자동 최적화" data-en="Adaptive"></span>
     <span id="text-experimental" data-ko="자동 최적화 (실험)" data-en="Adaptive (experimental)"></span>
     <span id="text-experiment-rule" data-ko="실험 · 새 채팅 초안 300–900ms" data-en="Experimental · new drafts 300–900 ms"></span>
     <span id="text-new-rule" data-ko="새 채팅 초안 간격 조정" data-en="New chat draft timing"></span>
@@ -231,10 +249,6 @@
     <span id="text-no-matches" data-ko="일치하는 사이트가 없습니다." data-en="No matches."></span>
     <span id="text-addSite" data-ko="원하는 사이트에서 확장 팝업을 열어 자동 실행을 켜세요." data-en="Open the extension popup on a site to enable automatic monitoring."></span>
     <span id="text-changed" data-ko=" · 정책 변경으로 진단만 실행" data-en=" · Policy changed, monitoring only"></span>
-    <span id="text-adaptive" data-ko="자동 최적화" data-en="Adaptive"></span>
-    <span id="text-diagnose" data-ko="자동 진단 · 경량" data-en="Monitor · Light"></span>
-    <span id="text-detailed" data-ko="자동 진단 · 상세" data-en="Monitor · Detailed"></span>
-    <span id="text-off" data-ko="끄고 권한 반납" data-en="Disable and release access"></span>
     <span id="text-risk" data-ko="새 채팅의 초안 저장 예약이 최대 1초로 늘어납니다. 강제 종료 시 최근 입력을 잃을 수 있습니다. 적용할까요?" data-en="Draft saves may be delayed to one second in new chats. A crash could lose recent edits. Apply?"></span>
     <span id="text-resumeHint" data-ko=" · 다음 방문부터 재개합니다." data-en=" · Resumes on next visit."></span>
     <span id="text-pauseHint" data-ko=" · 권한을 유지하고 자동 실행을 일시 중지했습니다." data-en=" · Paused. Permission retained."></span>
@@ -258,7 +272,6 @@
     <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
     <span id="text-required" data-ko=" · 같은 날 비슷한 조건으로 모드별 3회 이상 관측하면 수치가 표시됩니다." data-en=" · Rates appear after at least 3 same-day matches per mode."></span>
     <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>
-    <span id="text-apply" data-ko="적용" data-en="Apply"></span>
     <span id="text-resume" data-ko="재개" data-en="Resume"></span>
     <span id="text-pause" data-ko="일시 중지" data-en="Pause"></span>
     <span id="text-exclude" data-ko="기록 제외" data-en="Exclude"></span>

@@ -13,7 +13,8 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
   const initial = approvals(site, stored, engine);
   const rules = available(site.origin, engine);
   const experimental = hasExperiment && rules.some(p => p.experimental);
-  if (experimental) mode.querySelector<HTMLOptionElement>('[value=adaptive]')!.textContent = labelText('experimental');
+  const adaptive = mode.querySelector<HTMLOptionElement>('[value=adaptive]')!;
+  if (hasExperiment) adaptive.textContent = labelText(experimental ? 'experimental' : 'adaptive');
   const choices = !__HAS_SITE_ADAPTERS__ ? [] : rules.filter(p => !data[blockKey(grant(p))]).map(p => {
     const label = element('label');
     const input = element('input');
@@ -43,5 +44,5 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
     refresh();
   };
   refresh();
-  return { selected, disableChoices };
+  return { selected, disableChoices, adaptive, choices };
 }

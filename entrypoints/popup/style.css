@@ -31,7 +31,7 @@ section:has(#status:is([data-phase=stop],[data-state=safe],[data-state=stopped],
 section:has(#status:is([data-phase=stop],[data-state=safe],[data-state=stopped],[data-state=limited],[data-state=denied],[data-state=blocked])) #phase { color:var(--red) }
 section:has(#status:is([data-state=checking],[data-state=unsupported],[data-state=changed],[data-state=unavailable])) #phase,
 section:has(#dsh-web:not([hidden])) :is(#phase,#message,#status[data-state=ready]),
-section:has(#pilot-status:not([hidden])) #message,
+section:has(#pilot-status:not([hidden])):has(#status[data-state=ready]) #message,
 section:has(#safety:not([hidden])) #message { display:none }
 section:has(#pilot-status:not([hidden])) #source { display:none }
 #status:is([data-state=limited],[data-state=safe],[data-state=denied],[data-state=blocked]),

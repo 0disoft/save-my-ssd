@@ -1,4 +1,4 @@
-import { id, element, setText } from '../../ui/dom';
+import { id, element, setText, cloneRow } from '../../ui/dom';
 import { activity } from '../../core/activity';
 import { renderQuality } from './quality';
 import { readDaily, sessionId } from '../../core/daily';
@@ -53,7 +53,7 @@ function button(host: string, action: 'delete' | 'exclude' | 'allow') {
   b.className = action === 'delete' ? 'danger' : 'secondary';
   b.textContent = action === 'delete' ? labelText('delete-history') :
     action === 'exclude' ? labelText('exclude') : labelText('allow');
-  b.setAttribute('aria-label', host + ' ' + b.textContent);
+  b.ariaLabel = host + ' ' + b.textContent;
   b.onclick = () => manage(host, action);
   return b;
 }
@@ -219,7 +219,7 @@ export function renderHistory() {
   const top = Math.max(1, ranking[0]?.value ?? 0);
   sync(id('ranking'), slice('rank', ranking, 8).map(({ host, value }) => ({
     key: [host, mode, value, top].join('/'), build: () => {
-      const div = (id('rankRow') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+      const div = cloneRow(id('rankRow'));
       div.querySelector('strong')!.textContent = host;
       const meter = div.querySelector('meter')!;
       meter.max = top;
@@ -227,7 +227,7 @@ export function renderHistory() {
       const amount = div.querySelector('b')!;
       amount.textContent = value === null ? '—' : mode === 'repeat' ? number(value) + '%' :
         mode === 'idle' ? number(value) : size(value) + (mode === 'hour' ? labelText('perHour') : '');
-      div.querySelector('summary')!.setAttribute('aria-label', host + labelText('actions'));
+      div.querySelector('summary')!.ariaLabel = host + labelText('actions');
       div.querySelector('details div')!.append(button(host, 'delete'), button(host, 'exclude'));
       return div;
     },

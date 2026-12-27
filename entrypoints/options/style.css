@@ -295,3 +295,9 @@ dialog dd { font-size:18px }
  .site .actions select {grid-column:1/-1}
  .site .actions button {grid-row:3}
 }
+
+.site .actions small { grid-column:1/-1; color:var(--muted); line-height:1.6 }
+.site:not(:has([value=adaptive]:checked)) small,
+.site:has(input:checked) small,
+.site:has(input) .scope-note,
+.site:not(:has(input)) .rule-note { display:none }

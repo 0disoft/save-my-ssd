@@ -23,7 +23,7 @@ test('Gemini experiment uses preview signatures but never shares consent or stab
   assert.deepEqual(packageGroups().filter(g=>g.items.some(i=>i.channel==='preview')),[experiment]);
 });
 
-test('Chrome requires explicit experimental consent, arms Gemini only on new chats and honors revocation',{timeout:30000},async t=>{
+async function grantedPopup(t, prepare) {
   const dir=await mkdtemp(join(tmpdir(),'sms-gemini-optin-'));
   let close;
   t.after(async()=>{try{await close?.()}finally{await rm(dir,{recursive:true,force:true,maxRetries:5})}});
@@ -33,10 +33,14 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
   assert.equal(manifest.host_permissions,undefined);
   manifest.host_permissions=[origin+'/*'];
   await writeFile(path,JSON.stringify(manifest));
-  const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},async p=>{
+  return openPopup({after:f=>{close=f}},prepare,dir);
+}
+
+test('Chrome requires explicit experimental consent, arms Gemini only on new chats and honors revocation',{timeout:30000},async t=>{
+  const {page,evaluatePopup}=await grantedPopup(t,async p=>{
     await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
     await p.goto(origin+'/app?hl=ko');
-  },dir);
+  });
   await evaluatePopup('');
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
   await evaluatePopup(`
@@ -75,3 +79,30 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
   await visit('/app');
   assert.equal((await snapshot()).state,'off');
 });
+
+for (const language of ['ko','en']) {
+  test('Gemini distinguishes unchecked adaptive monitoring from timing in ' + language, async t => {
+    const {evaluatePopup} = await grantedPopup(t, async (page, ctx, optionsUrl) => {
+      const options = await ctx.newPage();
+      await options.goto(optionsUrl);
+      await options.locator('#sites p').waitFor();
+      await options.evaluate(language => chrome.storage.local.set({
+        language, 'auto:https://gemini.google.com': { monitoring:'adaptive', timing:2, grants:[] },
+      }), language);
+      await options.reload();
+      const row = options.locator('#sites .site');
+      await row.locator('.rule-note').waitFor();
+      assert.match(await row.locator('.rule-note').innerText(), language === 'ko' ? /경량 진단/ : /light monitoring/);
+      assert.equal(await row.locator('button:not(.pause)').innerText(), language === 'ko' ? '적용' : 'Apply');
+      await row.locator('input').check();
+      assert.equal(await row.locator('.rule-note').isVisible(), false);
+      await options.close();
+      await page.route('**/*', r => r.fulfill({contentType:'text/html', body:'<textarea></textarea>'}));
+      await page.goto(origin + '/app');
+    });
+    const text = await evaluatePopup('');
+    assert.match(text, language === 'ko' ? /초안 규칙을 체크/ : /Select a draft rule/);
+    assert.match(text, language === 'ko' ? /조정 승인 없음/ : /Timing off/);
+    assert.doesNotMatch(text, /조정 허용됨|검증한 스크립트|Timing allowed|Script version differs/);
+  });
+}

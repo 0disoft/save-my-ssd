@@ -1,5 +1,5 @@
 import { hasExperiment } from '../../core/catalog';
-import { timingLabel } from '../../ui/timing';
+import { timingLabel, timingNotice } from '../../ui/timing';
 import { id, setText } from '../../ui/dom';
 import { checkTab, inspectAPIs } from '../../readiness';
 import { names, type Host } from '../../sites';
@@ -125,7 +125,7 @@ function renderMetrics(stats: Snapshot, eligible: boolean, stopped: boolean) {
   const label = !stopped && eligible && timingLabel(stats);
   if (label) {
     id('status').dataset.phase = label === 'timing' ? 'active' : 'wait';
-    setText('status', label === 'timing' ? labelText(label, pilot.pending) : labelText(label));
+    setText('status', labelText(label, pilot.pending));
   }
 }
 
@@ -172,8 +172,7 @@ async function refresh(command: Command = 'read') {
     const key = approval && blockKey(approval);
     const locked = key && (await browser.storage.local.get(key))[key];
     const eligible = !!policy && !locked && result.apis[policy.storage??'indexedDB'];
-    setText('review', policy ? labelText('policy') + policy.revision +
-      labelText('reviewed') + policy.reviewed : '');
+    setText('review', policy ? labelText('policy', policy.revision, policy.reviewed) : '');
     const stats = starting
       ? await browser.runtime.sendMessage({ type: 'manual-start', tabId: tab.id, origin: site.origin, command, approval: eligible && optimize.checked ? approval : null })
       : (await browser.scripting.executeScript({
@@ -191,8 +190,8 @@ async function refresh(command: Command = 'read') {
     if (command !== 'read' && (!stats || stats.running !== (command !== 'stop'))) return status('denied');
     selected = { id: tab.id, url: tab.url };
     running = stats?.running ?? false;
-    const stopped = !!locked || saved === 'paused' || saved === 'denied' ||
-      !!(eligible && stats?.automatic && !saved && stats.pilot.state !== 'off');
+    const stopped = !!locked || saved === 'resume-site' || saved === 'check-access' ||
+      !!(eligible && stats?.automatic && saved !== 'saved' && stats.pilot.state !== 'off');
     if (stats) renderMetrics(stats, eligible, stopped);
     else {
       for (const [api, ok] of Object.entries(result.apis)) {
@@ -203,11 +202,10 @@ async function refresh(command: Command = 'read') {
       status(saved === 'saved' ? 'saved' : result.state);
     }
     if (stopped) id('status').dataset.phase = 'stop';
-    if (!eligible || stopped) {
+    const notice = timingNotice(saved, !!locked, !!policy && !eligible, stats);
+    if (notice) {
       id('pilot-status').hidden = false;
-      setText('pilot-status', locked ? id('reason-locked').textContent :
-        saved === 'paused' ? labelText('resume-site') : stopped ? labelText('check-access') :
-        known === 'chatgpt.com' && !policy ? labelText('draft-scope') : labelText('unsupported'));
+      setText('pilot-status', notice === 'locked' ? id('reason-locked').textContent : labelText(notice));
     }
     toggle.hidden = !running && result.state === 'blocked';
     id('options').hidden = toggle.hidden || running;
