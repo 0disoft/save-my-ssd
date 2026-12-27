@@ -37,7 +37,7 @@ function requireSavings(kind, result) {
   assert.equal(result.checks, kind === "firefox" ? 15 : cases.length);
   if (kind === "firefox") checkToggle(result.toggle);
   assert.ok(Object.hasOwn(dshBuilds, result.version));
-  assert.ok(typeof result.engine === "string" && result.engine);
+  checkEngine(kind, result.engine);
   assert.deepEqual(Object.keys(result.patterns).sort(), [...modes].sort());
   for (const mode of modes) {
     const { before, after, samples } = result.patterns[mode];
@@ -54,15 +54,23 @@ function requireSavings(kind, result) {
       if (s.size === 1024) assert.ok(s.writes === 12 && s.after === s.before);
       else assert.ok(s.writes < 12 && s.after < s.before);
     }
-    for (const field of ["before", "after"])
+    for (const field of ["before", "after"]) {
+      assert.ok(Number.isSafeInteger(result.patterns[mode][field]));
       assert.equal(
         result.patterns[mode][field],
         samples.slice(1).reduce((sum, s) => sum + s[field], 0),
       );
+    }
     assert.ok(after * 4 <= before, kind + " " + mode + " reduction below 75%");
   }
 }
+function checkEngine(kind, engine) {
+  assert.ok(Object.hasOwn(names, kind));
+  assert.equal(typeof engine, "string");
+  assert.match(engine, kind === "firefox" ? /^Firefox [0-9]+(?:[.][0-9]+)*$/ : /^[0-9]+(?:[.][0-9]+)*$/);
+}
 function checkToggle({ control, active, restored }) {
+  assert.ok([control.bytes, active.bytes, active.writes].every(Number.isSafeInteger));
   assert.equal(control.writes, 12);
   assert.equal(restored.writes, 12);
   assert.ok(
@@ -180,13 +188,46 @@ function filesForRun() {
     ]),
   );
 }
+// The same three archives must accompany each result, including secondary OS runs.
+export function candidateId(files) {
+  assert.deepEqual(Object.keys(files).sort(), Object.keys(names).sort());
+  return hash(["web", "firefox", "desktop"].map(kind => {
+    assert.match(files[kind].sha256, /^[a-f0-9]{64}$/);
+    return files[kind].sha256;
+  }).join(":"));
+}
+function folder(files, platform, kind) {
+  assert.ok(Object.hasOwn(names, kind));
+  return join(target, "measurements", candidateId(files), platform, kind);
+}
+function recordPath(dir, kind, {version, engine}) {
+  assert.ok(typeof version === "string" && Object.hasOwn(dshBuilds, version));
+  checkEngine(kind, engine);
+  return join(dir, version, engine + ".json");
+}
+export function validateResult(kind, result, candidate, version) {
+  assert.equal(result.candidate, candidate);
+  assert.equal(result.version, version);
+  assert.equal(result.runs.length, 3);
+  for (const pair of result.runs) {
+    assert.equal(pair.candidate, candidate);
+    requireSavings(kind, pair);
+  }
+  assert.deepEqual(result, {...aggregate(kind, result.runs), candidate});
+}
+
 export async function repeat(kind, run, files = filesForRun()) {
   mkdirSync(target, { recursive: true });
   rmSync(join(target, "report.json"), { force: true });
   rmSync(join(target, base + "-dsh.json"), { force: true });
-  const path = join(target, process.platform + "-" + kind + ".json");
-  if (existsSync(path)) renameSync(path, path + "." + Date.now() + ".previous");
+  const dir = folder(files, process.platform, kind);
+  mkdirSync(dir, { recursive:true });
+  const pointer = join(dir, "current.json");
+  // Invalidate the old success before the first process starts, even if it never reports an engine.
+  let path = pointer;
   const log = {
+    schema: 2,
+    candidate: candidateId(files),
     platform: process.platform,
     version: pkg.version,
     files,
@@ -224,7 +265,17 @@ export async function repeat(kind, run, files = filesForRun()) {
           digest,
         );
       assert.deepEqual(filesForRun(), files);
-      log.runs.push(result);
+      if (!i) {
+        const {version, engine} = result;
+        path = recordPath(dir, kind, result);
+        mkdirSync(join(dir, version), {recursive:true});
+        if (existsSync(path)) renameSync(path, path + "." + Date.now() + ".previous");
+        writeFileSync(pointer, JSON.stringify({version, engine}));
+      } else {
+        assert.equal(result.version, log.runs[0].version);
+        assert.equal(result.engine, log.runs[0].engine);
+      }
+      log.runs.push({...result, candidate:log.candidate});
       save();
     } catch (e) {
       log.status = "failed";
@@ -257,17 +308,21 @@ export async function verifyDsh(run) {
   stageMeasured();
 }
 export function stageMeasured(primary = process.platform) {
-  const files = filesForRun(),
-    environments = {};
+  const files = filesForRun(), candidate = candidateId(files), environments = {};
+  let version;
   assert.ok(["linux", "win32"].includes(primary));
   rmSync(join(target, "report.json"), { force: true });
   rmSync(join(target, base + "-dsh.json"), { force: true });
   for (const platform of ["win32", "linux"]) {
     const results = {};
     for (const kind of Object.keys(names)) {
-      const path = join(target, platform + "-" + kind + ".json");
-      if (!existsSync(path)) continue;
-      const log = JSON.parse(readFileSync(path));
+      const dir = folder(files, platform, kind);
+      if (!existsSync(dir)) continue;
+      const selected = JSON.parse(readFileSync(join(dir, "current.json")));
+      assert.ok(!selected.status, platform + " " + kind + " did not finish");
+      const log = JSON.parse(readFileSync(recordPath(dir, kind, selected)));
+      assert.equal(log.schema, 2);
+      assert.equal(log.candidate, candidate);
       assert.equal(log.platform, platform);
       assert.equal(log.kind, kind);
       assert.equal(
@@ -277,10 +332,12 @@ export function stageMeasured(primary = process.platform) {
       );
       assert.equal(log.version, pkg.version);
       assert.deepEqual(log.files, files);
-      for (const pair of log.runs) requireSavings(kind, pair);
       assert.deepEqual(log.failedRounds, []);
-      results[kind] = aggregate(kind, log.runs);
-      assert.deepEqual(log.median, results[kind].median);
+      version ??= selected.version;
+      const result = {...selected, runs:log.runs, median:log.median, candidate,
+        ...(kind === "firefox" ? {unsigned:true} : {})};
+      validateResult(kind, result, candidate, version);
+      results[kind] = result;
     }
     if (Object.keys(results).length) environments[platform] = results;
   }
@@ -289,6 +346,7 @@ export function stageMeasured(primary = process.platform) {
     "Missing primary measurements",
   );
   stageDsh({
+    schema: 2, candidate,
     version: pkg.version,
     platform: primary,
     files,

@@ -99,3 +99,10 @@ export function host(kind, stub) {
     },
   };
 }
+
+// Cold starts on rc.1 can still be loading plugins after the first window appears.
+export async function desktopReady(app) {
+  const page = await app.firstWindow({timeout:45000});
+  await page.locator("[data-composer-input=true]").waitFor({timeout:90000});
+  return page;
+}

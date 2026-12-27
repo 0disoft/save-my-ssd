@@ -14,7 +14,7 @@ import { base, hash, pkg } from "../scripts/sources.mjs";
 const requestedInstall = process.argv.includes("--installed");
 const release = process.argv.includes("--release");
 const trial = process.argv.includes("--trial");
-import { host } from "./dsh-host.mjs";
+import { host, desktopReady } from "./dsh-host.mjs";
 const editor = "[data-composer-input=true]";
 async function run(kind, stub, installed = requestedInstall) {
   const desktop = kind === "desktop";
@@ -28,6 +28,7 @@ async function run(kind, stub, installed = requestedInstall) {
       encoding: "utf8",
       timeout: 30000,
     }).trim();
+    if (process.env.SMS_TEST_DSH_VERSION) assert.equal(version, process.env.SMS_TEST_DSH_VERSION);
     assert.ok(Object.hasOwn(dshBuilds, version), "Unsupported DSH " + version);
     const asset = dshBuilds[version];
     writeFileSync(join(root, "probe.txt"), "fixture");
@@ -41,8 +42,7 @@ async function run(kind, stub, installed = requestedInstall) {
         timeout: 25000,
       });
       try {
-        const first = await init.firstWindow({ timeout: 20000 });
-        await first.locator(editor).first().waitFor({ timeout: 18000 });
+        await desktopReady(init);
       } finally {
         await init.close();
       }
@@ -115,6 +115,11 @@ async function run(kind, stub, installed = requestedInstall) {
         /dsh web: (http:\/\/127\.0\.0\.1:\d+\/\S+)/,
       )?.[1];
       if (!url) throw Error("web startup " + proc.exitCode);
+      if (process.argv[2] === "--resume") {
+        const { verifyWebResume } = await import("./dsh-web-resume.mjs");
+        await verifyWebResume(url, root, profile, asset);
+        return {version, asset};
+      }
       if (kind === "firefox") {
         const { checkFirefox } = await import("./dsh-firefox.mjs");
         const archive = hash(readFileSync(".output/" + base + "-firefox.zip"));
@@ -174,7 +179,7 @@ async function run(kind, stub, installed = requestedInstall) {
       await page.goto(url);
     }
     if (desktop) {
-      for (let i = 0; i < 120 && !page; i++) {
+      for (let i = 0; i < 300 && !page; i++) {
         for (const p of browser.contexts()[0].pages()) {
           if (
             p.url().startsWith("dsh-app:") &&
@@ -204,6 +209,7 @@ async function run(kind, stub, installed = requestedInstall) {
           "[contenteditable=true][data-lexical-editor=true][role=textbox]",
       )
       .waitFor();
+    assert.equal(await page.locator(editor).count(), 1, "ambiguous DSH composer");
     assert.ok(
       await page.evaluate(
         (path) =>
@@ -214,6 +220,7 @@ async function run(kind, stub, installed = requestedInstall) {
       ),
       "DSH asset mismatch",
     );
+    console.log("DSH verified", version, kind, asset, "one composer");
     const rows = await measure(page, kind, stub, root, enable);
     await unpacked?.verify();
     return {
@@ -311,6 +318,7 @@ function installMeter(factory) {
       idbCalls: 0,
       inputs: 0,
       compositions: 0,
+      sameTaskWrites: 0,
       writes: 0,
       valueBytes: 0,
       otherWrites: 0,
@@ -367,6 +375,7 @@ function installMeter(factory) {
       return;
     }
     active = key;
+    if (plainInput) row.sameTaskWrites++;
     row.writes++;
     row.setMs.push(end - start);
     if (lastInput !== null) {
@@ -514,6 +523,9 @@ async function measure(page, kind, stub, root, enable) {
       actionMs: Math.round(ms),
       threadMs: before == null ? null : +((after - before) * 1000).toFixed(2),
     };
+    if (installed && name.endsWith("-1048576"))
+      console.log("large input", kind, name, gaps.map(Math.round), await page.evaluate(() =>
+        [window.__smsDshWeb1?.(false,true),document.querySelector("[data-composer-input=true]")?.dataset.phase]));
     rows.push(result);
     console.log(kind, JSON.stringify(result));
     assert.equal(result.failures, 0, name);
@@ -531,6 +543,7 @@ async function measure(page, kind, stub, root, enable) {
     await sleep(180);
   }
   const marker = "abcdefghijkl";
+  const longDrafts = [];
   await collect("new", "sms", () => page.keyboard.type("sms", { delay: 80 }));
   await box.focus();
   await page.keyboard.press("Control+a");
@@ -580,10 +593,8 @@ async function measure(page, kind, stub, root, enable) {
           await page.keyboard.type(marker[i]);
         }
       });
-      if (installed) {
-        if (size === 1024) assert.equal(row.writes, marker.length);
-        else assert.ok(row.writes < marker.length, "no coalescing");
-      }
+      if (installed && size === 1024) assert.equal(row.writes, marker.length);
+      if (installed && size > 1024) longDrafts.push(row);
       assert.equal(row.inputs, marker.length);
       assert.ok(row.writes > 0 && row.valueBytes >= size);
     }
@@ -707,9 +718,13 @@ async function measure(page, kind, stub, root, enable) {
       ),
     );
   }
+  // Preserve every size check but finish collecting the lifecycle evidence on failure.
+  for (const row of longDrafts)
+    assert.ok(row.writes < marker.length, "no coalescing: " + row.name);
   return rows;
 }
 const args = process.argv.slice(2);
+if (args.includes("--resume")) assert.deepEqual(args, ["--resume"]);
 const matrix = args[0] === "--matrix";
 if (
   args.includes("--matrix") &&
@@ -724,7 +739,7 @@ const kinds = matrix
   ? []
   : args.filter(
       (arg) =>
-        !["--trial", "--installed", "--release", "--firefox"].includes(arg),
+        !["--trial", "--installed", "--release", "--firefox", "--resume"].includes(arg),
     );
 if (requestedInstall) assert.ok(!trial && kinds.length === 1);
 if (!kinds.length) {
@@ -736,7 +751,9 @@ assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
 const stub = await startStub();
 try {
-  if (matrix) {
+  if (args[0] === "--resume") {
+    console.log("web lifecycle verified", await run("web", stub));
+  } else if (matrix) {
     const { repeat } = await import("./dsh-release.mjs");
     const kind = args[1];
     await repeat(kind, (name, on) => run(name, stub, on));

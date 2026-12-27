@@ -60,19 +60,33 @@ def check_xpi(path, version):
                 proc.wait()
 
 
-def check_result(kind, result, supported):
+def check_result(kind, result, supported, candidate=None):
+    if candidate is not None:
+        require(result.get("candidate") == candidate, "candidate mismatch")
+        expected = {"candidate","engine","version","median","runs"}
+        if kind == "firefox":
+            expected.add("unsigned")
+            require(result.get("unsigned") is True, "Firefox unsigned ZIP required")
+        require(set(result) == expected, "result fields")
     runs = result["runs"]
     require(len(runs) == 3 and result["version"] in supported, "DSH version or repeats")
     require(isinstance(result["engine"],str) and re.fullmatch(r"(?:Firefox )?[0-9]+(?:[.][0-9]+)*",result["engine"]), "engine")
     require((kind=="firefox") == result["engine"].startswith("Firefox "), "wrong browser engine")
     median = {}
+    require(set(result["median"]) == {"normal","rapid","mixed"}, "median modes")
     for mode in ("normal","rapid","mixed"):
         values = []
         for run in runs:
+            if candidate is not None:
+                require(run.get("candidate") == candidate, "round candidate mismatch")
             require(run["version"] == result["version"] and run["engine"] == result["engine"], "engine changed")
-            require(run["checks"] == (15 if kind == "firefox" else 21), "incomplete checks")
+            require(set(run["patterns"]) == {"normal","rapid","mixed"}, "pattern modes")
+            require(type(run["checks"]) is int and run["checks"] == (15 if kind == "firefox" else 21), "incomplete checks")
             if kind == "firefox":
                 toggle = run["toggle"]
+                require(all(type(n) is int and 0 < n <= 2**53-1 for n in
+                            [toggle["control"]["bytes"],toggle["active"]["bytes"],toggle["active"]["writes"],
+                             toggle["control"]["writes"],toggle["restored"]["writes"]]), "toggle counters")
                 require(toggle["control"]["writes"] == toggle["restored"]["writes"] == 12 and
                         0 < toggle["active"]["writes"] < 12 and
                         0 < 4 * toggle["active"]["bytes"] <= toggle["control"]["bytes"], "Firefox toggle")
@@ -80,11 +94,12 @@ def check_result(kind, result, supported):
             samples = pattern["samples"]
             require([s["size"] for s in samples] == [1024,10240,102400,1048576], "size matrix")
             for i,s in enumerate(samples):
-                require(all(type(s[k]) is int for k in ("before","after","size","writes")), "noninteger sample")
+                require(all(type(s[k]) is int and 0 < s[k] <= 2**53-1 for k in ("before","after","size","writes")), "noninteger sample")
                 require(s["before"] >= 12*s["size"] and s["after"] >= s["writes"]*s["size"], "invalid byte count")
                 require((s["writes"] == 12 and s["before"] == s["after"]) if i == 0 else
                         (0 < s["writes"] < 12 and s["before"] > s["after"]), "draft behavior")
             a,b = (sum(s[k] for s in samples[1:]) for k in ("before","after"))
+            require(all(type(pattern[k]) is int and 0 < pattern[k] <= 2**53-1 for k in ("before","after")), "totals")
             require((a,b) == (pattern["before"],pattern["after"]) and 4*b <= a, "reduction")
             values.append(1-b/a)
         median[mode] = statistics.median(values)
@@ -98,7 +113,7 @@ def prepare(tag, source, out):
     base = "save-my-ssd-" + version
     name = "0disoft-dsh-save-my-ssd-" + version + ".tgz"
     report = json.loads((source / (base+"-dsh.json")).read_text())
-    require(report["version"] == version, "report version")
+    require(report.get("schema") == 2 and report["version"] == version, "report schema/version")
     with tarfile.open(source / name, "r:gz") as tar:
         entries = tar.getmembers()
         expected = {"package/"+s for s in ("LICENSE","NOTICE.txt","index.js","client.js","cordis.patch.yml","package.json")}
@@ -111,14 +126,19 @@ def prepare(tag, source, out):
     for kind,file in (("web",base+"-chrome.zip"),("firefox",base+"-firefox.zip"),("desktop",name)):
         hashes[file] = digest((out if kind=="web" else source)/file)
         require(report["files"][kind]=={"name":file,"sha256":hashes[file]}, "measurement hash "+kind)
+    require(set(report["files"]) == {"web","firefox","desktop"}, "unexpected artifact")
+    candidate = hashlib.sha256(":".join(report["files"][k]["sha256"] for k in ("web","firefox","desktop")).encode()).hexdigest()
+    require(report.get("candidate") == candidate, "artifact set mismatch")
     require(report["platform"] in ("win32","linux"), "platform")
     require(report["results"] == report["environments"][report["platform"]], "conflicting primary results")
     systems = {osname:{k:"unverified" for k in ("web","desktop","firefox")} for osname in ("win32","linux","darwin")}
+    selected = report["results"]["web"]["version"]
+    require(selected in supported, "unknown DSH release")
     for system, results in report["environments"].items():
         require(system in ("win32","linux"), "unsupported platform")
         for kind,result in results.items():
             require(kind in systems[system], "unknown target")
-            systems[system][kind] = check_result(kind,result,supported)
+            systems[system][kind] = check_result(kind,result,[selected],candidate)
     primary = systems[report["platform"]]
     require(all(isinstance(r,dict) for r in primary.values()) and
             len({r["version"] for r in primary.values()})==1, "incomplete primary measurements")

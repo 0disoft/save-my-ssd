@@ -1,5 +1,5 @@
 import { _electron } from "playwright";
-import { host } from "./dsh-host.mjs";
+import { host, desktopReady } from "./dsh-host.mjs";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
@@ -59,8 +59,7 @@ async function launch(expected, phase) {
     timeout: 45000,
   });
   try {
-    const page = await app.firstWindow();
-    await page.locator("[data-composer-input=true]").first().waitFor();
+    const page = await desktopReady(app);
     await page
       .getByText("Continue", { exact: true })
       .first()
@@ -103,6 +102,7 @@ async function launch(expected, phase) {
 }
 try {
   version = command(["--version"]).trim();
+  if (process.env.SMS_TEST_DSH_VERSION) assert.equal(version, process.env.SMS_TEST_DSH_VERSION);
   assert.ok(Object.hasOwn(dshBuilds, version));
   await launch(0);
   command(["plugin", "--profile", "desktop", "add", tgz]);

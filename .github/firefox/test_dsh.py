@@ -1,3 +1,5 @@
+from copy import deepcopy
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -23,6 +25,31 @@ def sample(kind):
 
 
 class DshPublication(unittest.TestCase):
+    def test_shared_contract(self):
+        fixture = json.loads((Path(__file__).with_name("dsh-contract.json")).read_text())
+        modes = ("normal", "rapid", "mixed")
+        for name, allowed, edits in fixture["cases"]:
+            with self.subTest(name=name):
+                identity = {k:fixture[k] for k in ("version","engine")}
+                result = dict(identity, candidate=fixture["candidate"], median=dict.fromkeys(modes,.75),
+                              runs=[dict(identity, candidate=fixture["candidate"], checks=21, patterns={
+                                  k:deepcopy(fixture["pattern"]) for k in modes}) for _ in range(3)])
+                for path, value in edits.items():
+                    *parts, last = [int(k) if k.isdigit() else k for k in path.split(".")]
+                    owner = result
+                    for key in parts:
+                        owner = owner[key]
+                    if value is None:
+                        del owner[last]
+                    else:
+                        owner[last] = value
+                args = ("web",result,[fixture["version"]],fixture["candidate"])
+                if allowed:
+                    dsh.check_result(*args)
+                else:
+                    with self.assertRaises(ValueError):
+                        dsh.check_result(*args)
+
     def test_one_bad_run_blocks_export(self):
         for field in ("version","checks","engine"):
             result = json.loads(json.dumps(sample("desktop")))
@@ -71,7 +98,14 @@ class DshPublication(unittest.TestCase):
             report={"version":"1.88.0","platform":"win32",
                     "files":{k:{"name":path.name,"sha256":dsh.digest(path)} for k,path in files.items()},
                     "environments":{"win32":{k:sample(k) for k in files}}}
+            report["schema"] = 2
+            report["candidate"] = hashlib.sha256(":".join(report["files"][k]["sha256"] for k in ("web","firefox","desktop")).encode()).hexdigest()
             report["results"]=report["environments"]["win32"]
+            for result in report["results"].values():
+                result["candidate"] = report["candidate"]
+                for run in result["runs"]:
+                    run["candidate"] = report["candidate"]
+            report["results"]["firefox"]["unsigned"] = True
             dest=src/(base+"-dsh.json")
             dest.write_text(json.dumps(report))
             dsh.prepare("v1.88.0",src,out)

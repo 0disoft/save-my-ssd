@@ -142,6 +142,16 @@ test("desktop plugin accepts the exact 0.4 alpha entry and rejects lookalikes", 
   assert.equal(other.render()["data-sms-dsh"], "unsupported");
 });
 
+test("desktop refuses similar filenames and unreviewed DSH entries", async () => {
+  for (const asset of ["index-BhM5BQUM.js.bak", "index-BhM5BQUM.js?other", "index-unknown.js"]) {
+    const app = load(undefined, asset);
+    await app.render().onClick();
+    assert.equal(app.render()["data-sms-dsh"], "unsupported");
+    assert.equal(app.localStorage.setItem, app.original);
+    app.dispose();
+  }
+});
+
 test("desktop keeps native storage while waiting, denied or unavailable", async () => {
   for (const [locks, expected] of [
     [null, "unavailable"],

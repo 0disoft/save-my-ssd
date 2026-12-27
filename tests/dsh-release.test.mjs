@@ -75,6 +75,7 @@ import {
   repeat,
   stageMeasured,
   verifyDsh,
+  validateResult,
 } from "../benchmarks/dsh-release.mjs";
 import { base, pkg, hash } from "../scripts/sources.mjs";
 import { join } from "node:path";
@@ -143,14 +144,18 @@ test("only a complete run stages all three measured archives and a success repor
       assert.equal(target.median.mixed, 0.75);
     }
     stageMeasured();
+    // A legacy flat file can neither qualify a missing measurement nor be overwritten.
+    const legacy = join(".output", "dsh-release", base, process.platform + "-web.json");
+    writeFileSync(legacy, "old");
     const record = join(
       ".output",
       "dsh-release",
       base,
-      process.platform + "-web.json",
+      "measurements", data.candidate, process.platform, "web", "0.3.0-rc.4", "160.json",
     );
     const clean = JSON.parse(readFileSync(record));
     for (const change of [
+      (r) => r.candidate = "f".repeat(64),
       (r) => delete r.runs[1].patterns.mixed,
       (r) => (r.median.normal = 1),
       (r) => r.runs[0].patterns.rapid.samples[0].writes--,
@@ -163,6 +168,23 @@ test("only a complete run stages all three measured archives and a success repor
       assert.equal(existsSync(report), false);
     }
     writeFileSync(record, JSON.stringify(clean));
+    // A second OS cannot mix a different DSH build or turn a failed trial
+    // into an unverified one by leaving a stale successful pointer.
+    const dir = join(".output","dsh-release",base,"measurements",data.candidate,
+      process.platform === "linux" ? "win32" : "linux","web");
+    mkdirSync(join(dir,"0.4.0-alpha.1"),{recursive:true});
+    writeFileSync(join(dir,"current.json"), JSON.stringify({version:"0.4.0-alpha.1",engine:"160"}));
+    assert.throws(() => stageMeasured(), /ENOENT/);
+    const alternate = structuredClone(clean);
+    alternate.platform = process.platform === "linux" ? "win32" : "linux";
+    for (const row of alternate.runs) row.version = "0.4.0-alpha.1";
+    const secondary = join(dir,"0.4.0-alpha.1","160.json");
+    writeFileSync(secondary,JSON.stringify(alternate));
+    assert.throws(() => stageMeasured(), {code:"ERR_ASSERTION"});
+    alternate.status = "failed";
+    writeFileSync(secondary,JSON.stringify(alternate));
+    assert.throws(() => stageMeasured(), /did not pass/);
+    rmSync(dir,{recursive:true});
     let round = 0;
     await assert.rejects(
       repeat("web", async (kind, on) => {
@@ -173,11 +195,8 @@ test("only a complete run stages all three measured archives and a success repor
       }),
       /rapid reduction/,
     );
-    const failed = JSON.parse(
-      readFileSync(
-        join(".output", "dsh-release", base, process.platform + "-web.json"),
-      ),
-    );
+    const failed = JSON.parse(readFileSync(record));
+    assert.equal(readFileSync(legacy,"utf8"), "old");
     assert.equal(failed.median.rapid, 0.75);
     assert.deepEqual(failed.failedRounds, [2]);
     assert.throws(() => stageMeasured(), /did not pass/);
@@ -229,5 +248,26 @@ test("matrix never accepts a trial engine as a measured package", () => {
     });
     assert.equal(proc.status, 1);
     assert.match(proc.stderr, /Use --matrix/);
+  }
+});
+
+test("JS release checks the shared DSH boundary cases independently", () => {
+  const {candidate, version, engine, pattern, cases} = JSON.parse(
+    readFileSync(new URL("../.github/firefox/dsh-contract.json", import.meta.url)));
+  const modes = ["normal", "rapid", "mixed"];
+  for (const [name, allowed, edits] of cases) {
+    const result = {candidate, version, engine,
+      median: Object.fromEntries(modes.map(mode => [mode, .75])),
+      runs: Array.from({length:3}, () => ({candidate, version, engine, checks:21,
+        patterns: Object.fromEntries(modes.map(mode => [mode, structuredClone(pattern)]))}))};
+    for (const [path, value] of Object.entries(edits)) {
+      const keys = path.split("."), last = keys.pop();
+      const owner = keys.reduce((target, key) => target[key], result);
+      if (value === null) owner.splice(Number(last), 1);
+      else owner[last] = value;
+    }
+    const check = () => validateResult("web", result, candidate, version);
+    if (allowed) assert.doesNotThrow(check, name);
+    else assert.throws(check, name);
   }
 });
