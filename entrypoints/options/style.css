@@ -1,7 +1,7 @@
 @import '../../ui/surface.css';
 header,main { width:min(980px,91%); margin:auto }
-header,.line,.brand,.search,.site,.actions,.filters,.rank,#tools,nav,label { display:flex; align-items:center; gap:10px }
-header,.line,.site { justify-content:space-between }
+header,.line,.brand,.search,.filters,.rank,#tools,nav,label { display:flex; align-items:center; gap:10px }
+header,.line { justify-content:space-between }
 header { height:72px; border-bottom:1px solid var(--line); min-height:72px; gap:32px }
 .brand { font-weight:750; font-size:17px; letter-spacing:-.03em }
 .brand svg { width:29px; color:var(--accent) }
@@ -36,12 +36,11 @@ summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
 #refine { display:flex; align-items:center; gap:6px; font-weight:500 }
 #refine svg { width:17px; fill:none; stroke:currentColor; stroke-width:1.6 }
 
-.filters,.actions,.site,.line { flex-wrap:wrap }
+.filters,.line { flex-wrap:wrap }
 .filters,.search { margin-top:18px }
 .filters label { flex:1; min-width:180px }
 .filters input,.search input { min-width:0; flex:1 }
 #count { color:var(--accent); margin-left:4px }
-.site { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); font-size:14px }
 .site strong,.rank strong { overflow-wrap:anywhere }
 #enabled { appearance:none; margin:0; background:var(--muted); border:none; padding:3px; width:42px; min-height:24px; border-radius:16px; cursor:pointer }
 #enabled:checked { background:var(--accent) }
@@ -77,7 +76,6 @@ summary { list-style:none; display:flex; align-items:center; gap:9px; font-weigh
 .method p,.privacy p,#siteHint { font-size:13px; margin-top:4px }
 .method details { margin:0 0 0 auto }
 .method details[open] { width:100% }
-#settings .panel { border-top:1px solid var(--line); padding:24px 0 4px }
 #settings p strong { color:var(--red); font-weight:600 }
 #settings .privacy { margin-bottom:20px }
 #settings .line { flex-wrap:nowrap }
@@ -85,7 +83,6 @@ summary { list-style:none; display:flex; align-items:center; gap:9px; font-weigh
 .breakdown { padding:32px 0 12px }
 .breakdown > .line:first-child { margin-bottom:8px }
 #ranking { border-top:1px solid var(--line) }
-#settings { max-width:720px; margin:auto }
 #settings details { margin:0; border-top:1px solid var(--line) }
 #settings details[open] { padding-bottom:18px }
 #settings summary { min-height:46px; justify-content:space-between; color:var(--text) }
@@ -164,14 +161,10 @@ th { background:var(--paper); position:sticky; top:0 }
   .plot:has(> span:last-child:nth-child(-n+7)) span::after { font-size:10px }
   .rank { gap:6px }
   .rank b { min-width:0 }
-  .actions { width:100% }
-  .actions select { flex:1;min-width:0 }
 
   #profile { padding:0 16px 16px }
   .heading #tools { margin-left:auto }
 
-  #settings .actions label { width:100% }
-  #settings .actions { gap:6px }
   .search label { font-size:13px }
 
 
@@ -179,11 +172,9 @@ th { background:var(--paper); position:sticky; top:0 }
 }
 
 @media(max-width:420px) {
-  .actions select { flex-basis:100%; order:-1 }
   .filters label { flex-basis:100% }
   .filters button { flex:1 }
 
-  .actions button { flex:1 }
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
 .inspect:hover strong { text-decoration:underline; text-underline-offset:4px }
@@ -253,4 +244,45 @@ dialog dd { font-size:18px }
  .profile-activity {padding-bottom:12px}
  #verdict {order:3; flex-basis:100%}
 
+}
+
+#settings:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);gap:28px 36px}
+#settings h1,#locks {grid-column:1/-1}
+#settings .panel {margin:0;min-width:0}
+#locks {padding:16px 20px;background:var(--soft);border-radius:12px}
+#locked {display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.records-panel {border-left:1px solid var(--line);padding-left:28px}
+.records-panel .filters label {flex-basis:100%}
+.records-panel .filters button {flex:1}
+.records-panel .rank {flex-wrap:wrap;padding-block:10px;gap:8px}
+.records-panel .rank strong {flex-basis:100%}
+.records-panel p strong {display:block}
+.records-panel .line {min-height:32px}
+.sites-panel h2 {line-height:32px}
+#siteHint {line-height:1.6}
+#sites {margin-top:20px}
+.site {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,176px) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:16px 0;font-size:14px}
+.site strong {min-width:0;grid-area:1/1}
+.site .actions {display:contents}
+.site .actions :is(button,select) {grid-row:1}
+.site .actions button:disabled {background:var(--soft);color:var(--muted);opacity:1}
+.actions select {width:100%;min-width:0}
+.site .actions label {grid-column:1/-1;cursor:pointer;font-size:13px;gap:8px}
+.actions input {min-height:0;accent-color:var(--accent);width:16px;height:16px;margin:0}
+.site:focus-within strong {color:var(--accent)}
+#settings .pause {color:var(--accent);background:transparent}
+#settings .pause:hover {background:var(--soft)}
+@media(max-width:980px) {
+ #settings:not([hidden]) {grid-template-columns:minmax(0,1fr);max-width:740px;margin:auto}
+ .records-panel {border:0;border-top:1px solid var(--line);padding:24px 0 0}
+}
+@media(max-width:610px) {
+ .site {grid-template-columns:auto minmax(0,1fr) auto}
+ .site strong {grid-column:1/-1;grid-row:1}
+ .site .actions :is(button,select) {grid-row:2;padding-inline:8px}
+}
+@media(max-width:380px) {
+ .site {grid-template-columns:1fr 1fr}
+ .site .actions select {grid-column:1/-1}
+ .site .actions button {grid-row:3}
 }

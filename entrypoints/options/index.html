@@ -26,14 +26,14 @@
         <p data-en="Unlocking still requires a new approval.">잠금을 풀어도 다시 승인하기 전까지 조정은 꺼져 있습니다.</p>
         <div id="locked"></div>
       </div>
-      <div class="panel">
-        <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count"></span></h2>
+      <section class="panel sites-panel">
+        <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count" aria-live="polite"></span></h2>
         <p id="siteHint" data-en="Changes pause monitoring until your next visit.">변경하면 다음 방문까지 관측을 멈춥니다.</p>
-        <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" type="search" autocomplete="off" placeholder="example.com"></div>
+        <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" aria-controls="sites" type="search" autocomplete="off" placeholder="example.com"></div>
         <div id="sites"></div>
         <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
-      </div>
-      <div class="panel">
+      </section>
+      <section class="panel records-panel">
         <div class="line">
           <h2 data-en="Save daily totals">일별 통계 보관</h2>
           <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
@@ -57,7 +57,7 @@
           <div id="oldRows" class="scroll"></div>
         </details>
         <button id="clear" class="danger" data-en="Delete all history" hidden>전체 기록 삭제</button>
-      </div>
+      </section>
     </section>
     <section id="activity" hidden>
       <div class="line heading">
