@@ -8,7 +8,7 @@ import {
   geminiCandidate,
   geckoCatalog,
 } from "../core/catalog.ts";
-import { indexEvidence, nextTrials } from "./evidence.mjs";
+import { indexEvidence, nextTrials, installedPlan } from "./evidence.mjs";
 import { base, hash, pkg } from "./sources.mjs";
 import { previewPins } from "./build-pins.mjs";
 import { inventoryFor } from "./build-selection.mjs";
@@ -114,8 +114,9 @@ export function evidenceTable(
     // Reject foreign reports separately. They say nothing about the current builds.
     const decisions = rows.length ? rows : [{ status: "no-build" }];
     if (unmatched) decisions.push({ status: "unmatched-build" });
-    return decisions.map((b) => {
+    const evaluated = decisions.map((b) => {
       const reasons = [...issues];
+      let promotion;
       let next = [],
         state = installed ? "deployed" : "blocked";
       if (preview) {
@@ -142,13 +143,17 @@ export function evidenceTable(
             b.signature,
             same && anchor(same)?.browserVersion,
           );
-          next = check.runs;
+          const full = installedPlan(binding, same, zip, b.signature, same && anchor(same)?.browserVersion);
+          promotion = full.expired ? "expired" : full.blocked ? "blocked" :
+            full.runs.length ? "missing" : "awaiting-review";
+          next = full.runs;
+          reasons.push(...(full.blocked ?? []));
           reasons.push(...(check.expired ?? []), ...(check.blocked ?? []));
           state = check.expired
             ? "expired"
             : check.blocked
               ? "failed"
-              : next.length
+              : check.runs.length
                 ? "missing"
                 : "awaiting-review";
         }
@@ -164,10 +169,22 @@ export function evidenceTable(
         build: b.build ?? null,
         decision: b.status,
         state,
+        promotion,
         reasons: [...new Set(reasons)],
         next,
       };
     });
+    if (preview) {
+      const versions = new Set(bundles.filter(r=>rows.some(b=>b.signature===anchor(r)?.signature))
+        .map(r=>anchor(r).browserVersion));
+      const ready = evaluated.length>0 && versions.size===1 &&
+        evaluated.every(r=>r.promotion==="awaiting-review");
+      for (const row of evaluated) {
+        row.allSignaturesReady = ready;
+        if (versions.size>1) row.reasons.push("browser-version-mismatch");
+      }
+    }
+    return evaluated;
   });
 }
 
@@ -221,7 +238,7 @@ if (import.meta.main) {
   else {
     const short = (s) => s?.slice(0, 10) ?? "-";
     console.log(
-      "engine | route | policy | channel | runtime | ZIP | build | decision | state | reasons | run",
+      "engine | route | policy | channel | runtime | ZIP | build | decision | state | all signatures | reasons | run",
     );
     for (const r of rows)
       console.log(
@@ -234,7 +251,8 @@ if (import.meta.main) {
           short(r.archive),
           short(r.build),
           r.decision,
-          r.state,
+          r.promotion ?? r.state,
+          r.allSignaturesReady===undefined?"-":r.allSignaturesReady?"ready":"hold",
           r.reasons.join(",") || "-",
           r.next.join(",") || "-",
         ].join(" | "),

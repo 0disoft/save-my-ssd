@@ -60,6 +60,7 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
     }
     await page.waitForTimeout(fixture?1100:2400);
     const first=await read();
+    const firstPilot=await pilot(page);
     const then=performance.now();
     await page.waitForTimeout(fixture?250:3100);
     const late=await read();
@@ -71,7 +72,7 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
     else assert.equal(state,undefined);
     const pending=late.pending+(state?.pending??0);
     const mismatches=Number(!first.match)+Number(!late.match);
-    if(mismatches || pending || late.failures || !late.commits)throw Error('Draft verification failed');
+    if(mismatches || pending || first.pending || firstPilot?.pending || late.failures || !late.commits)throw Error('Draft verification failed');
     if(last)await last(read);
     let cpuSeconds=0;
     for(const [id,time] of after.cpu)if(before.cpu.has(id))cpuSeconds+=Math.max(0,time-before.cpu.get(id));
@@ -79,6 +80,8 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
       inputs:interval.length+1,commits:late.commits,promptBytes:late.promptBytes,adjusted:state?.adjusted??0,failures:late.failures,
       mismatches,cpuSeconds,osWriteTransferBytes:transferDelta(before.os,after.os),
       profileGrowth:positiveGrowth(before.sizes,after.sizes),inputP95Ms:times.sort((a,b)=>a-b)[Math.ceil(times.length*.95)-1],
+      callers:late.callers,drained:first.callers===late.callers && first.pending===0 && late.pending===0 &&
+        (!active || [firstPilot,state].every(p=>p?.confirmed===true && p.pending===0 && p.state==='active')),
       starts:late.starts,firstMatch:first.match,lateMatch:late.match,firstCommits:first.commits,
       lateCommits:late.commits,pending,lateDelayMs};
   }finally{

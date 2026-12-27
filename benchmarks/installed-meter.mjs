@@ -1,9 +1,9 @@
 // Runs in the disposable page. Only counts and equality flags cross this boundary.
-export function installMeter({origin,chat}){
+export function installMeter({origin,chat,callers=[]}){
   if(window!==top || location.origin!==origin)return;
   const atom='codex.browser.persistedAtomState',name='codex-browser-host';
   const seen=new WeakSet(),starts=[];
-  let marker,owner,promptBytes=0,commits=0,pending=0,failures=0;
+  let mask=0,marker,owner,promptBytes=0,commits=0,pending=0,failures=0;
   function texts(record){
     const found=[];
     function walk(v,n){
@@ -19,6 +19,16 @@ export function installMeter({origin,chat}){
     return found;
   }
   if(chat){
+    // Observe the two reviewed scheduling frames. Never replace a site callback.
+    const timer=window.setTimeout;
+    if(callers.length===2)window.setTimeout=function(fn,ms){
+      if(marker && mask!==3 && typeof fn==='function' && arguments.length===2 &&
+        window.event?.type && ['input','prosemirrorDispatchTransaction'].includes(window.event.type)){
+        const stack=new Error().stack??'';
+        for(let i=0;i<2;i++)if(stack.includes(callers[i]))mask|=1<<i;
+      }
+      return Reflect.apply(timer,this,arguments);
+    };
     const put=IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put=function(value,key){
       const req=Reflect.apply(put,this,arguments);
@@ -49,7 +59,11 @@ export function installMeter({origin,chat}){
     };
   }
   addEventListener('input',e=>{
-    if(marker && e.isTrusted && e.target===document.activeElement)starts.push(Math.round(performance.now()));
+    if(marker && e.isTrusted && e.target===document.activeElement){
+      // A previous edit cannot stand in for a missing caller on the last edit.
+      mask=0;
+      starts.push(Math.round(performance.now()));
+    }
   },true);
   async function read(){
     if(!chat)return owner?localStorage.getItem(owner):null;
@@ -69,9 +83,18 @@ export function installMeter({origin,chat}){
   }
   window.smsTrial={
     start(value){marker=value},
+    async restored(prefix,expected){
+      marker=prefix;
+      const values=[];
+      if(chat)values.push(...texts(await read()));
+      else for(const key of Object.keys(localStorage)){
+        if(/^gemini_chat_drafts_\d{1,32}$/.test(key))values.push(...texts(localStorage.getItem(key)));
+      }
+      return expected===null?!values.length:values.length>0 && values.every(v=>v===expected);
+    },
     async sample(expected){
       const values=texts(await read());
-      return {promptBytes,commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
+      return {callers:mask,promptBytes,commits,pending,failures,starts,match:values.length>0 && values.every(v=>v===expected)};
     }
   };
 }

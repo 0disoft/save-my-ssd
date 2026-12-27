@@ -8,8 +8,9 @@ import {previewGroups} from '../scripts/preview-catalog.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
 import {signatureId,buildId} from '../scripts/build-selection.mjs';
 import {grant} from '../core/catalog.ts';
-import {indexEvidence,nextTrials,cadences,copyRun} from '../scripts/evidence.mjs';
-import {report} from '../scripts/trials.mjs';
+import {indexEvidence,installedPlan,cadences,copyRun} from '../scripts/evidence.mjs';
+import {accountTrial} from './installed-accounts.mjs';
+import {report,transitionProof} from '../scripts/trials.mjs';
 import {openPopup} from '../tests/chromium.mjs';
 import {setupDraftFixture} from '../tests/draft-fixture.mjs';
 import {unpackPreview} from './preview-package.mjs';
@@ -21,11 +22,19 @@ const [mode,site,option,value,...extra]=process.argv.slice(2);
 class ReviewStop extends Error {}
 const resume=option==='--resume';
 const only=option==='--only';
+const accounts=resume && extra.length===1 && extra[0]==='--accounts';
+async function confirm(message, token='YES'){
+  const prompt=createInterface({input:process.stdin,output:process.stdout});
+  try{
+    if(await prompt.question(message+' 확인 후 '+token+' 입력: ')!==token)
+      throw new ReviewStop('동의하지 않아 중단했습니다. 이번 시험 결과는 저장하지 않았습니다.');
+  }finally{prompt.close()}
+}
 assert.ok(!option || (mode==='--live' && (resume && value || only && cadences.includes(value))),
-  'Use --resume <report> or --only normal|rapid|mixed');
+  'Use --resume <report> [--accounts] or --only normal|rapid|mixed');
 const fixture=mode==='--fixture';
 const origins={chatgpt:'https://chatgpt.com',gemini:'https://gemini.google.com'};
-assert.ok(!extra.length && (fixture?!site:mode==='--live' && Object.hasOwn(origins,site) && process.stdin.isTTY),
+assert.ok((!extra.length||accounts) && (fixture?!site:mode==='--live' && Object.hasOwn(origins,site) && process.stdin.isTTY),
   'Use --fixture or --live chatgpt|gemini in a terminal');
 const groups=previewGroups.filter(g=>fixture||g.origin===origins[site]);
 assert.equal(groups.length,fixture?2:1);
@@ -59,12 +68,16 @@ async function trial({origin,items:[binding]}){
   try{
     const {archive,version,verify}=await unpackPreview(dir);
     const prior=previous?.get(grant(binding.policy));
+    if(accounts && !prior)throw new ReviewStop('세 입력 패턴을 통과한 같은 서비스의 원본 설치 시험이 필요합니다.');
     function select(buildSignature,browserVersion){
-      const selection=nextTrials(binding,prior,archive,buildSignature,browserVersion);
-    if(selection.expired)throw new ReviewStop('기존 측정과 환경이 다릅니다. --resume 없이 새로 측정하세요. '+selection.expired.join(', '));
-    if(selection.blocked)throw new ReviewStop('실패한 시험은 이어서 채울 수 없습니다. '+selection.blocked.join(', '));
-    if(!selection.runs.length)throw new ReviewStop('이미 세 입력 패턴을 모두 측정했습니다. review:matrix로 확인하세요.');
-      return selection.runs;
+      const selection=installedPlan(binding,prior,archive,buildSignature,browserVersion);
+      if(selection.expired)throw new ReviewStop('기존 측정과 환경이 다릅니다. 새로 측정하세요. '+selection.expired.join(', '));
+      if(selection.blocked)throw new ReviewStop('승격 요건 미달. '+selection.blocked.join(', '));
+      if(!selection.runs.length)throw new ReviewStop('이미 계정 시험까지 완료했습니다.');
+      const input=selection.runs.filter(name=>name!=='accounts');
+      if(accounts && input.length)throw new ReviewStop('먼저 입력 패턴을 완료하세요. '+input.join(', '));
+      if(!accounts && !input.length)throw new ReviewStop('입력 시험 완료. 두 시험 계정과 전송 동의가 있으면 --resume <파일> --accounts로 진행하세요.');
+      return input;
     }
     // Reject an expired or already complete report before asking for login.
     if(prior){
@@ -76,15 +89,27 @@ async function trial({origin,items:[binding]}){
       const manifest=JSON.parse(await readFile(path,'utf8'));
       await writeFile(path,JSON.stringify({...manifest,host_permissions:[origin+'/*']}));
     }
-    const assets=new Set();
-    async function visit(p){
+    const sources=new WeakMap();
+    function checkBuild(p){
+      const id=identify(binding.signatures,sources.get(p),chat);
+      signature??=id;
+      assert.equal(signature,id,'Build changed during run');
+    }
+    async function visit(p,expected=''){
       if(!fixture){
-        assets.clear();
+        if(!sources.has(p)){
+          const assets=new Set();
+          sources.set(p,assets);
+          p.on('request',r=>{if(r.isNavigationRequest() && r.frame()===p.mainFrame())assets.clear()});
+          p.on('response',r=>{if(r.ok() && r.request().resourceType()==='script')assets.add(r.url())});
+        }
         await p.goto(url,{waitUntil:'domcontentloaded'});
-        await editor(p,url,selector);
-        const id=identify(binding.signatures,assets,chat);
-        signature??=id;
-        assert.equal(signature,id,'Build changed during run');
+        if(expected){
+          await p.waitForFunction(({selector,expected})=>document.querySelector(selector)?.textContent===expected,{selector,expected});
+          await p.locator(selector).focus();
+        }
+        await editor(p,url,selector,expected);
+        checkBuild(p);
       }else if(chat)await setupDraftFixture(p,binding.signatures[0]);
       else await p.goto(url+'?hl=ko');
     }
@@ -96,13 +121,11 @@ async function trial({origin,items:[binding]}){
         await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
       }else{
         await p.goto(url,{waitUntil:'domcontentloaded'});
-        const prompt=createInterface({input:process.stdin,output:process.stdout});
-        try{
-          assert.ok((await prompt.question('시험 전용 계정으로 로그인하고 빈 새 채팅만 남긴 뒤 YES 입력 (초안 작성·삭제, 전송 없음) '))==='YES');
-        }finally{prompt.close()}
+        await confirm(accounts
+          ? '시험 계정 A에 로그인하세요. 계정 B 전환, 임시 초안 작성·삭제 및 별도 동의 후 한 건 전송을 시험합니다.'
+          : '시험 전용 계정으로 로그인하고 빈 새 채팅만 남겨 주세요. 초안 작성·삭제만 하며 전송하지 않습니다.');
         assert.equal(ctx.pages().length,2);
         await editor(p,url,selector);
-        p.on('response',r=>{if(r.ok() && r.request().resourceType()==='script')assets.add(r.url())});
       }
       await visit(p);
     },dir,profile,fixture);
@@ -112,7 +135,9 @@ async function trial({origin,items:[binding]}){
     await action.evaluatePopup('');
     assert.equal(await pilot(page),undefined);
     await approve(action,options,origin,fixture);
-    await page.addInitScript(installMeter,{origin,chat});
+    const meter={origin,chat,callers:chat&&!fixture?binding.signatures.find(r=>signatureId(r)===signature).callers:[]};
+    if(accounts)await ctx.addInitScript(installMeter,meter);
+    else await page.addInitScript(installMeter,meter);
     const runs={normal:[],rapid:[],mixed:[]};
     const count=fixture?1:5;
     let trials=0;
@@ -123,6 +148,11 @@ async function trial({origin,items:[binding]}){
       await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.reason==='manual');
       await page.bringToFront();
       assert.ok((await read()).match,'Draft changed on revoke');
+    }
+    let accountResult;
+    if(accounts){
+      accountResult=await accountTrial({page,options,selector,url,chat,confirm,visit,checkBuild});
+      await finish(async()=>({match:await page.locator(selector).evaluate(el=>el.textContent==='')}));
     }
     for(const [name,gaps] of Object.entries({normal:[380,380,380],rapid:[150,150,150],mixed:[380,380,150,150,323]})){
       if(!names.includes(name))continue;
@@ -182,6 +212,13 @@ async function trial({origin,items:[binding]}){
       if(names.includes(key))result[key]=report(runs[key],meta);
       else if(prior?.[key])result[key]=copyRun(prior[key]);
     }
+    if(accounts){
+      const transitions={...identity,route:url,engine,scope,signature,browserVersion:ctx.browser().version(),
+        schema:1,install:'unmodified',accounts:2,sendConsent:true,unsupportedAdjustments:0,
+        idle:accountResult.idle,lifecycle:{consent:true,activation:true,revoke:true,restore:true},...accountResult.cases};
+      assert.ok(transitionProof(transitions,result.mixed,url));
+      result.transitions=transitions;
+    }
     return result;
   }finally{
     try{await close?.()}finally{await rm(root,{recursive:true,force:true,maxRetries:5})}
@@ -192,4 +229,12 @@ for(const group of groups){
   try{results.push(await trial(group))}
   catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
 }
-await writeFile(destination,JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n',resume?{flag:'wx'}:{});
+const payload=JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n';
+let file=destination;
+try{await writeFile(file,payload,{flag:'wx'})}
+catch(e){
+  if(fixture || e.code!=='EEXIST')throw e;
+  file=destination.replace('.json','-'+Date.now()+'.json');
+  await writeFile(file,payload,{flag:'wx'});
+}
+console.log('Review report',file);

@@ -5,7 +5,7 @@ import {bindings,grant,pairedRoute,previewCatalog,selectRelease,geminiCandidate}
 import {evidenceTable} from '../scripts/review-matrix.mjs';
 import {entry,plan,timingTuple,fingerprint,reviewedBuilds} from '../scripts/policies.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
-import {report,gaps,promptTotals} from '../scripts/trials.mjs';
+import {report,gaps,promptTotals,transitions} from '../scripts/trials.mjs';
 import {timingLabel} from '../ui/timing.ts';
 
 test('paired identity replaces only legacy, with no inherited approval or executable fallback',()=>{
@@ -34,7 +34,7 @@ function dossier(route=pairedRoute){
       const native=route===geminiCandidate && interval.every(g=>g<300);
       const starts=[0];
       for(const gap of interval)starts.push(starts.at(-1)+gap);
-      const a={version:'chromium',interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
+      const a={version:'chromium',callers:3,drained:true,interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
         cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0,pending:0,
         firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:3100,promptBytes:10000};
       if(native)a.commits=a.firstCommits=a.lateCommits=1;
@@ -46,6 +46,10 @@ function dossier(route=pairedRoute){
         lifecycle:{...meta,consent:true,activation:true,revoke:true,restore:true}});
     }
     return {...run([380,150,380],300),normal:run([380,380,380],100),rapid:run([150,150,150],200),
+      transitions:{...meta,route:route.policy.url,schema:1,accounts:2,browserVersion:'chromium',
+        install:'unmodified',sendConsent:true,unsupportedAdjustments:0,idle:{trials:2,adjusted:0},
+        lifecycle:{consent:true,activation:true,revoke:true,restore:true},
+        ...Object.fromEntries(transitions.map(k=>[k,{...clean,firstMatch:true,lateMatch:true,lateDelayMs:3100,pending:0,adjusted:1}]))},
       status:'approved',date:route.policy.reviewed,expires:null,accounts:2,unsupportedAdjustments:0,
       loggedIn:true,allBuildChecks:true,netBenefit:true,send:clean,ime:clean,paste:clean,delete:clean,
       offline:clean,tabs:clean,reload:clean,close:clean,account:clean,conversation:clean};
@@ -61,6 +65,11 @@ test('Gemini approval requires native single writes, isolated accounts and mixed
   assert.deepEqual(check(candidate).slice(0,3),[300,300,900]);
   assert.throws(()=>plan([candidate]),/Missing policy evidence/);
   for(const mutate of [
+    r=>delete r.transitions,
+    r=>r.transitions.archive='f'.repeat(64),
+    r=>r.transitions.sendConsent=false,
+    r=>r.transitions.account.lateDelayMs=2999,
+    r=>r.transitions.offline.pending=1,
     r=>r.rapid.pairs[0].active.adjusted=1,
     r=>r.rapid.pairs[0].control.commits=2,
     r=>r.rapid.lanes=2,
@@ -89,6 +98,10 @@ test('dual timing requires every build, all cadences and at least 70% mixed prom
     r=>delete r.pairs[0].active.promptBytes,
     r=>r.normal.source='fixture',
     r=>r.rapid.pairs[1].active.pending=1,
+    r=>r.rapid.pairs[1].active.callers=1,
+    r=>r.rapid.pairs[1].control.drained=false,
+    r=>r.transitions.signature='f'.repeat(64),
+    r=>r.transitions.close.firstMatch=false,
     r=>r.normal.pairs[0].active.lateMatch=false,
     r=>r.accounts=1,r=>r.unsupportedAdjustments=1,r=>r.send.mismatches=1,
     r=>r.normal=r.rapid,r=>r.signature='other'

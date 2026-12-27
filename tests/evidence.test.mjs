@@ -4,9 +4,9 @@ import {reviewBindings,previewCatalog,deployments,grant} from '../core/catalog.t
 import {hash,pkg} from '../scripts/sources.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
-import {report} from '../scripts/trials.mjs';
+import {report,transitions} from '../scripts/trials.mjs';
 import {evidenceTable} from '../scripts/review-matrix.mjs';
-import {assess,indexEvidence,nextTrials,copyRun} from '../scripts/evidence.mjs';
+import {assess,indexEvidence,nextTrials,copyRun,installedPlan} from '../scripts/evidence.mjs';
 
 test('deployment rejects preview leakage and duplicate origins',()=>{
   const [origin,preview]=previewCatalog.services.entries().next().value;
@@ -37,6 +37,29 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
     {version:'old'},{browserVersion:'other'},{signature:null},{scope:'conversation'}])
     assert.equal(assess(b,{...row,rapid:{...row.rapid,...patch}},archive).status,'incomplete');
   assert.ok(assess(b,{...row,normal:row.rapid},archive).missing.includes('normal-saves'));
+  const full=structuredClone(row);
+  const pending=r=>installedPlan(b,r,archive,signature,'chromium');
+  assert.deepEqual(pending(full).blocked,['mixed-prompt-bytes','rapid-lanes']);
+  for(const pair of full.mixed.pairs){
+    pair.control.promptBytes=1000;
+    pair.active.promptBytes=300;
+  }
+  for(const pair of full.rapid.pairs)for(const sample of [pair.control,pair.active]){
+    sample.callers=3;
+    sample.drained=true;
+  }
+  assert.deepEqual(pending(full),{runs:['accounts']});
+  full.transitions={...meta,signature,browserVersion:'chromium',engine:'chrome',scope:'new-chat',
+    route:b.policy.url,schema:1,accounts:2,sendConsent:true,unsupportedAdjustments:0,install:'unmodified',
+    idle:{trials:4,adjusted:0},lifecycle:{consent:true,activation:true,revoke:true,restore:true},
+    ...Object.fromEntries(transitions.map(key=>[key,{trials:1,adjusted:1,firstMatch:true,lateMatch:true,
+      lateDelayMs:3000,pending:0,mismatches:0}]))};
+  assert.deepEqual(pending(full),{runs:[]});
+  for(const patch of [{route:'https://chatgpt.com/c/other'},{signature:'wrong'},{install:'modified-fixture'},
+    {archive:'b'.repeat(64)},{browserVersion:'other'},{source:'fixture'},{sendConsent:false},{accounts:1},
+    {lifecycle:{...full.transitions.lifecycle,revoke:false}},{idle:{trials:4,adjusted:1}}]){
+    assert.deepEqual(pending({...full,transitions:{...full.transitions,...patch}}).blocked,['account-transitions']);
+  }
   const custom=structuredClone(row.normal);
   custom.pairs[0].control.text='private';
   custom.lifecycle.account='private';

@@ -88,6 +88,7 @@ function drift(starts,gaps) {
 function metric(r,gaps) {
   return {
     inputs:r.inputs,commits:r.commits,adjusted:r.adjusted,
+    ...(r.callers===undefined?{}:{callers:r.callers,drained:r.drained}),
     ...(r.promptBytes===undefined?{}:{promptBytes:r.promptBytes}),
     failures:r.failures??null,mismatches:r.mismatches??null,
     cpuMs:Number.isFinite(r.cpuSeconds)?Math.round(r.cpuSeconds*1000):null,
@@ -232,6 +233,26 @@ export function promptTotals(row){
   return {before,after,targetMet:after*10<=before*3};
 }
 
+export const transitions = ['ime','paste','delete','offline','tabs','conversation','account','send','close','reload'];
+
+export function transitionProof(t, row, route) {
+  return !!t && t.schema===1 && t.route===route && t.engine==='chrome' && t.scope==='new-chat' &&
+    t.source==='live' && t.install==='unmodified' && t.accounts===2 && t.sendConsent===true &&
+    t.unsupportedAdjustments===0 && t.idle?.adjusted===0 && count(t.idle.trials) && t.idle.trials>=2 &&
+    ['engine','scope','archive','version','fingerprint','signature','build','browserVersion'].every(k=>
+      !!row[k] && t[k]===row[k]) &&
+    ['consent','activation','revoke','restore'].every(k=>t.lifecycle?.[k]===true) &&
+    transitions.every(k=>t[k]?.trials===1 && t[k].mismatches===0 && t[k].pending===0 &&
+      t[k].firstMatch===true && t[k].lateMatch===true && count(t[k].lateDelayMs) &&
+      t[k].lateDelayMs>=3000 && count(t[k].adjusted) && t[k].adjusted>0);
+}
+
+export function drainedRapid(row) {
+  return Array.isArray(row?.pairs) && row.pairs.length>=5 && row.pairs.every(p=>
+    [p.control,p.active].every(s=>s?.callers===3 && s.drained===true &&
+      s.firstCommits>=2 && s.lateCommits>=2 && s.pending===0));
+}
+
 export function pairedReadiness(review,delay){
   return releaseReadiness(review,delay,'paired-throttle');
 }
@@ -239,8 +260,11 @@ export function pairedReadiness(review,delay){
 export function releaseReadiness(review,delay,strategy){
   const lanes=strategy==='debounce'?1:2;
   return !!review?.builds?.length && review.builds.every(row=>{
+    if(row?.browserVersion!==review.builds[0]?.browserVersion)return false;
     if(!row || !verifiedCost(row) || !installedTrial(row,review))return false;
     const normal=row.normal;
+    const route=lanes===2?'https://chatgpt.com/':'https://gemini.google.com/app';
+    if(!transitionProof(row.transitions,row,route) || (lanes===2 && !drainedRapid(row.rapid)))return false;
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
       cadenceGaps(row,review,delay,strategy).length)return false;

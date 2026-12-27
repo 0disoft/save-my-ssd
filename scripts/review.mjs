@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {base,hash} from './sources.mjs';
-import {indexEvidence,assess} from './evidence.mjs';
+import {indexEvidence,assess,installedPlan} from './evidence.mjs';
 import {gaps} from './trials.mjs';
 import {bindings,grant,reviewBindings} from '../core/catalog.ts';
 import {inventoryFor} from './build-selection.mjs';
@@ -20,7 +20,10 @@ for (const binding of reviewBindings) {
   const runtime=fingerprint(binding);
   const builds=inventoryFor(binding,runtime,binding.channel==='preview'?previewPins:binding.review?.builds??[]);
   const verified=reviewedBuilds(binding)&&!gaps(binding).length;
+  const row=reports?.get(grant(policy));
+  const anchor=row?.mixed??row?.normal??row?.rapid;
   console.log(JSON.stringify({
+    installed:row?installedPlan(binding,row,archive,anchor?.signature,anchor?.browserVersion):undefined,
     channel:binding.channel, approval: grant(policy), engine:policy.browser, scope:policy.scope,
     measurement:reports?.has(grant(policy))?assess(binding,reports.get(grant(policy)),archive):undefined,
     gaps:gaps(binding), status: binding.channel==='preview'?'preview-only':!policy.enabled ? 'disabled' : verified ? 'reviewed' : 'legacy-revalidation-required',
