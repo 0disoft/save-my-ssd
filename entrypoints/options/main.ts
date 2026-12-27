@@ -206,8 +206,7 @@ async function init() {
     else if (stats) renderHistory();
     else void usage();
     for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
-      if (link.hash === (stats ? '#activity' : '#settings')) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
+      link.ariaCurrent = link.hash === (stats ? '#activity' : '#settings') ? 'page' : null;
     }
     notice(stats ? nextNotice : '');
     nextNotice = '';

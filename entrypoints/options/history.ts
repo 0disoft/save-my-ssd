@@ -139,6 +139,28 @@ function sync(container: HTMLElement, items: { key: string; build: () => HTMLEle
   for (const el of old.values()) el.remove();
 }
 
+function tableRow(cells: string[]) {
+  const tr = element('tr');
+  for (const text of cells) tr.insertCell().textContent = text;
+  return tr;
+}
+
+function chart(target: HTMLElement, days: string[], values: number[]) {
+  const max = Math.max(...values, 1);
+  sync(target, values.map((value, i) => ({
+    key: [days[i], value, max].join('/'), build: () => {
+      const bar = element('span');
+      bar.dataset.amount = value < 0 ? '—' : size(value);
+      bar.dataset.date = days[i]!.slice(5).replace('-', '/');
+      if (value === max) bar.className = 'peak';
+      bar.style.height = (value > 0 ? Math.max(2, value / max * 100) : 0) + '%';
+      bar.title = days[i] + ' · ' + bar.dataset.amount;
+      bar.tabIndex = 0;
+      return bar;
+    },
+  })));
+}
+
 export function renderHistory() {
   enabled.checked = active;
   id('off').hidden = active;
@@ -166,17 +188,18 @@ export function renderHistory() {
     const a = activity(index.peers(host), host, days);
     if (!a.count || !ranking.some(r => r.host === host)) return profile.close();
     setText('address', host);
-    for (const p of document.querySelectorAll<HTMLElement>('#patterns p')) p.hidden = p.id !== a.pattern;
-    const more = id('morePatterns');
-    more.hidden = a.patterns.length < 2;
-    if (!profile.open || more.hidden) more.removeAttribute('open');
-    more.lastElementChild!.replaceChildren(...a.patterns.slice(1).map(k => Object.assign(element('p'), { textContent: id(k).textContent })));
+    for (const p of id('patterns').children)
+      p.toggleAttribute('hidden', p.id !== a.pattern && !a.patterns.includes(p.id));
     setText('activeDays', a.measured + ' / ' + a.count);
     for (const key of ['average', 'middle', 'previous'] as const) {
       setText(key, a[key] == null ? '—' : size(a[key]!));
     }
     setText('above', a.above == null ? '—' : a.above + ' / ' + a.measured);
     setText('share', a.share == null ? '—' : number(a.share * 100) + '%');
+    chart(id('pairs'), days, days.map(d => {
+      const detail = index.buckets.get(host)?.get(d)?.item.detail;
+      return detail ? detail.dbCompletedBytes + detail.localCompletedBytes : -1;
+    }));
     showImpact(host);
     if (!profile.open) profile.showModal();
   }
@@ -189,19 +212,7 @@ export function renderHistory() {
   setText('calls', number(calls));
   setText('bytes', size(bytes));
   setText('failures', number(failures));
-  const max = Math.max(...values, 1);
-  sync(id('chart'), values.map((value, i) => ({
-    key: [days[i], value, max].join('/'), build: () => {
-      const bar = element('span');
-      bar.dataset.amount = size(value);
-      bar.dataset.date = days[i]!.slice(5).replace('-', '/');
-      if (value === max) bar.className = 'peak';
-      bar.style.height = (value ? Math.max(2, value / max * 100) : 0) + '%';
-      bar.title = days[i] + ' · ' + size(value);
-      return bar;
-    },
-  })));
-  id('chart').classList.toggle('week', days.length <= 7);
+  chart(id('chart'), days, values);
   setText('from', days[0]!);
   setText('to', days.at(-1)!);
 
@@ -228,11 +239,7 @@ export function renderHistory() {
   if (!daily) id('rows').replaceChildren();
   else sync(id('rows'), slice('daily', rows, 25).map(({ date, host, item }) => {
     const cells = [date, host, number(item.calls), size(item.detail!.dbCompletedBytes + item.detail!.localCompletedBytes), number(item.detail!.completedUnknown), number(item.failures)];
-    return { key: cells.join('/'), build: () => {
-      const tr = element('tr');
-      for (const value of cells) tr.insertCell().textContent = value;
-      return tr;
-    } };
+    return { key: cells.join('/'), build: () => tableRow(cells) };
   }));
 }
 
@@ -261,20 +268,26 @@ function showImpact(host: string) {
   const percent = (ratio: number) => number(100 * ratio) + '%';
   setText('distribution', matched ? labelText('distribution', percent(coverage), percent(peak / matched), percent(consistent / matched),
     percent(Math.min(...daily)), percent(Math.max(...daily))) : '');
-  id('outcomes').replaceChildren(...[labelText('diagnosis'), labelText('timing-requested')].map((label, i) => {
-    const tr = element('tr'), o = outcomes[i];
+  id('outcomes').replaceChildren(...(outcomes.length ? [labelText('diagnosis'), labelText('timing-requested')] : []).map((label, i) => {
+    const o = outcomes[i];
     const cells = o ? [number(o.calls), number(o.calls - o.failed - o.pending), o.missing ? '—' : size(o.bytes),
       number(o.failed), number(o.pending), number(o.other), i ? percent(o.paused / o.segments) : '—'] : Array(7).fill('—');
-    for (const text of [label, ...cells]) tr.insertCell().textContent = text;
-    return tr;
+    return tableRow([label, ...cells]);
   }));
   id('rates').hidden = !result;
   setText('sample', labelText('sampleCount', matched) +
     (result ? labelText('disclaimer') : labelText('required')));
-  setText('before', result?.monitor.toFixed(3) ?? '');
-  setText('after', result?.adjusted.toFixed(3) ?? '');
-  setText('delta', result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '');
-  setText('effect', verdict === 'effective' && result ? number(result.difference) + '%' : '');
+  const delta = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
+  setText('delta', delta);
+  setText('effect', verdict === 'effective' ? delta : '');
+  if (result) {
+    const max = Math.max(result.monitor, result.adjusted);
+    for (const [i, n] of [result.monitor, result.adjusted].entries()) {
+      const bar = i ? id('after') : id('before');
+      bar.textContent = n.toFixed(3);
+      bar.style.setProperty('--width', n / max * 100 + '%');
+    }
+  }
   setText('actual', result ? labelText('comparison', lower, paired, number(result.beforeWrites),
     number(result.afterWrites), result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
 }
@@ -283,21 +296,18 @@ export function initHistory() {
   number = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format;
   const refresh = () => { pages.rank = pages.daily = 0; renderHistory(); };
   id('refine').onclick = () => {
-    const filters = id('filters');
-    filters.hidden = !filters.hidden;
-    id('refine').setAttribute('aria-expanded', String(!filters.hidden));
+    id('refine').ariaExpanded = String(!id('filters').toggleAttribute('hidden'));
   };
   function dismiss(event: Event) {
     const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
-    if (menu && !menu.contains(event.target as Node)) menu.open = false;
+    if (!menu) return;
+    if ('key' in event) {
+      if (event.key !== 'Escape') return;
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    } else if (!menu.contains(event.target as Node)) menu.open = false;
   }
-  document.addEventListener('click', dismiss);
-  document.addEventListener('focusin', dismiss);
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    const menu = document.querySelector<HTMLDetailsElement>('.rank details[open]');
-    if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
-  });
+  for (const type of ['click','focusin','keydown']) document.addEventListener(type, dismiss);
   id('daily').ontoggle = id('coverage').ontoggle = renderHistory;
   filter.oninput = refresh;
   until.onchange = period.onchange = sort.onchange = refresh;

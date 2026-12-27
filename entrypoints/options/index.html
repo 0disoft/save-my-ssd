@@ -91,7 +91,7 @@
               </dl>
             </div>
             <div class="trend">
-              <div id="chart" aria-hidden="true"></div>
+              <div id="chart" class="plot"></div>
               <div class="line dates"><span id="from"></span><span id="to"></span></div>
             </div>
           </div>
@@ -143,30 +143,34 @@
       <h2 id="address"></h2>
       <form method="dialog"><button class="secondary" data-en="Close">닫기</button></form>
     </div>
-    <div id="patterns">
-      <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
-      <p id="same" data-en="At least half of calls reset identical values (three or more). Check duplicate counts in the tab.">전체의 절반 이상이 동일 값 저장이에요(3건 이상). 탭에서 비교 건수를 확인하세요.</p>
-      <p id="burst" data-en="At least two days had both 256 KiB or more in completed writes and repeat calls. Check the current tab for same-target bursts.">완료량이 256 KiB 이상이고 반복 호출도 있던 날이 이틀 이상이에요. 같은 대상의 연속 저장 여부는 현재 탭에서 확인하세요.</p>
-      <p id="idle" data-en="At least ten idle writes per day on two or more days. Check background tabs.">유휴 저장이 10건 이상인 날이 이틀 이상이에요. 백그라운드 탭을 확인하세요.</p>
-      <p id="once" data-en="Completed writes reached 256 KiB on just one day. Check whether it happens again.">완료량이 256 KiB 이상인 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
-      <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
-    </div>
-    <details id="morePatterns" hidden><summary data-en="Other patterns">함께 감지한 패턴</summary><div></div></details>
-    <details id="impact" open hidden>
-      <summary>
-        <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
-        <strong id="verdict"></strong><b id="effect"></b>
-      </summary>
-      <p data-en="Default timing → adjusted, matched within each day">같은 날의 기본 간격 → 간격 조정</p>
-        <span id="rates" hidden><span id="before"></span> → <span id="after"></span> <b id="delta"></b></span>
-      <p id="sample"></p>
-      <p id="actual"></p>
-      <p id="distribution"></p>
+    <div class="compare-tools">
+      <label for="cohort" data-en="Compare with default timing">기본 간격과 비교</label>
       <select id="cohort" aria-label="비교할 저장 방식" data-label="Timing to compare">
         <option data-en="Fixed interval">고정 간격</option>
         <option data-en="Adaptive timing">자동 최적화</option>
       </select>
       <select id="policyChoice" hidden aria-label="정책 선택" data-label="Policy"></select>
+    </div>
+    <details id="impact" open hidden>
+      <summary>
+        <span data-en="Draft writes per input">입력당 초안 저장 횟수</span>
+        <strong id="verdict" role="status"></strong><b id="effect"></b>
+      </summary>
+      <div id="rates" hidden>
+        <b id="delta"></b>
+        <div class="rate-pair">
+          <div><span data-en="Default timing">기본 간격</span><b id="before"></b></div>
+          <div><span data-en="Selected timing">선택한 조정</span><b id="after"></b></div>
+        </div>
+      </div>
+      <div class="evidence">
+        <section>
+          <h3 data-en="Matched observations">비교 표본</h3>
+          <p id="sample"></p>
+          <p id="actual"></p>
+          <p id="distribution"></p>
+        </section>
+      </div>
       <div class="scroll">
         <table>
           <caption data-en="Draft writes since v1.7 · current evaluation">v1.7 이후 초안 저장 · 현재 평가 기간</caption>
@@ -179,6 +183,19 @@
       <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
     </details>
+    <h3 class="activity-title" data-en="All storage activity on this site">사이트 전체 저장 활동</h3>
+    <div class="profile-activity">
+      <section><h3 data-en="Daily estimated completed size">일별 완료량 추정</h3><div id="pairs" class="plot"></div></section>
+    <div>
+    <div id="patterns">
+      <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
+      <p id="same" data-en="At least half of calls reset identical values (three or more). Check duplicate counts in the tab.">전체의 절반 이상이 동일 값 저장이에요(3건 이상). 탭에서 비교 건수를 확인하세요.</p>
+      <p id="burst" data-en="At least two days had both 256 KiB or more in completed writes and repeat calls. Check the current tab for same-target bursts.">완료량이 256 KiB 이상이고 반복 호출도 있던 날이 이틀 이상이에요. 같은 대상의 연속 저장 여부는 현재 탭에서 확인하세요.</p>
+      <p id="idle" data-en="At least ten idle writes per day on two or more days. Check background tabs.">유휴 저장이 10건 이상인 날이 이틀 이상이에요. 백그라운드 탭을 확인하세요.</p>
+      <p id="once" data-en="Completed writes reached 256 KiB on just one day. Check whether it happens again.">완료량이 256 KiB 이상인 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
+      <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
+    </div>
+    </div></div>
     <dl>
       <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
       <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
@@ -234,13 +251,13 @@
     <span id="text-hostError" data-ko="호스트와 저장 권한을 확인하세요." data-en="Check hostname and storage access."></span>
     <span id="text-delete-history" data-ko="기록 삭제" data-en="Delete history"></span>
     <span id="text-warning" data-ko="부작용 징후 · 초안 저장 실패율 상승" data-en="Possible side effect · higher draft failure rate"></span>
-    <span id="text-insufficient" data-ko="자료 부족 · 표본 분포와 종료 기록을 확인하세요" data-en="Insufficient coverage or incomplete observations"></span>
+    <span id="text-insufficient" data-ko="자료 부족 · 비교 표본과 종료 기록을 확인하세요" data-en="Insufficient coverage or incomplete observations"></span>
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
     <span id="text-diagnosis" data-ko="기본 간격" data-en="Default timing"></span>
     <span id="text-timing-requested" data-ko="선택한 조정" data-en="Selected timing"></span>
     <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
-    <span id="text-required" data-ko=" · 최소 3회 필요" data-en=" · 3 required"></span>
+    <span id="text-required" data-ko=" · 같은 날 비슷한 조건으로 모드별 3회 이상 관측하면 수치가 표시됩니다." data-en=" · Rates appear after at least 3 same-day matches per mode."></span>
     <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>
     <span id="text-apply" data-ko="적용" data-en="Apply"></span>
     <span id="text-resume" data-ko="재개" data-en="Resume"></span>

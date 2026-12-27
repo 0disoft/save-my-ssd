@@ -75,17 +75,17 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 #bytes { font-size:clamp(34px,4.25vw,48px); font-weight:650; color:var(--accent); line-height:1.12 }
 .trend { min-width:0 }
 #delta { color:var(--accent) }
-#chart { display:flex; align-items:end; height:126px; justify-content:space-around; margin-top:24px; border-bottom:1px solid #ffffff42;
+.plot { display:flex; align-items:end; height:126px; justify-content:space-around; margin-top:24px; border-bottom:1px solid #ffffff42;
   background:repeating-linear-gradient(to top, transparent 0 calc(33.333% - 1px), #ffffff19 calc(33.333% - 1px) 33.333%) }
-#chart span { width:2%; position:relative; border-radius:4px 4px 0 0; background:#55ae9e }
-#chart .peak,#chart span:hover { background:var(--accent) }
-#chart.week span { width:7.5%; max-width:46px }
-.week span::before,.week span::after { position:absolute; left:50%; transform:translateX(-50%); font-size:12px; color:#d7ebe7; white-space:nowrap }
-.week span::before { content:attr(data-amount); top:-25px }
-.week .peak::before { color:var(--accent); font-weight:650 }
-.week span::after { content:attr(data-date); top:calc(100% + 9px) }
+.plot span { width:2%; position:relative; border-radius:4px 4px 0 0; background:#55ae9e }
+.plot .peak,.plot span:is(:hover,:focus) { background:var(--accent) }
+.plot:has(> span:last-child:nth-child(-n+7)) span { width:7.5%; max-width:46px }
+.plot:has(> span:last-child:nth-child(-n+7)) span::before,.plot:has(> span:last-child:nth-child(-n+7)) span::after { position:absolute; left:50%; transform:translateX(-50%); font-size:12px; color:#d7ebe7; white-space:nowrap }
+.plot:has(> span:last-child:nth-child(-n+7)) span::before { content:attr(data-amount); top:-25px }
+.plot:has(> span:last-child:nth-child(-n+7)) .peak::before { color:var(--accent); font-weight:650 }
+.plot:has(> span:last-child:nth-child(-n+7)) span::after { content:attr(data-date); top:calc(100% + 9px) }
 .dates { font-size:12px; margin-top:7px }
-.week + .dates { visibility:hidden }
+.plot:has(> span:last-child:nth-child(-n+7)) + .dates { visibility:hidden }
 details { margin-top:14px }
 summary { list-style:none; display:flex; align-items:center; gap:9px; font-weight:550; min-height:28px }
 summary::-webkit-details-marker { display:none }
@@ -103,18 +103,6 @@ details[open] > summary::after { background-size:12px 1.5px,0 0 }
 #settings .panel { border-top:1px solid var(--line); padding:24px 0 4px }
 #settings p strong { color:var(--red); font-weight:600 }
 #settings .privacy { margin-bottom:20px }
-#profile dl { margin-top:16px }
-#profile p { font-size:13px; line-height:1.55; margin:6px 0 0 }
-#profile p:empty { display:none }
-#profile #patterns p { margin:12px 0; font-size:14px; font-weight:550; color:var(--accent) }
-#profile select { margin-top:10px; max-width:100% }
-#verdict { margin-left:auto }
-#impact > summary { padding:6px 0; flex-wrap:wrap; justify-content:space-between; color:var(--text) }
-#rates { display:block; font-size:21px; font-variant-numeric:tabular-nums }
-#before { color:var(--muted) }
-#after { color:var(--text); font-weight:600 }
-#impact[open] #effect { display:none }
-
 #settings .line { flex-wrap:nowrap }
 #enabled { flex:none }
 .breakdown { padding:32px 0 12px }
@@ -131,20 +119,20 @@ details[open] > summary::after { background-size:12px 1.5px,0 0 }
 #sites { margin-bottom:20px }
 #clear { margin-top:8px }
 
-#profile { max-height:90vh }
+
 
 #profile summary { color:var(--accent) }
 
 #profile dt { font-size:13px }
 .overview dl { align-items:center }
 #filters { margin-bottom:16px }
-#chart:not(.week) span:hover::after {
+.plot:has(> span:nth-child(8)) span:is(:hover,:focus)::after {
   content:attr(data-date) " · " attr(data-amount); white-space:nowrap; font-size:12px; position:absolute;
   left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); background:#fff; color:#112f30;
   padding:4px 8px; border-radius:6px; z-index:1; pointer-events:none
 }
-#chart:not(.week) span:nth-child(-n+6):hover::after { left:0; transform:none }
-#chart:not(.week) span:nth-last-child(-n+6):hover::after { left:auto; right:0; transform:none }
+.plot:has(> span:nth-child(8)) span:nth-child(-n+6):is(:hover,:focus)::after { left:0; transform:none }
+.plot:has(> span:nth-child(8)) span:nth-last-child(-n+6):is(:hover,:focus)::after { left:auto; right:0; transform:none }
 .rank { min-height:56px; gap:16px; font-size:14px }
 .rank + .rank { border-top:1px solid var(--line) }
 .rank strong { flex:1; min-width:0; font-weight:550 }
@@ -163,10 +151,6 @@ meter::-moz-meter-bar { background:var(--accent); border-radius:5px }
 #results > details > summary { font-size:15px; color:var(--text); gap:16px }
 #results > details > summary::after { margin-left:auto }
 
-#effect { color:var(--accent); font-size:18px }
-#rates { font-weight:450; color:var(--muted) }
-
-#delta { margin-left:10px; font-weight:700 }
 .pager { justify-content:flex-end; color:var(--muted); font-size:13px; margin:10px 0 }
 .scroll { overflow:auto; max-height:380px }
 table { width:100%; border-collapse:collapse; text-align:right; font-size:14px }
@@ -177,7 +161,7 @@ th { background:var(--paper); position:sticky; top:0 }
 @media(min-width:651px) and (max-width:920px) {
   .overview { padding:28px 20px; gap:3%; grid-template-columns:29% 1fr }
   #bytes { font-size:3.6vw }
-  .week span::before { font-size:10px }
+  .plot:has(> span:last-child:nth-child(-n+7)) span::before { font-size:10px }
 }
 @media(max-width:650px) {
   header { height:auto; flex-wrap:wrap; gap:6px; padding-top:16px }
@@ -189,31 +173,31 @@ th { background:var(--paper); position:sticky; top:0 }
   dd { font-size:clamp(16px,4.6vw,23px) }
   dt { font-size:12px }
   #bytes { font-size:clamp(20px,5.8vw,28px) }
-  #chart { margin-top:20px; height:102px }
-  .week span:not(.peak)::before { display:none }
-  .week .peak::before { font-size:11px }
-  .week .peak:first-child::before { left:0; transform:none }
-  .week .peak:last-child::before { left:auto; right:0; transform:none }
-  .week:has(.peak ~ .peak) .peak::before { display:none }
+  .plot { margin-top:20px; height:102px }
+  .plot:has(> span:last-child:nth-child(-n+7)) span:not(.peak)::before { display:none }
+  .plot:has(> span:last-child:nth-child(-n+7)) .peak::before { font-size:11px }
+  .plot:has(> span:last-child:nth-child(-n+7)) .peak:first-child::before { left:0; transform:none }
+  .plot:has(> span:last-child:nth-child(-n+7)) .peak:last-child::before { left:auto; right:0; transform:none }
+  .plot:has(> span:last-child:nth-child(-n+7)):has(.peak ~ .peak) .peak::before { display:none }
   .method p { flex:1; min-width:180px; line-height:1.55 }
   .heading { row-gap:12px }
   .rank:has(.inspect) { display:grid; grid-template-columns:minmax(0,1fr) auto 32px; padding:12px 0; row-gap:3px }
   .rank:has(.inspect) meter { grid-column:1/3; grid-row:2; width:100% }
   .rank details { grid-column:3; grid-row:1/3 }
-  .week span::after { font-size:10px }
+  .plot:has(> span:last-child:nth-child(-n+7)) span::after { font-size:10px }
   .rank { gap:6px }
   .rank b { min-width:0 }
   .actions { width:100% }
   .actions select { flex:1;min-width:0 }
-  #impact summary { flex-wrap:wrap }
-  #profile { padding:16px }
+
+  #profile { padding:0 16px 16px }
   .heading #tools { margin-left:auto }
 
   #settings .actions label { width:100% }
   #settings .actions { gap:6px }
   .search label { font-size:13px }
-  #impact > summary span { width:100% }
-  #verdict { margin:0 auto 0 0 }
+
+
 
 }
 
@@ -221,14 +205,13 @@ th { background:var(--paper); position:sticky; top:0 }
   .actions select { flex-basis:100%; order:-1 }
   .filters label { flex-basis:100% }
   .filters button { flex:1 }
-  #profile .line { flex-wrap:nowrap }
-  #profile form { flex:none }
+
   .actions button { flex:1 }
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
 .inspect:hover strong { text-decoration:underline; text-underline-offset:4px }
 .inspect:hover { color:var(--accent) }
-dialog { width:min(690px,94%); border:none; padding:24px; border-radius:16px; background:var(--card); color:var(--text) }
+dialog { width:min(870px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
 dialog::backdrop { background:#081e1a66 }
 #address { overflow-wrap:anywhere }
 
@@ -240,3 +223,57 @@ dialog dd { font-size:18px }
 #impact td,#impact th { padding-block:8px; font-size:13px }
 #impact th,#impact td { text-align:right }
 #impact :is(th,td):first-child { text-align:left }
+
+#profile .line { position:sticky; top:-1px; z-index:4; background:var(--card); padding-top:16px; flex-wrap:nowrap; padding-bottom:16px; border-bottom:1px solid var(--line) }
+#profile form { flex:none }
+#profile h3 { margin:0; font-size:15px }
+#profile p { font-size:13px; line-height:1.65; margin-top:6px }
+#profile p:empty,.compare-tools:has(+ [hidden]),#impact .scroll:has(#outcomes:empty) { display:none }
+.compare-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px }
+.compare-tools select { max-width:100%; min-width:0; background:var(--soft); border:0 }
+#impact { padding-bottom:18px; border-bottom:1px solid var(--line) }
+#impact > summary { flex-wrap:wrap; color:var(--text); gap:6px 12px; font-size:17px }
+#impact > summary::after { margin-left:auto }
+#verdict { font-size:14px; font-weight:600; color:var(--red) }
+#verdict:has(+ #effect:not(:empty)),#effect { color:var(--accent) }
+#impact[open] #effect,#effect:empty { display:none }
+#rates,.profile-activity { display:grid; grid-template-columns:1fr 1.5fr; gap:24px; align-items:center; padding:16px 0 }
+#delta { font-size:clamp(34px,5vw,56px); letter-spacing:-.055em; color:var(--text) }
+#impact:has(#effect:not(:empty)) #delta { color:var(--accent) }
+.rate-pair { display:grid; gap:12px }
+.rate-pair div { position:relative; padding-bottom:10px; font-size:13px; color:var(--muted) }
+.rate-pair div::after,.rate-pair b::after { position:absolute; left:0; bottom:0; border-radius:6px; height:8px; background:var(--soft); content:""; width:100% }
+.rate-pair b { float:right; color:var(--text); font-size:16px; line-height:1.2 }
+.rate-pair b::after { background:var(--accent); width:var(--width); z-index:1 }
+#before::after { background:var(--muted) }
+.evidence { margin:8px 0 18px }
+.evidence section { display:flex; gap:0 14px; align-items:baseline; flex-wrap:wrap }
+#profile #sample { color:var(--text) }
+#profile #distribution { text-wrap:pretty }
+#impact .scroll { max-height:none }
+#impact caption { font-weight:600; font-size:13px; color:var(--muted) }
+@media(max-width:700px) {
+ #impact table:not(:has(#outcomes:empty)) {display:grid;grid-template-columns:1.35fr 1fr 1fr}
+ #impact caption {grid-column:1/-1}
+ #impact thead,#impact tbody {display:contents}
+ #impact tr {display:grid;grid-template-rows:subgrid;grid-row:2/span 8}
+ #impact :is(td,th) {text-align:right;white-space:normal;overflow-wrap:anywhere;padding:6px 4px}
+ #impact th {text-align:left;position:static}
+ #impact tr>:first-child {font-weight:650}
+}
+#profile .activity-title { font-size:18px; margin-top:22px }
+.profile-activity { grid-template-columns:minmax(0,1.25fr) 1fr; padding-bottom:25px }
+#pairs { --accent:light-dark(#006d60,#85f1ce); background:repeating-linear-gradient(to top, transparent 0 calc(50% - 1px),var(--line) calc(50% - 1px) 50%); height:86px; border-color:var(--line) }
+#pairs span::after,#pairs span::before {color:var(--muted)}
+#pairs span::before {display:none}
+#pairs:not(:has(> span:nth-child(8))) span:is(:focus,:hover)::before {display:block;z-index:2;background:var(--card);padding:2px 5px;border-radius:4px}
+.plot span {min-height:2px;cursor:crosshair}
+.plot span[style*="height: 0%"] {background:transparent}
+#pairs .peak {background:var(--accent)}
+@media(max-width:650px) {
+ #rates,.profile-activity { grid-template-columns:1fr; gap:10px }
+ .profile-activity>section {margin-bottom:26px}
+ .profile-activity {padding-bottom:12px}
+ #verdict {order:3; flex-basis:100%}
+
+}
