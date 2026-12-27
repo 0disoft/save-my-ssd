@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,6 +72,42 @@ func TestFailedProbePreservesInstalledBinary(t *testing.T) {
 	}
 	if b, err := os.ReadFile(dst); err != nil || string(b) != "current" {
 		t.Fatal("lost installed binary")
+	}
+}
+
+func TestActivateInstallerRollsBackAfterInstalledProbe(t *testing.T) {
+	root := t.TempDir()
+	dst := filepath.Join(root, "save-my-ssd"+suffix)
+	next := filepath.Join(root, "upgrade", filepath.Base(dst))
+	if err := os.Mkdir(filepath.Dir(next), 0700); err != nil {
+		t.Fatal(err)
+	}
+	build := func(path, pkg string) {
+		t.Helper()
+		cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags=-X main.buildTag=v1.80.0", "-o", path, pkg)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build %s: %v: %s", pkg, err, out)
+		}
+	}
+	build(dst, ".")
+	build(next, "./testdata/probe")
+	original, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = activateInstaller(dst, next, "v1.80.1")
+	if err == nil || !strings.Contains(err.Error(), "installer rolled back") ||
+		!strings.Contains(err.Error(), "expected installer v1.80.1") {
+		t.Fatalf("expected rollback after version mismatch, got %v", err)
+	}
+	if marker, err := os.ReadFile(dst + ".probed"); err != nil || string(marker) != "v1.80.2" {
+		t.Fatalf("candidate never ran at installed path: %q %v", marker, err)
+	}
+	if restored, err := os.ReadFile(dst); err != nil || !bytes.Equal(restored, original) {
+		t.Fatalf("original installer not restored: %v", err)
+	}
+	if err := probe(dst, "v1.80.0"); err != nil {
+		t.Fatalf("restored installer cannot run: %v", err)
 	}
 }
 
