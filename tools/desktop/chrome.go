@@ -14,6 +14,24 @@ import (
 	"time"
 )
 
+const chromeDefaultProfile = "Default"
+
+type chromePaths struct {
+	userData string
+	folder   string
+}
+
+func chromePathsFor(root string) chromePaths {
+	return chromePaths{
+		userData: filepath.Join(root, "ChromeProfile"),
+		folder:   filepath.Join(root, "Chrome"),
+	}
+}
+
+func (paths chromePaths) preferences() string {
+	return filepath.Join(paths.userData, chromeDefaultProfile)
+}
+
 func registeredChrome(dir, folder string) (string, string) {
 	for _, name := range []string{"Secure Preferences", "Preferences"} {
 		b, err := os.ReadFile(filepath.Join(dir, name))
@@ -95,8 +113,8 @@ func waitChromeSettings(ctx context.Context, portFile string, done <-chan struct
 }
 
 // Use a loopback DevTools connection only in the dedicated test browser.
-func refreshChrome(bin, profile, folder, version string) error {
-	if err := chromeSession(bin, profile, folder, version, ""); err != nil {
+func (paths chromePaths) refreshChrome(bin, version string) error {
+	if err := paths.chromeSession(bin, version, ""); err != nil {
 		return err
 	}
 	if runtime.GOOS != "linux" {
@@ -104,21 +122,21 @@ func refreshChrome(bin, profile, folder, version string) error {
 	}
 	// A reload can persist the new version before the next cold startup
 	// rebuilds the worker registration. Exercise that startup without reloading.
-	id, v := registeredChrome(filepath.Join(profile, "Default"), folder)
+	id, v := registeredChrome(paths.preferences(), paths.folder)
 	if id == "" || v != version {
 		return fmt.Errorf("Chrome registration changed before restart")
 	}
-	return chromeSession(bin, profile, folder, version, id)
+	return paths.chromeSession(bin, version, id)
 }
 
-func chromeSession(bin, profile, folder, version, verifyID string) error {
+func (paths chromePaths) chromeSession(bin, version, verifyID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), chromeStartupTimeout+time.Minute)
 	defer cancel()
-	portFile := filepath.Join(profile, "DevToolsActivePort")
+	portFile := filepath.Join(paths.userData, "DevToolsActivePort")
 	if err := os.Remove(portFile); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	args := append(chromeArgs(profile, folder), "--headless=new", "--remote-debugging-port=0", "about:blank")
+	args := append(chromeArgs(paths.userData, paths.folder), "--headless=new", "--remote-debugging-port=0", "about:blank")
 	cmd := exec.CommandContext(ctx, bin, args...)
 	hide(cmd)
 	if err := cmd.Start(); err != nil {
@@ -147,7 +165,7 @@ func chromeSession(bin, profile, folder, version, verifyID string) error {
 		reloadErr = reloadChromeExtension(ws, time.Now().Add(15*time.Second))
 		for i := 0; i < 20; i++ {
 			time.Sleep(time.Second)
-			if _, v := registeredChrome(filepath.Join(profile, "Default"), folder); v == version {
+			if _, v := registeredChrome(paths.preferences(), paths.folder); v == version {
 				break
 			}
 		}
@@ -165,14 +183,14 @@ func chromeSession(bin, profile, folder, version, verifyID string) error {
 	// profile. Do not hand it to the next startup while it is still busy.
 	if runtime.GOOS == "linux" {
 		deadline := time.Now().Add(2 * time.Second)
-		for busy(bin, profile) {
+		for busy(bin, paths.userData) {
 			if time.Now().After(deadline) {
 				return fmt.Errorf("Chrome still in use after worker shutdown")
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	if id, v := registeredChrome(filepath.Join(profile, "Default"), folder); v != version || (verifyID != "" && id != verifyID) {
+	if id, v := registeredChrome(paths.preferences(), paths.folder); v != version || (verifyID != "" && id != verifyID) {
 		if reloadErr != nil {
 			return fmt.Errorf("Chrome worker is %q, expected %s: %w", v, version, reloadErr)
 		}

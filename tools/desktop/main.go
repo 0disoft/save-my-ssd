@@ -70,7 +70,8 @@ func (c config) open(root, browser string) error {
 		if c.Regular {
 			return launch(c.Chrome)
 		}
-		return launch(c.Chrome, chromeArgs(filepath.Join(root, "ChromeProfile"), filepath.Join(root, "Chrome"))...)
+		paths := chromePathsFor(root)
+		return launch(c.Chrome, chromeArgs(paths.userData, paths.folder)...)
 	case "firefox":
 		if c.Profile == filepath.Join(root, "FirefoxProfile") {
 			return launch(c.Firefox, "-no-remote", "-profile", c.Profile)
@@ -137,9 +138,9 @@ func publishChromeFolder(tmp, folder, old string) error {
 }
 
 func setupChrome(root string, c config, r release, auto bool) error {
-	folder := filepath.Join(root, "Chrome")
-	profile := filepath.Join(root, "ChromeProfile")
-	prefs := filepath.Join(profile, "Default")
+	paths := chromePathsFor(root)
+	folder := paths.folder
+	prefs := paths.preferences()
 	if c.Regular {
 		prefs = regularProfile()
 	}
@@ -155,7 +156,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 	if version.Compare("go"+disk.Version, "go"+expected) > 0 {
 		return fmt.Errorf("refusing Chrome downgrade")
 	}
-	if !c.Regular && busy(c.Chrome, profile) {
+	if !c.Regular && busy(c.Chrome, paths.userData) {
 		return fmt.Errorf("close Chrome for Testing and retry; updates wait until closed")
 	}
 	if c.Regular && auto && id == "" {
@@ -174,7 +175,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 		if err = unpack(file, tmp); err != nil {
 			return err
 		}
-		old := filepath.Join(root, "Chrome.previous")
+		old := folder + ".previous"
 		if exists(folder) {
 			if err = os.RemoveAll(old); err != nil {
 				return err
@@ -192,7 +193,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 			return err
 		}
 	} else {
-		if err := refreshChrome(c.Chrome, profile, folder, expected); err != nil {
+		if err := paths.refreshChrome(c.Chrome, expected); err != nil {
 			return err
 		}
 	}
@@ -291,7 +292,7 @@ func run() error {
 	}
 	if c.Regular {
 		c.Chrome, err = findRegular()
-	} else if !exists(c.Chrome) || !busy(c.Chrome, filepath.Join(root, "ChromeProfile")) {
+	} else if !exists(c.Chrome) || !busy(c.Chrome, chromePathsFor(root).userData) {
 		c.Chrome, err = testingChrome(root)
 	}
 	if err != nil {

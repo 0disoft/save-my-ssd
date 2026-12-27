@@ -24,10 +24,10 @@ func findRegular() (string, error) {
 }
 func regularProfile() string {
 	if runtime.GOOS == "windows" {
-		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data", "Default")
+		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Google", "Chrome", "User Data", chromeDefaultProfile)
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "google-chrome", "Default")
+	return filepath.Join(home, ".config", "google-chrome", chromeDefaultProfile)
 }
 func activateRegular(bin, prefs, folder, id, expected string, auto bool) error {
 	url := "chrome://extensions/"
@@ -52,7 +52,7 @@ func activateRegular(bin, prefs, folder, id, expected string, auto bool) error {
 		defer os.Remove(page)
 		url = "--app=chrome-extension://" + id + "/sms-update.html"
 	}
-	if err := launch(bin, "--profile-directory=Default", url); err != nil {
+	if err := launch(bin, "--profile-directory="+chromeDefaultProfile, url); err != nil {
 		return err
 	}
 	for i := 0; i < 300; i++ {
