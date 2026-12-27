@@ -71,6 +71,25 @@ class FirefoxRelease(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "background.js"):
             sign.validate_package(ZIP, SRC, VERSION, signed("different"))
 
+    def test_duplicate_members_block_signing_before_mozilla_request(self):
+        for index, member in [(0, "background.js"), (1, "package.json")]:
+            with self.subTest(member=member):
+                files = [ZIP, SRC]
+                data = io.BytesIO(files[index])
+                with ZipFile(data, "a") as out, self.assertWarns(UserWarning):
+                    out.writestr(member, out.read(member))
+                files[index] = data.getvalue()
+                assets = [dict(id=i, name=BASE + suffix, state="uploaded",
+                               digest=sign.digest(files[i]))
+                          for i, suffix in enumerate(["-firefox.zip", "-sources.zip"])]
+                release = dict(tag_name=TAG, draft=False, prerelease=False, assets=assets)
+                with (patch.object(sign, "release_info", return_value=release),
+                      patch.object(sign, "gh", side_effect=files),
+                      patch.object(sign, "signed_file", return_value=None) as fetch):
+                    with self.assertRaisesRegex(ValueError, "Duplicate ZIP member"):
+                        sign.process(TAG)
+                    fetch.assert_not_called()
+
     def test_upload_once_and_verify(self):
         files = [ZIP, SRC, signed()]
         assets = [dict(id=i, name=name, state="uploaded", digest=sign.digest(files[i]))

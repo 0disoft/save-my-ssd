@@ -78,12 +78,21 @@ def amo(endpoint, fields=None, *, download=False):
         return response.read() if download else json.load(response)
 
 
+def unique_members(archive):
+    names = archive.namelist()
+    members = set(names)
+    require(len(names) == len(members), "Duplicate ZIP member")
+    return members
+
+
 def validate_package(unsigned, sources, version, signed=None):
     with ZipFile(io.BytesIO(sources)) as src:
+        source_names = unique_members(src)
         package = json.loads(src.read("package.json"))
         require(package["name"] == "save-my-ssd" and package["version"] == version
-                and "package-lock.json" in src.namelist(), "Wrong source archive")
+                and "package-lock.json" in source_names, "Wrong source archive")
     with ZipFile(io.BytesIO(unsigned)) as original:
+        names = unique_members(original)
         manifest = json.loads(original.read("manifest.json"))
         require(manifest["version"] == version and
                 manifest["browser_specific_settings"]["gecko"]["id"] == GUID,
@@ -91,10 +100,8 @@ def validate_package(unsigned, sources, version, signed=None):
         if signed is None:
             return
         with ZipFile(io.BytesIO(signed)) as xpi:
-            names = set(original.namelist())
-            extra = set(xpi.namelist()) - names
-            require(len(xpi.namelist()) == len(set(xpi.namelist())) and
-                    "META-INF/mozilla.rsa" in extra and all(n.startswith("META-INF/") for n in extra),
+            extra = unique_members(xpi) - names
+            require("META-INF/mozilla.rsa" in extra and all(n.startswith("META-INF/") for n in extra),
                     "Unexpected XPI contents")
             for name in names:
                 a, b = original.read(name), xpi.read(name)
