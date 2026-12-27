@@ -1,8 +1,8 @@
 @import '../../ui/surface.css';
 #dsh-web:not([hidden]) + #pilot-status,#advanced:has(#options[hidden]):has(#apis[hidden]) { display:none !important }
-body { --paper:var(--card); padding:0 20px 12px; width:380px; max-height:590px; overflow-y:auto; font-size:14px }
+body { --gutter:20px; --paper:var(--card); padding:0 var(--gutter); width:380px; max-height:590px; overflow-y:auto; font-size:14px }
 header,.row,.controls,.policy-row,dl div { display:flex; align-items:center; gap:8px; justify-content:space-between }
-header { height:52px; margin-inline:-20px; padding-inline:20px; background:light-dark(#103c39,#0d191b); color:#fff; --accent:#91f0cc; --paper:#103c39; font-size:15px; letter-spacing:-.025em }
+header { height:52px; margin-inline:calc(-1 * var(--gutter)); padding-inline:var(--gutter); background:light-dark(#103c39,#0d191b); color:#fff; --accent:#91f0cc; --paper:#103c39; font-size:15px; letter-spacing:-.025em }
 svg,dd,#pilot-status,#pattern { color:var(--accent) }
 header strong { margin-right:auto }
 header small {color:#c1d6d3}
@@ -12,13 +12,27 @@ button,select { background:var(--soft); color:var(--accent); font-weight:600 }
 summary:hover { color:var(--accent) }
 select { min-height:38px }
 #settings:hover {text-decoration:underline;text-underline-offset:4px}
-#dsh-web button { width:100%; margin-top:10px }
-#dsh-web button:first-of-type { background:var(--accent); color:var(--paper) }
+#dsh-web button {font-size:13px}
+#dsh-web button:not(.remember) { background:var(--accent); color:var(--paper) }
 #dsh-web p { font-size:13px; line-height:1.6 }
 #dsh-web strong { display:block; margin-top:10px }
 #phase { display:flex;align-items:center;gap:6px }
 #settings { padding:6px 0; font-size:13px; background:none }
-main > section { padding:16px 0 2px }
+main > section:first-child {padding:18px 0 0}
+.session {padding:16px 0 10px}
+.future {background:var(--soft);margin-inline:calc(-1 * var(--gutter));padding:14px var(--gutter) 10px}
+.future:has(#automation[hidden]) {display:none}
+.future select,.future #revoke,.future #mismatch {background:var(--card)}
+.future #mismatch {color:var(--red)}
+#tab-title,#site-title {font-size:15px;letter-spacing:-.03em}
+#automation[open] {border-top:1px solid var(--line);margin-top:8px}
+#automation[open] summary {color:var(--accent)}
+#origin {overflow-wrap:anywhere;margin-top:0}
+#grants label {display:flex;align-items:baseline;gap:4px;padding:6px 0;cursor:pointer}
+#grants input {flex:none}
+#experiment,#options {display:grid;grid-template-columns:17px 1fr;column-gap:7px}
+#experiment span,#options span {grid-column:2;margin-left:0}
+#experiment input,#options input {margin-top:3px}
 h1 { font-size:24px; line-height:1.25; margin:0; letter-spacing:-.035em; overflow-wrap:anywhere }
 #status { font-size:12px; font-weight:600; color:var(--muted); display:inline-block; margin-top:4px; max-width:100% }
 #phase::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin:0 }
@@ -43,7 +57,7 @@ p,label span { color:var(--muted); margin:8px 0 0; font-size:13px; word-break:ke
 main:has([data-state=running]) #source:not([hidden]) + #message { display:none }
 #pilot-status,#source,#safety,#automation p,#metrics p { font-size:12px }
 #disable { margin-top:8px; font-size:13px }
-#experiment,#options { display:block; cursor:pointer; margin:14px 0 4px; font-size:13px }
+#experiment,#options { cursor:pointer; margin:14px 0 4px; font-size:13px }
 input { margin:0 6px 0 0; vertical-align:-2px; accent-color:var(--accent); width:15px; height:15px }
 label span { display:block; margin:4px 0 0 24px; font-size:12px }
 
@@ -61,9 +75,9 @@ main:has([data-state=running]) #toggle { background:var(--soft); color:var(--mut
 #pattern { overflow-wrap:anywhere; text-wrap:pretty }
 .counts b { color:var(--text); margin-left:6px }
 details { color:var(--text); font-size:13px }
-main > details { border-top:1px solid var(--line) }
+
 details[open] { padding-bottom:12px }
-summary { gap:8px; display:flex; align-items:center; justify-content:space-between; min-height:42px; font-weight:550; cursor:pointer; color:var(--muted); list-style:none }
+summary {justify-content:space-between;min-height:42px;color:var(--muted)}
 dl { margin:12px 0 0; font-size:12px }
 dl div { padding:4px 0 }
 dd { margin:0 }
@@ -89,7 +103,6 @@ td,th { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); ov
 th:first-child { text-align:left; width:42% }
 #results th { font-weight:500 }
 .policy-row,#grants { margin-top:10px }
-main:has(#automation[hidden]) #timing-actions,
 main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p),
 #quick[hidden]+p,
 #policy-feedback:empty,
@@ -105,11 +118,11 @@ main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p
 #advanced:has(#compare:checked) > summary::after { margin-left:auto }
 #methods th { font-weight:500 }
 .method-table th { width:auto; overflow-wrap:anywhere }
-.method-table { table-layout:fixed }
-.method-table th:first-child { width:31% }
+.method-table {table-layout:auto;font-size:11px}
+.method-table th {width:auto;overflow-wrap:normal;vertical-align:bottom}
+.method-table :is(th,td) {padding-inline:2px}
 @media (max-width:379px) {
-  body { width:100vw; min-width:300px; padding-inline:15px }
-  header {margin-inline:-15px;padding-inline:15px}
+  body { width:100vw; min-width:300px; --gutter:15px }
   header small { display:none }
   #timing-actions p,#experiment span { text-wrap:pretty }
 }
@@ -131,14 +144,14 @@ main:has(#status[data-state=saved]) #toggle {background:var(--soft); color:var(-
 
 
 #timing-actions p {font-size:12px;line-height:1.6;text-wrap:pretty;word-break:keep-all}
-main #timing-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+#timing-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center}
 #timing-actions > :not(#quick,#site-title) {grid-column:1/-1;margin-top:2px}
 #timing-actions button {min-height:36px}
 #timing-actions #revoke {justify-self:start}
 #site-title {margin:0;line-height:1.5}
-#timing-actions:not(:has(button:not([hidden]))) {padding-top:14px}
+
 main:has(#quick:not([hidden])):has([value=off]:checked) #risk,
-main:has(#experiment:not([hidden])) #quick+p {display:none}
+main:has(#experiment:not([hidden])) #quick-note {display:none}
 #policy-feedback {color:var(--accent)}
 #timers:has(#pilot-counts[hidden]) { display:none }
 
@@ -147,7 +160,7 @@ main:has(#experiment:not([hidden])) #quick+p {display:none}
 #dsh-web:not([data-state=failed]) .failed,
 #dsh-web[data-state=off] .stop,
 #dsh-web[data-state=unsupported] #draft-warning,
-#remember-scope:has(+ [hidden]),
+.dsh-scope:has(button[hidden]),
 main:has(#dsh-web:not([hidden])) #tab-title span:first-child,
 main:has(#dsh-web[hidden]) #tab-title span:last-child {display:none}
 #dsh-web small:not(:empty) { display:block; font-size:13px; margin-top:4px }
@@ -156,20 +169,22 @@ main:has(#dsh-web[hidden]) #tab-title span:last-child {display:none}
 #dsh-web .remember[data-saved=true] span:first-child,
 #dsh-web .remember[data-saved=false] span:last-child {display:none}
 #dsh-web {border-bottom:1px solid var(--line);padding-bottom:16px}
-#dsh-web .remember {margin-top:8px}
+.dsh-scope {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.dsh-scope button {justify-self:end;grid-area:1/2}
+.dsh-scope p {grid-column:1/-1;margin-top:0}
 #dsh-web .remember[data-saved=true] {background:none;color:var(--red)}
 #dsh-web #draft-warning {color:var(--red)}
-#dsh-web #remember-scope {margin-top:16px}
+
 #dsh-web[data-state=on] strong {color:var(--accent)}
 main:has(#dsh-web:not([hidden])) #toggle {background:var(--soft);color:var(--text)}
 
 .scope {font-size:14px; margin:0; letter-spacing:-.025em}
-#tab-title {margin:14px 0 0}
+
 main:has(#toggle[hidden]) #tab-title {display:none}
-#automation {border-top:none}
+
 #automation #policy-title {font-size:13px;font-weight:500;color:var(--muted)}
-#quick {background:transparent;color:var(--accent);text-align:right;padding:3px 0;font-size:13px;justify-self:end}
-#quick:hover {text-decoration:underline;text-underline-offset:4px}
+#quick {background:transparent;color:var(--accent);text-align:right;padding:3px 0;font-size:13px;justify-self:end;text-decoration:underline;text-underline-offset:4px}
+#quick:hover {text-decoration-thickness:2px}
 #experiment:not([hidden]) {margin-top:8px}
 #experiment #trial-risk {line-height:1.65;text-wrap:pretty;color:light-dark(#834829,#f0bc94)}
 #experiment:has(:checked) #trial-risk {color:var(--red)}
@@ -177,10 +192,10 @@ main:has(#toggle[hidden]) #tab-title {display:none}
 #safety:not([hidden]) {font-weight:600}
 #experiment b {font-weight:600}
 .controls {margin:12px 0 5px}
-#advanced {border-top:none}
+
 #automation summary {overflow-wrap:anywhere}
-#advanced summary,#automation summary {min-height:40px}
-#grants label {display:block}
+#advanced summary,#automation summary {min-height:36px}
+
 #risk,#safety {font-size:13px}
 #analysis p,#analysis caption {line-height:1.6}
 
@@ -193,11 +208,24 @@ main:has(#toggle[hidden]) #tab-title {display:none}
 #analysis #intervals caption {color:var(--muted);font-weight:400}
 #analysis p:empty {display:none}
 #analysis #why {margin-top:0;padding-left:12px;border-left:2px solid var(--accent)}
-#analysis #breakdown {font-weight:600;color:var(--text)}
+#volume {font-size:20px;letter-spacing:-.03em}
+.storage th:first-child {width:auto}
+.storage :is(td,th) {padding:7px 1px}
+.storage th {font-weight:500}
+.storage td:last-child {font-weight:650}
+.rhythm {padding-block:14px;border-top:1px solid var(--line)}
+#method-sheet {width:min(360px,96vw);border:0;border-radius:12px;background:var(--card);color:var(--text);padding:16px}
+#method-sheet::backdrop {background:#10232173}
+#method-sheet button {display:block;margin-left:auto}
+#method-sheet caption {margin:0 0 8px;text-align:left}
+.link {background:none;font-size:13px;padding-inline:0}
+.link:hover {text-decoration:underline;text-underline-offset:4px}
 #analysis :is(#pace,#activity,#coverage,#quality) {margin-top:3px}
 #analysis #transactions {margin-top:12px}
-main:has(#metrics:not([hidden]) #analysis[open]) .controls {
-  position:sticky;bottom:0;background:var(--paper);padding:10px 0;z-index:2;
+main:has(#metrics:not([hidden]) #analysis[open]) .session {
+  position:sticky;bottom:0;background:var(--paper);padding:8px 0;z-index:2;
   box-shadow:0 -6px 12px var(--paper)
 }
-body:has(#analysis[open]) {scroll-padding-block:46px 72px}
+main:has(#analysis[open]) .session:has(#advanced[open]) {position:static}
+main:has(#metrics:not([hidden]) #analysis[open]) .session .controls {margin-block:4px}
+body:has(#analysis[open]) {scroll-padding-block:46px 140px}

@@ -30,12 +30,12 @@
         <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count" aria-live="polite"></span></h2>
         <p id="siteHint" data-en="Changes pause monitoring until your next visit.">변경하면 다음 방문까지 관측을 멈춥니다.</p>
         <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" aria-controls="sites" type="search" autocomplete="off" placeholder="example.com"></div>
-        <div id="sites"></div>
+        <div id="sites" aria-label="사이트별 설정" data-label="Site controls" role="group"></div>
       </section>
       <section class="panel records-panel">
         <div class="retention">
           <div class="line">
-            <h2 data-en="Save daily totals">일별 통계 보관</h2>
+            <h2><label for="enabled" data-en="Save daily totals">일별 통계 보관</label></h2>
             <input id="enabled" aria-describedby="retention-note" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
           </div>
           <div class="retention-copy">
@@ -50,12 +50,23 @@
         </div>
         <section class="exclusions">
           <h2 data-en="Manage history">주소별 기록 관리</h2>
-          <p data-en="A host like example.com covers all ports and protocols. For a single address, enter the full origin, e.g. https://example.com:8443.">example.com은 모든 포트와 프로토콜에 적용됩니다. 한 주소만 지정하려면 https://example.com:8443처럼 입력하세요.</p>
+          <div class="address-rules" id="address-rules">
+            <code>example.com</code><span data-en="All ports and protocols">모든 포트와 프로토콜</span>
+            <code>https://example.com:8443</code><span data-en="Only this address">지정한 주소만</span>
+          </div>
+          <form id="excludeForm" class="filters">
+            <label><span data-en="Origin">주소</span><input id="excludeHost" aria-describedby="address-rules" required placeholder="example.com" autocomplete="off"></label>
+            <button id="removeScope" class="danger" data-en="Delete history">기록 삭제</button>
+            <button aria-describedby="exclude-warning" data-en="Exclude">기록 제외</button>
+          </form>
           <strong id="exclude-warning" data-en="Excluding a site also deletes its history.">기록에서 제외하면 기존 기록도 삭제됩니다.</strong>
-          <form id="excludeForm" class="filters"><label><span data-en="Origin">주소</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button id="removeScope" class="danger" data-en="Delete">삭제</button><button aria-describedby="exclude-warning" data-en="Exclude">기록 제외</button></form>
           <div id="excluded"></div>
         </section>
-        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
+        <details class="recovery">
+          <summary data-en="Recovery">복구</summary>
+          <p id="recover-note" data-en="Revokes timing approvals and freezes history. Existing records are kept. Refresh open tabs after recovery.">자동 조정 승인을 해제하고 통계 기록을 중단합니다. 기존 기록은 유지됩니다. 복구 후 열린 탭을 새로고침하세요.</p>
+          <button id="recover" aria-describedby="recover-note" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button>
+        </details>
         <details id="legacy" hidden>
           <summary data-en="Previous host history">이전 호스트 통계</summary>
           <p data-en="First report date, calls and requested bytes. Completed sizes unavailable. Turn on daily totals to start new records.">첫 집계일 기준 호출 수와 요청량입니다. 완료량은 미측정입니다. 새 기록은 보관을 다시 켠 뒤부터 시작합니다.</p>
@@ -100,6 +111,7 @@
               </dl>
             </div>
             <div class="trend">
+              <div class="line chart-head"><h2 data-en="Est. daily completed size">일별 완료량 추정</h2><span data-en="Highlighted · Highest value">강조 표시 · 최대값</span></div>
               <div id="chart" class="plot" role="group" aria-label="일별 완료량 추정" data-label="Daily estimated completed size"></div>
               <div class="line dates"><span id="from"></span><span id="to"></span></div>
             </div>
@@ -122,12 +134,12 @@
           <div class="breakdown">
             <div class="line">
               <div><h2 data-en="By site">사이트별 활동</h2><p class="hint" data-en="Select a site to compare draft writes and review its activity.">사이트를 선택해 저장 패턴과 조정 효과를 비교하세요.</p></div>
-              <select id="sort" aria-label="정렬" data-label="Sort by">
+              <label class="sort-label"><span data-en="Sort by">정렬</span><select id="sort" aria-label="정렬" data-label="Sort by">
                 <option value="bytes" data-en="Est. completed">완료량 추정</option>
                 <option value="hour" data-en="Per hour">시간당 완료량</option>
                 <option value="repeat" data-en="Repeat rate">반복 비율</option>
                 <option value="idle" data-en="Idle writes">유휴 요청</option>
-              </select>
+              </select></label>
             </div>
             <div id="ranking"></div>
             <div class="line pager"><button id="rankPrev" class="secondary" data-en="Previous">이전</button><span id="rankPage"></span><button id="rankNext" class="secondary" data-en="Next">다음</button></div>
@@ -166,20 +178,22 @@
         <strong id="verdict" role="status"></strong><b id="effect"></b>
       </summary>
       <div id="rates" hidden>
-        <b id="delta"></b>
+        <div class="reading">
+          <span data-en="Change from default timing">기본 간격 대비 변화</span>
+          <b id="delta"></b>
+          <small data-en="Based on matched inputs, not disk writes.">입력당 저장 횟수 기준이며 디스크 절감률이 아닙니다.</small>
+        </div>
         <div class="rate-pair">
           <div><span data-en="Default timing">기본 간격</span><b id="before"></b></div>
           <div><span data-en="Selected timing">선택한 조정</span><b id="after"></b></div>
         </div>
       </div>
       <div class="evidence">
-        <section>
-          <h3 data-en="Matched observations">비교 표본</h3>
-          <p id="sample"></p>
-          <p id="actual"></p>
-          <p id="distribution"></p>
-        </section>
+        <h3 data-en="Matched observations">비교 표본</h3>
+        <p id="sample"></p>
       </div>
+      <p id="actual"></p>
+      <p id="distribution"></p>
       <div class="scroll">
         <table>
           <caption data-en="Draft writes since v1.7 · current evaluation">v1.7 이후 초안 저장 · 현재 평가 기간</caption>
@@ -187,7 +201,8 @@
           <tbody id="outcomes"></tbody>
         </table>
       </div>
-      <p class="criteria" data-en="A verdict needs 10 matches per mode over at least 3 days. Matches must cover at least half of all segments, with no day providing more than half the matches.">판정에는 3일 이상, 모드별 10회 이상의 비교 표본이 필요합니다. 전체 구간의 절반 이상이 비교에 쓰이고 하루에 표본이 절반 넘게 몰리지 않아야 합니다.</p>
+      <p class="no-drafts" data-en="No draft saves to compare in this evaluation period. Site totals below include other storage activity.">이번 평가 기간에 비교할 초안 저장 내역이 없습니다. 아래 사이트 전체 통계에는 초안 외의 저장도 포함됩니다.</p>
+      <p class="criteria" data-en="A verdict needs 10 matches per mode over at least 3 days. Matches must cover at least half of all segments, with no day providing more than half the matches.">판정 기준 · 3일 이상, 모드별 10회 이상, 전체 구간의 50% 이상을 비교하며 하루 비중은 50% 이하여야 합니다.</p>
       <details><summary data-en="Sample selection and exclusions">표본 선정과 제외 기준</summary>
       <p data-en="Other failures exclude drafts. Pauses include manual stops.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다.</p>
       <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
@@ -238,7 +253,7 @@
   </template>
   <template id="rankRow">
     <div class="rank">
-      <button class="inspect" aria-haspopup="dialog"><strong></strong></button>
+      <button class="inspect" aria-haspopup="dialog" aria-controls="profile" aria-haspopup="dialog"><strong></strong></button>
       <meter aria-hidden="true"></meter><b></b>
       <details name="actions"><summary>•••</summary><div></div></details>
     </div>
@@ -279,7 +294,7 @@
     <span id="text-unclear" data-ko="효과 불명확 · 차이가 작거나 결과가 일정하지 않아요" data-en="Unclear effect · small or inconsistent change"></span>
     <span id="text-diagnosis" data-ko="기본 간격" data-en="Default timing"></span>
     <span id="text-timing-requested" data-ko="선택한 조정" data-en="Selected timing"></span>
-    <span id="text-disclaimer" data-ko=" · 디스크 절감률이 아닙니다." data-en=" · Not disk savings."></span>
+    <span id="text-disclaimer" data-ko=" · 입력 빈도와 관측 시간이 비슷한 구간" data-en=" · Similar input rates and durations"></span>
     <span id="text-required" data-ko=" · 같은 날 비슷한 조건으로 모드별 3회 이상 관측하면 수치가 표시됩니다." data-en=" · Rates appear after at least 3 same-day matches per mode."></span>
     <span id="text-mode" data-ko=" 실행 모드" data-en=" mode"></span>
     <span id="text-resume" data-ko="재개" data-en="Resume"></span>
@@ -291,7 +306,7 @@
     <span id="text-actions" data-ko=" 관리" data-en=" actions"></span>
     <span id="text-lightCount" data-ko="경량 {0}회" data-en="{0} light sessions"></span>
     <span id="text-limitedCount" data-ko="관측 제한 {0}회" data-en="{0} limited"></span>
-    <span id="text-sampleCount" data-ko="모드별 비교 표본 {0}회" data-en="{0} matched sessions per mode"></span>
+    <span id="text-sampleCount" data-ko="모드별 {0}회" data-en="{0} matched sessions per mode"></span>
   </template>
 </body>
 </html>

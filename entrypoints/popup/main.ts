@@ -69,10 +69,6 @@ function renderMetrics(stats: Snapshot, eligible: boolean, stopped: boolean) {
   if (bg.idle >= 10) id('background').append(labelText('repeated'));
   const done = stats.traffic.indexedDB.completedBytes + stats.traffic.localStorage.completedBytes;
   setText('done', !done && (stats.traffic.localStorage.unknown || stats.traffic.indexedDB.unknown) ? '—' : size(done));
-  setText('breakdown', stores.map(key => {
-    const row = stats.traffic[key];
-    return key + ' ' + (row.exact + row.sampled ? size(row.bytes) : '—');
-  }).join(' · '));
   if (stats.light) {
     setText('pattern', labelText('light-mode'));
     setText('simulation', labelText('detailedHint'));
@@ -95,9 +91,10 @@ function renderMetrics(stats: Snapshot, eligible: boolean, stopped: boolean) {
     const row = stats[key];
     total += calls(row);
     failed += row.failed;
-    (id('shares').children[i] as HTMLElement).style.flexGrow = String(stats.traffic[key].bytes);
+    const traffic = stats.traffic[key];
+    (id('shares').children[i] as HTMLElement).style.flexGrow = String(traffic.bytes);
     const tr = id('results').children[i]!;
-    [calls(row), row.succeeded, row.failed].forEach((n, j) => tr.children[j + 1]!.textContent = String(n));
+    [calls(row), row.succeeded, row.failed, traffic.exact + traffic.sampled ? size(traffic.bytes) : '—'].forEach((n, j) => tr.children[j + 1]!.textContent = String(n));
     const methods = id('methods').children[i]!.children;
     [row.sets, row.adds, row.deletes, row.clears].forEach((n, j) => methods[j + 1]!.textContent = String(n));
   }

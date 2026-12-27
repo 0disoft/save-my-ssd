@@ -79,8 +79,11 @@ function renderSites() {
     row.onchange = () => { site.row = null; };
     return site.row = row;
   }
+  let previous: string | undefined;
   function filter() {
     const term = query.value.toLowerCase().trim();
+    if (term === previous) return;
+    previous = term;
     const found = sites.filter(site => site.origin.includes(term));
     id('sites').replaceChildren(...(found.length ? found.map(siteRow) : [empty]));
   }
@@ -175,13 +178,15 @@ async function init() {
     }
     if (area !== 'local') return;
     void usage();
-    for (const [key, change] of Object.entries(changes)) {
+    const keys = Object.keys(changes);
+    for (const key of keys) {
+      const change = changes[key]!;
       reading?.add(key);
       if (change.newValue === undefined) delete data[key];
       else data[key] = change.newValue;
     }
-    if (Object.keys(changes).some(key => key.startsWith(prefix) || key.startsWith(pausePrefix) || key.startsWith(blockPrefix))) renderSites();
-    updateHistory(data, Object.keys(changes));
+    if (keys.some(key => key.startsWith(prefix) || key.startsWith(pausePrefix) || key.startsWith(blockPrefix))) renderSites();
+    updateHistory(data, keys);
   });
   await load();
   function navigate() {

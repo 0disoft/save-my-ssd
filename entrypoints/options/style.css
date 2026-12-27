@@ -49,22 +49,34 @@ summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
 dl { display:grid; margin:0 }
 dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-spacing:-.035em; overflow-wrap:anywhere }
 .overview {
-  display:grid; grid-template-columns:30% 1fr; align-items:center; gap:5%;
+  display:grid; grid-template-columns:minmax(0,30%) minmax(0,1fr); align-items:center; gap:5%;
   border-block:1px solid var(--line); padding:30px 0 32px; margin-top:24px
 }
 #totals dl { grid-template-columns:1fr 1fr; gap:24px 10px }
 #totals dl div:first-child { grid-column:1/-1; min-width:0 }
 #bytes { font-size:clamp(34px,4.65vw,52px); font-weight:650; color:var(--accent); line-height:1.12 }
 .trend { min-width:0 }
-#delta { color:var(--accent) }
+.chart-head {font-size:12px;color:var(--muted)}
+.chart-head h2 {font-size:14px;letter-spacing:-.015em;color:var(--text)}
+.chart-head span::before {content:"";display:inline-block;background:var(--accent);width:12px;height:8px;margin-right:6px}
+.sort-label {font-size:13px}
+@media(max-width:500px){.sort-label span{display:none}}
+#chart span:focus-visible,#pairs span:focus-visible {outline-offset:0}
+#chart span:is(:focus,:hover)::after {font-weight:700;color:var(--accent)}
+#chart span:focus-visible {background-color:var(--soft)}
+#ranking .inspect:focus-visible {outline-offset:1px}
+#ranking .rank {padding-inline:6px}
+#ranking .rank:is(:hover,:focus-within) .inspect strong {text-decoration:underline;text-underline-offset:4px}
+#daily .scroll {overscroll-behavior:contain}
+#rows tr:hover {background:var(--soft)}
 .plot {
   --bar:light-dark(#76bcb0,#458f83); --tick:var(--muted);
-  display:flex; height:138px; margin-top:26px; border-bottom:1px solid var(--muted);
+  display:flex; height:130px; margin-top:32px; border-bottom:1px solid var(--muted);
   background:repeating-linear-gradient(to top, transparent 0 calc(33.333% - 1px), var(--line) calc(33.333% - 1px) 33.333%)
 }
 .plot span {
   flex:1; position:relative; min-width:0; cursor:crosshair;
-  background:linear-gradient(var(--bar) 0 0) center bottom/54% var(--height) no-repeat;
+  background:linear-gradient(var(--bar) 0 0) center bottom/58% var(--height) no-repeat;
 }
 .plot .peak,.plot span:is(:hover,:focus) {--bar:var(--accent)}
 @media(forced-colors:active) {
@@ -97,11 +109,10 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 #ranking .rank:focus-within,#ranking .rank:hover {background:var(--soft)}
 #ranking .inspect {color:var(--accent);display:flex;align-items:center;gap:8px;font-size:15px}
 #ranking .inspect strong {flex:0 1 auto;font-weight:600}
-#ranking .inspect:hover strong {text-decoration:underline;text-underline-offset:4px}
 #totals dt {font-weight:500}
 @media(min-width:651px) {#totals dl div:first-child dt {font-size:15px}}
 details { margin-top:14px }
-summary { list-style:none; display:flex; align-items:center; gap:9px; font-weight:550; min-height:28px }
+summary {min-height:30px}
 .help summary { font-size:13px; width:fit-content; margin-left:auto }
 .method { display:flex; align-items:baseline; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; margin-top:10px }
 .method p { font-size:13px; margin-top:4px }
@@ -125,7 +136,7 @@ summary { list-style:none; display:flex; align-items:center; gap:9px; font-weigh
 #profile summary { color:var(--accent) }
 
 #profile dt { font-size:13px }
-.overview dl { align-items:center }
+.overview dl {align-items:baseline}
 #filters { margin-bottom:16px }
 .rank { min-height:60px; gap:16px; font-size:14px }
 .rank + .rank { border-top:1px solid var(--line) }
@@ -161,7 +172,7 @@ th { background:var(--paper); position:sticky; top:0 }
   header { height:auto; flex-wrap:wrap; gap:6px; padding-top:16px }
   nav { order:3; width:100%; height:46px }
   main { padding:24px 0 76px }
-  .overview { grid-template-columns:1fr; padding:22px 0 18px; gap:14px }
+  .overview { grid-template-columns:minmax(0,1fr); padding:22px 0 18px; gap:22px }
   #totals dl { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.6fr); gap:8px; align-items:baseline }
   #totals dl div:first-child { grid-column:auto }
   dd { font-size:clamp(16px,4.6vw,23px) }
@@ -183,7 +194,10 @@ th { background:var(--paper); position:sticky; top:0 }
   .rank:has(.inspect) meter { grid-column:1/3; grid-row:2; width:100% }
   .rank details { grid-column:3; grid-row:1/3 }
   .plot:not(:has(> :nth-child(8))) span::after { font-size:10px }
-  .rank { gap:6px }
+  .rank {gap:6px}
+  #ranking .inspect {font-size:14px;word-break:normal}
+  #ranking .rank {padding-inline:0}
+  .chart-head span {font-size:11px}
   .rank b { min-width:0 }
 
   #profile { padding:0 16px 16px }
@@ -200,65 +214,64 @@ th { background:var(--paper); position:sticky; top:0 }
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
 
-dialog { width:min(870px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
+dialog { width:min(940px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
 dialog::backdrop { background:#081e1a66 }
 #address { overflow-wrap:anywhere }
 
 dialog dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:18px 0; border-block:1px solid var(--line) }
 @media (min-width:660px) { dialog dl { grid-template-columns:repeat(3,minmax(0,1fr)) } }
 dialog dd { font-size:18px }
-#impact .scroll { margin-top:14px }
-#impact caption { margin-top:0 }
-#impact td,#impact th { padding-block:8px; font-size:13px }
-#impact th,#impact td { text-align:right }
-#impact :is(th,td):first-child { text-align:left }
-
-#profile .line { position:sticky; top:0; z-index:4; background:var(--card); padding-top:16px; flex-wrap:nowrap; padding-bottom:16px; border-bottom:1px solid var(--line) }
-#profile form { flex:none }
-#profile .compare-tools {justify-content:space-between}
-#profile #impact > summary {margin:20px 0 12px}
-#profile .criteria {margin-top:14px;text-wrap:pretty}
-#impact .scroll + .criteria {border-top:1px solid var(--line);padding-top:12px}
+#profile .line {position:sticky;top:0;z-index:4;background:var(--card);padding-block:16px;flex-wrap:nowrap;border-bottom:1px solid var(--line)}
+#profile form {flex:none}
+#profile h3 {margin:0;font-size:15px}
+#profile p {font-size:13px;line-height:1.65;margin-top:6px;text-wrap:pretty}
+#profile p:empty,.compare-tools:has(+ [hidden]),#impact .scroll:has(#outcomes:empty) {display:none}
+.compare-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0}
+.compare-tools select {min-width:0;background:var(--soft);border:0}
+.compare-tools label {margin-right:auto}
+#impact {padding-bottom:18px;border-bottom:1px solid var(--line)}
+#impact > summary {flex-wrap:wrap;color:var(--text);gap:6px 12px;font-size:18px}
+#impact > summary::after {margin-left:auto}
+#verdict {font-size:14px;font-weight:600;color:var(--muted)}
+#verdict.warning {color:var(--red)}
+#verdict.effective,#effect {color:var(--accent)}
+#impact[open] #effect,#effect:empty {display:none}
+#rates,.profile-activity {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:28px;align-items:center;padding:18px 0}
+.reading {color:var(--muted);font-size:14px}
+.reading small {display:block}
+#delta {display:block;font-size:clamp(36px,5vw,52px);letter-spacing:-.05em;line-height:1.2;margin:4px 0;overflow-wrap:anywhere}
+#impact:has(.effective) #delta {color:var(--accent)}
+.rate-pair {display:grid;gap:18px}
+.rate-pair div {position:relative;padding-bottom:15px;font-size:14px;color:var(--muted)}
+.rate-pair div::after,.rate-pair b::after {position:absolute;left:0;bottom:0;height:10px;background:var(--soft);content:"";width:100%}
+.rate-pair b {float:right;color:var(--text);font-size:17px;line-height:1.2}
+.rate-pair b::after {background:var(--accent);width:var(--width);z-index:1}
+#before::after {background:var(--muted)}
+.evidence {display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;padding:14px 18px;background:var(--soft);margin:14px 0}
+#profile #sample {color:var(--text);font-size:14px;margin:0}
+#impact .scroll {max-height:none;margin-block:16px}
+#impact caption {margin-top:0;font-weight:600;font-size:13px;color:var(--muted)}
+#impact :is(td,th) {padding:8px 4px;font-size:13px;text-align:right}
+#impact :is(th,td):first-child {text-align:left;font-weight:600}
+#outcomes tr:hover {background:var(--soft)}
+#impact:has(#outcomes:not(:empty)) .no-drafts {display:none}
+#profile .no-drafts {margin-bottom:14px}
+#impact .criteria {border-top:1px solid var(--line);padding-top:12px}
 #impact .criteria + details {margin-top:6px}
 #impact .criteria + details summary {font-size:13px}
-
-#profile #impact .evidence p {font-size:14px}
-#profile .evidence {margin:16px 0 20px}
-#profile h3 { margin:0; font-size:15px }
-#profile p { font-size:13px; line-height:1.65; margin-top:6px }
-#profile p:empty,.compare-tools:has(+ [hidden]),#impact .scroll:has(#outcomes:empty) { display:none }
-.compare-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px }
-.compare-tools select { max-width:100%; min-width:0; background:var(--soft); border:0 }
-#impact { padding-bottom:18px; border-bottom:1px solid var(--line) }
-#impact > summary { flex-wrap:wrap; color:var(--text); gap:6px 12px; font-size:17px }
-#impact > summary::after { margin-left:auto }
-#verdict { font-size:14px; font-weight:600; color:var(--red) }
-#verdict:has(+ #effect:not(:empty)),#effect { color:var(--accent) }
-#impact[open] #effect,#effect:empty { display:none }
-#rates,.profile-activity { display:grid; grid-template-columns:1fr 1.5fr; gap:24px; align-items:center; padding:16px 0 }
-#delta { font-size:26px; letter-spacing:-.04em; color:var(--muted); overflow-wrap:anywhere }
-#impact:has(#effect:not(:empty)) #delta { font-size:clamp(34px,5vw,56px); color:var(--accent) }
-.rate-pair { display:grid; gap:12px }
-.rate-pair div { position:relative; padding-bottom:10px; font-size:13px; color:var(--muted) }
-.rate-pair div::after,.rate-pair b::after { position:absolute; left:0; bottom:0; border-radius:6px; height:8px; background:var(--soft); content:""; width:100% }
-.rate-pair b { float:right; color:var(--text); font-size:16px; line-height:1.2 }
-.rate-pair b::after { background:var(--accent); width:var(--width); z-index:1 }
-#before::after { background:var(--muted) }
-
-#profile #sample { color:var(--text) }
-#profile #distribution { text-wrap:pretty }
-#impact .scroll { max-height:none }
-#impact caption { font-weight:600; font-size:13px; color:var(--muted) }
-@media(max-width:700px) {
+@media(max-width:760px) {
  #impact table:not(:has(#outcomes:empty)) {display:grid;grid-template-columns:1.35fr 1fr 1fr}
  #impact caption {grid-column:1/-1}
  #impact thead,#impact tbody {display:contents}
  #impact tr {display:grid;grid-template-rows:subgrid;grid-row:2/span 8}
- #impact :is(td,th) {text-align:right;white-space:normal;overflow-wrap:anywhere;padding:6px 4px}
+ #impact :is(td,th) {white-space:normal;overflow-wrap:anywhere;padding:6px 4px}
  #impact th {text-align:left;position:static}
- #impact tr>:first-child {font-weight:650}
+ #impact td:first-child {text-align:right}
 }
-#profile .activity-title { font-size:18px; margin-top:22px }
+#profile .activity-title {font-size:18px;margin-top:22px}
+@media(min-width:840px){
+ #pairs:not(:has(> :nth-child(8))) span:not(:focus,:hover)::before {content:attr(data-amount);bottom:calc(var(--height) + 3px);font-size:11px;background:var(--card);padding:0 1px}
+}
 .profile-activity { grid-template-columns:minmax(0,1.25fr) 1fr; padding-bottom:38px }
 #pairs { --tick:var(--muted); background:repeating-linear-gradient(to top, transparent 0 calc(50% - 1px),var(--line) calc(50% - 1px) 50%); height:86px; border-color:var(--line) }
 @media(max-width:650px) {
@@ -286,7 +299,7 @@ dialog dd { font-size:18px }
 @media(min-width:801px) {
  .retention,.exclusions,.sites-panel {display:grid;grid-template-columns:26% minmax(0,1fr);column-gap:6%;align-items:start}
  .retention-copy,.exclusions > :not(h2),.sites-panel > :not(h2) {grid-column:2}
- #settings .retention-copy > p:first-child,.exclusions > p,.sites-panel #sites:has(>p:only-child) {margin-top:0}
+ #settings .retention-copy > p:first-child,.sites-panel #sites:has(>p:only-child) {margin-top:0}
  .sites-panel:has(.search:not([hidden])) {grid-template-columns:1fr minmax(290px,40%);align-items:center;column-gap:16px}
  .sites-panel .search {grid-area:1/2/3/3;margin:0}
  #settings #siteHint {grid-area:2/1;margin:6px 0 0}
@@ -304,7 +317,27 @@ dialog dd { font-size:18px }
 .site .actions :is(button,select) {grid-row:1}
 .site .actions button:disabled {background:var(--soft);color:var(--muted);opacity:1}
 .actions select {width:100%;min-width:0}
-.site .actions label {grid-column:1/-1;cursor:pointer;font-size:13px;gap:8px}
+.site .actions label {grid-column:1/-1;cursor:pointer;font-size:14px;gap:8px;width:fit-content;min-height:30px}
+.site .actions label:has(:checked) {color:var(--accent);font-weight:600}
+.site .actions label:has(:disabled) {cursor:default}
+#settings h2 label {font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer}
+#settings .usage {display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.address-rules {display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:6px 20px;font-size:13px;color:var(--muted)}
+.address-rules code {font:inherit;font-weight:600;color:var(--text)}
+#excludeForm {align-items:center}
+#excludeForm input {width:100%}
+#settings .recovery p {margin:0 0 12px}
+#settings .recovery button {color:var(--accent)}
+#settings #clear {background:transparent;padding-inline:0}
+#settings #clear:hover {text-decoration:underline;text-underline-offset:4px}
+@media(max-width:420px){
+ .address-rules {grid-template-columns:1fr;gap:0}
+ .address-rules code:not(:first-child) {margin-top:6px}
+}
+@media(min-width:801px){
+ .site .actions label {order:1}
+ .site .actions small {max-width:74ch}
+}
 .actions input {min-height:0;accent-color:var(--accent);width:16px;height:16px;margin:0}
 .site:focus-within strong {color:var(--accent)}
 #settings .pause {color:var(--accent);background:transparent}

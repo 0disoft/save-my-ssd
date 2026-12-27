@@ -58,18 +58,13 @@ function button(host: string, action: 'delete' | 'exclude' | 'allow') {
   return b;
 }
 
-function row(host: string) {
-  const div = element('div');
-  div.className = 'rank';
-  const name = element('strong');
-  name.textContent = host;
-  div.append(name);
-  return div;
-}
-
 function renderExcluded() {
   id('excluded').replaceChildren(...Array.from(exclusions).sort().map(host => {
-    const div = row(host);
+    const div = element('div');
+    div.className = 'rank';
+    const name = element('strong');
+    name.textContent = host;
+    div.append(name);
     div.append(button(host, 'allow'));
     return div;
   }));
@@ -264,11 +259,13 @@ function showImpact(host: string) {
   if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy, cycle,
     selected.some(({ item }) => item.partial || Object.keys(item.open).length), !!mode.selectedIndex));
   const { matched, result, days: paired, lower, verdict, outcomes, coverage, peak, consistent, daily } = cache.get(key)!;
+  id('verdict').className = verdict;
   setText('verdict', labelText(verdict));
   const percent = (ratio: number) => number(100 * ratio) + '%';
   setText('distribution', matched ? labelText('distribution', percent(coverage), percent(peak / matched), percent(consistent / matched),
     percent(Math.min(...daily)), percent(Math.max(...daily))) : '');
-  id('outcomes').replaceChildren(...(outcomes.length ? [labelText('diagnosis'), labelText('timing-requested')] : []).map((label, i) => {
+  const hasActivity = outcomes.some(o => o?.calls || o?.other || o?.paused || o?.incomplete);
+  id('outcomes').replaceChildren(...(hasActivity ? [labelText('diagnosis'), labelText('timing-requested')] : []).map((label, i) => {
     const o = outcomes[i];
     const cells = o ? [number(o.calls), number(o.calls - o.failed - o.pending), o.missing ? '—' : size(o.bytes),
       number(o.failed), number(o.pending), number(o.other), i ? percent(o.paused / o.segments) : '—'] : Array(7).fill('—');

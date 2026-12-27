@@ -405,6 +405,15 @@ test('options, English popup and one local summary for 1000 calls', { timeout: 2
   assert.match(expanded, /Web Storage recorded/);
   assert.match(expanded, /500 ms\s+999\s+4.9 KiB\s+\+0 B/);
   assert.match(expanded, /250 ms covers at least 95%/);
+  assert.deepEqual(JSON.parse(await evaluatePopup(`
+    const row = document.querySelector('#results tr:nth-child(2)');
+    const sheet = document.querySelector('#method-sheet');
+    document.querySelector('[popovertarget=method-sheet]').click();
+    const result = [row.cells[4].textContent, sheet.matches(':popover-open'),
+      document.querySelector('#methods tr:nth-child(2)').cells[1].textContent];
+    sheet.querySelector('button').click();
+    return JSON.stringify([...result, sheet.matches(':popover-open')]);
+  `)), ['4.9 KiB', true, '1000', false]);
   assert.equal(await page.evaluate(() => localStorage.getItem('sensitive')), 'draft');
   assert.equal(await options.evaluate(() => window.changes), 0);
   assert.match(await evaluatePopup("document.querySelector('#toggle').click()"), /Stopped/);

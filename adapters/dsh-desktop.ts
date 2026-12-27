@@ -217,8 +217,8 @@ export function apply(ctx: Context) {
               : "Settings not saved · retry"
             : saved
               ? ko
-                ? "기억 해제"
-                : "Forget"
+                ? "프로필 기억 해제"
+                : "Forget profile"
               : ko
                 ? "이 프로필에서 기억"
                 : "Remember profile",
@@ -278,10 +278,10 @@ export function apply(ctx: Context) {
                 ? "SSD 저장 실패"
                 : "SSD save failed"
               : value === "on"
-                ? "SSD ✓"
+                ? (ko ? "SSD 조정 중" : "SSD on")
                 : value === "off"
-                  ? "SSD"
-                  : "SSD !",
+                  ? (ko ? "SSD 조정 켜기" : "Enable SSD")
+                  : (ko ? "SSD 미지원" : "SSD unavailable"),
       );
     }),
   );
