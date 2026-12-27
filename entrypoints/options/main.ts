@@ -15,40 +15,38 @@ const error = () => notice(labelText('saveError'));
 let data: Record<string, unknown> = {};
 
 function renderSites() {
+  async function apply(message: object) {
+    if (!await browser.runtime.sendMessage(message)) throw Error();
+  }
   const locks = policies.filter(p => p.browser === import.meta.env.BROWSER && data[blockKey(grant(p))]);
   id('locks').hidden = !locks.length;
   id('locked').replaceChildren(...locks.map(p => {
     const b = element('button');
-    b.textContent = new URL(p.url).hostname + labelText(data[blockKey(grant(p))] === 'target' ? 'targetUnlock' : 'unlock');
+    b.textContent = new URL(p.url).hostname + (data[blockKey(grant(p))] === 'target' ? labelText('targetUnlock') : labelText('unlock'));
     b.onclick = async () => {
       if (!confirm(labelText('unlockPrompt'))) return;
       try {
-        if (!await browser.runtime.sendMessage({ type: 'unlock', approval: grant(p) })) throw Error();
+        await apply({ type: 'unlock', approval: grant(p) });
       } catch { error(); }
     };
     return b;
   }));
-  const container = id('sites');
   const sites = entries(data).sort((a, b) => a.origin.localeCompare(b.origin));
-  setText('count', String(sites.length));
+  setText('count', `${sites.length}`);
   id('siteHint').hidden = query.parentElement!.hidden = !sites.length;
-  const found = sites.filter(site => site.origin.includes(query.value.toLowerCase().trim()));
-  container.replaceChildren();
-  if (!found.length) {
-    const p = element('p');
-    p.textContent = sites.length ? labelText('no-matches') :
-      labelText('addSite');
-    container.append(p);
-  }
-  for (const site of found) {
+  const empty = element('p');
+  empty.textContent = sites.length ? labelText('no-matches') : labelText('addSite');
+  function siteRow(site: typeof sites[number] & { row?: HTMLElement | null }) {
+    const { origin } = site;
+    if (site.row) return site.row;
     const row = element('div');
     row.className = 'site';
     const name = element('strong');
-    name.textContent = site.origin;
+    name.textContent = origin;
     const actions = element('div');
     actions.className = 'actions';
     const select = element('select');
-    select.setAttribute('aria-label', site.origin + labelText('mode'));
+    select.setAttribute('aria-label', origin + labelText('mode'));
     const stored = data[keyFor(site)];
     if ((stored as {review?: boolean})?.review) {
       name.append(labelText('changed'));
@@ -56,10 +54,13 @@ function renderSites() {
     for (const value of ['adaptive', 'diagnose', 'detailed', 'off'])
       select.add(new Option(labelText(value), value));
     select.value = savedMode(site, stored);
-    const save = element('button');
-    save.textContent = labelText('apply');
-    save.setAttribute('aria-label', site.origin + ' ' + save.textContent);
-    save.disabled = true;
+    function button(text: string) {
+      const button = element('button');
+      button.textContent = text;
+      button.setAttribute('aria-label', origin + ' ' + text);
+      return button;
+    }
+    const save = button(labelText('apply'));
     const { selected, disableChoices } = grantControls(actions, site, stored, select, save, data);
     save.onclick = async () => {
       const grants = selected();
@@ -67,24 +68,20 @@ function renderSites() {
       save.disabled = select.disabled = true;
       disableChoices(true);
       try {
-        const ok = await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode: select.value, grants });
-        if (!ok) throw Error();
-        notice(site.origin + ' · ' + labelText(select.value));
+        await apply({ type: 'set-mode', origin, mode: select.value, grants });
+        notice(origin + ' · ' + labelText(select.value));
         query.focus();
       } catch { error(); }
       finally { select.disabled = save.disabled = false; disableChoices(false); }
     };
     const paused = data[pauseKey(site)] === true;
-    const pause = element('button');
+    const pause = button(paused ? labelText('resume') : labelText('pause'));
     pause.className = 'pause';
-    pause.textContent = paused ? labelText('resume') : labelText('pause');
-    pause.setAttribute('aria-label', site.origin + ' ' + pause.textContent);
     pause.onclick = async () => {
       pause.disabled = true;
       try {
-        const ok = await browser.runtime.sendMessage({ type: 'pause', origin: site.origin, paused: !paused });
-        if (!ok) throw Error();
-        notice(site.origin + (paused ? labelText('resumeHint') :
+        await apply({ type: 'pause', origin, paused: !paused });
+        notice(origin + (paused ? labelText('resumeHint') :
           labelText('pauseHint')));
         query.focus();
       } catch { error(); pause.disabled = false; }
@@ -92,8 +89,16 @@ function renderSites() {
     if (paused) name.append(labelText('paused'));
     actions.append(pause, select, save);
     row.append(name, actions);
-    container.append(row);
+    row.onchange = () => { site.row = null; };
+    return site.row = row;
   }
+  function filter() {
+    const term = query.value.toLowerCase().trim();
+    const found = sites.filter(site => site.origin.includes(term));
+    id('sites').replaceChildren(...(found.length ? found.map(siteRow) : [empty]));
+  }
+  query.oninput = filter;
+  filter();
 }
 
 async function usage() {
@@ -174,7 +179,6 @@ async function init() {
       notice(labelText('monitoring-only'));
     } catch { error(); }
   };
-  query.oninput = renderSites;
   initHistory();
   await browser.runtime.sendMessage({ type: 'history', action: 'prune' });
   browser.storage.onChanged.addListener((changes, area) => {

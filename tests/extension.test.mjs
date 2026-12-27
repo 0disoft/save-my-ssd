@@ -239,9 +239,11 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     control.setDefaultTimeout(5000);
     await control.locator('.site').waitFor();
     await control.waitForFunction(() => document.querySelector('#usage').textContent.includes('B'));
+    const originalRow = await control.locator('.site').elementHandle();
     await control.locator('#query').fill('not-listed');
     assert.equal(await control.locator('.site').count(), 0);
     await control.locator('#query').fill('fixture');
+    assert.ok(await originalRow.evaluate(row => row === document.querySelector('.site')));
     await control.locator('#sites .pause').click();
     await control.getByText('재개', { exact: true }).waitFor();
     await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
