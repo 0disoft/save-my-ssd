@@ -153,8 +153,8 @@ function chart(target: HTMLElement, days: string[], values: number[]) {
       bar.dataset.amount = value < 0 ? '—' : size(value);
       bar.dataset.date = days[i]!.slice(5).replace('-', '/');
       if (value === max) bar.className = 'peak';
-      bar.style.height = (value > 0 ? Math.max(2, value / max * 100) : 0) + '%';
-      bar.title = days[i] + ' · ' + bar.dataset.amount;
+      bar.style.setProperty('--height', (value > 0 ? Math.max(2, value / max * 100) : 0) + '%');
+      bar.ariaLabel = days[i] + ' · ' + bar.dataset.amount;
       bar.tabIndex = 0;
       return bar;
     },

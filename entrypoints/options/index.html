@@ -91,7 +91,7 @@
               </dl>
             </div>
             <div class="trend">
-              <div id="chart" class="plot"></div>
+              <div id="chart" class="plot" role="group" aria-label="일별 완료량 추정" data-label="Daily estimated completed size"></div>
               <div class="line dates"><span id="from"></span><span id="to"></span></div>
             </div>
           </div>
@@ -112,7 +112,7 @@
           </div>
           <div class="breakdown">
             <div class="line">
-              <h2 data-en="By site">사이트별 활동</h2>
+              <div><h2 data-en="By site">사이트별 활동</h2><p class="hint" data-en="Select a site to compare draft writes and review its activity.">주소를 선택하면 해당 사이트의 저장 패턴과 비교 결과를 볼 수 있습니다.</p></div>
               <select id="sort" aria-label="정렬" data-label="Sort by">
                 <option value="bytes" data-en="Est. completed">완료량 추정</option>
                 <option value="hour" data-en="Per hour">시간당 완료량</option>
@@ -185,7 +185,7 @@
     </details>
     <h3 class="activity-title" data-en="All storage activity on this site">사이트 전체 저장 활동</h3>
     <div class="profile-activity">
-      <section><h3 data-en="Daily estimated completed size">일별 완료량 추정</h3><div id="pairs" class="plot"></div></section>
+      <section><h3 data-en="Daily estimated completed size">일별 완료량 추정</h3><div id="pairs" class="plot" role="group" aria-label="사이트 일별 완료량 추정" data-label="Daily site estimates"></div></section>
     <div>
     <div id="patterns">
       <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
