@@ -27,14 +27,15 @@ function dossier(route=pairedRoute){
   const runtime=fingerprint(route);
   const review={archive:'a'.repeat(64),version:pkg.version,fingerprint:runtime};
   const clean={trials:1,mismatches:0};
-  const builds=route.signatures.map(rule=>{
+  const builds=route.signatures.map((rule,index)=>{
     const signature=signatureId(rule),build=buildId(runtime,signature);
     const meta={...review,signature,build,source:'live',engine:'chrome',scope:'new-chat',lanes:2};
     function run(interval,start){
-      const native=route===geminiCandidate && interval.every(g=>g<300);
+      start+=index*1000;
+      const native=route.contract.strategy==='debounce' && interval.every(g=>g<300);
       const starts=[0];
       for(const gap of interval)starts.push(starts.at(-1)+gap);
-      const a={version:'chromium',callers:3,drained:true,interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
+      const a={version:'160.0.0.0',callers:3,drained:true,interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
         cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0,pending:0,
         firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:3100,promptBytes:10000};
       if(native)a.commits=a.firstCommits=a.lateCommits=1;
@@ -42,11 +43,11 @@ function dossier(route=pairedRoute){
         off:{...a,startedAt:start+i*10+i%2},
         adaptive:native?{...a,startedAt:start+i*10+1-i%2}:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,adjusted:3,
           osWriteTransferBytes:200,promptBytes:3000}
-      })),{...meta,lanes:route===geminiCandidate?1:2,execution:'isolated',install:'unmodified',idle:{trials:15,adjusted:0},
+      })),{...meta,lanes:route.contract.strategy==='debounce'?1:2,execution:'isolated',install:'unmodified',idle:{trials:15,adjusted:0},
         lifecycle:{...meta,consent:true,activation:true,revoke:true,restore:true}});
     }
     return {...run([380,150,380],300),normal:run([380,380,380],100),rapid:run([150,150,150],200),
-      transitions:{...meta,route:route.policy.url,schema:1,accounts:2,browserVersion:'chromium',
+      transitions:{...meta,route:route.policy.url,schema:1,accounts:2,browserVersion:'160.0.0.0',
         install:'unmodified',sendConsent:true,unsupportedAdjustments:0,idle:{trials:2,adjusted:0},
         lifecycle:{consent:true,activation:true,revoke:true,restore:true},
         ...Object.fromEntries(transitions.map(k=>[k,{...clean,firstMatch:true,lateMatch:true,lateDelayMs:3100,pending:0,adjusted:1}]))},
@@ -94,6 +95,7 @@ test('dual timing requires every build, all cadences and at least 70% mixed prom
   assert.deepEqual(promptTotals(binding.review.builds[0]),{before:50000,after:15000,targetMet:true});
   assert.throws(()=>plan([binding]),/Missing policy evidence/);
   for(const change of [
+    r=>r.normal.pairs=structuredClone(binding.review.builds[0].normal.pairs),
     r=>r.pairs[0].active.promptBytes++,
     r=>delete r.pairs[0].active.promptBytes,
     r=>r.normal.source='fixture',
@@ -164,5 +166,29 @@ test('Gecko Gemini passes only with its own transition evidence and every cadenc
     mutate(bad);
     review.builds[review.builds.length-1]=bad;
     assert.equal(check(),false);
+  }
+});
+
+test('a browser family alone cannot identify an installed release trial',()=>{
+  const {review}=dossier(geminiCandidate);
+  for(const row of review.builds){
+    for(const run of [row,row.normal,row.rapid,row.transitions])run.browserVersion='chromium';
+  }
+  assert.equal(releaseReadiness(review,300,'debounce'),false);
+});
+
+test('preview matrix cannot reuse one pair series for two different site builds',()=>{
+  for(const binding of previewCatalog.bindings){
+    const {review}=dossier(binding);
+    const approval=grant(binding.policy);
+    const bundles=review.builds.map(({normal,rapid,transitions,...mixed})=>({
+      approval,normal,rapid,transitions,mixed,
+    }));
+    const rows=()=>evidenceTable({'draft-preview':review.archive},new Map([[approval,bundles]]))
+      .filter(row=>row.policy===binding.policy.id);
+    assert.equal(rows().length,4);
+    assert.ok(rows().every(row=>row.allSignaturesReady));
+    bundles[1].normal.pairs=structuredClone(bundles[0].normal.pairs);
+    assert.ok(rows().every(row=>!row.allSignaturesReady && row.reasons.includes('cross-build-proof')));
   }
 });

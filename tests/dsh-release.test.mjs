@@ -290,6 +290,18 @@ test("matrix never accepts a trial engine as a measured package", () => {
   }
 });
 
+test("release runs require an explicit current build before touching evidence", () => {
+  for (const args of [["--matrix", "web"], ["--release"]]) {
+    for (const version of ["", "0.3.0-rc.4"]) {
+      const proc = spawnSync(process.execPath, ["benchmarks/dsh.mjs", ...args], {
+        env: {...process.env, SMS_TEST_DSH_VERSION:version}, encoding:"utf8", timeout:15000,
+      });
+      assert.equal(proc.status, 1);
+      assert.match(proc.stderr, /Set SMS_TEST_DSH_VERSION/);
+    }
+  }
+});
+
 test("JS release checks the shared DSH boundary cases independently", () => {
   const {candidate, version, engine, pattern, cases} = JSON.parse(
     readFileSync(new URL("../.github/firefox/dsh-contract.json", import.meta.url)));

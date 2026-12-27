@@ -13,7 +13,7 @@ import { base, hash, pkg } from "./sources.mjs";
 import { previewPins } from "./build-pins.mjs";
 import { inventoryFor } from "./build-selection.mjs";
 import { fingerprint, plan, reviewedBuilds } from "./policies.mjs";
-import { gaps, geckoInstall } from "./trials.mjs";
+import { gaps, geckoInstall, releaseReadiness } from "./trials.mjs";
 import { packageGroups, previewGroups } from "./preview-catalog.mjs";
 import { auditRules } from "./rule-audit.mjs";
 
@@ -159,7 +159,7 @@ export function evidenceTable(
                 : "awaiting-review";
         }
       } else if (review && b.status !== "approved") reasons.push(b.status);
-      if (p.browser==="firefox" && !geckoInstall(firefoxInstall,zip,pkg.version))
+      if (p.browser==="firefox" && !geckoInstall(firefoxInstall,zip,pkg.version,review?.builds))
         reasons.push("signed-install");
       return {
         engine: p.browser,
@@ -180,9 +180,14 @@ export function evidenceTable(
     if (preview) {
       const versions = new Set(bundles.filter(r=>rows.some(b=>b.signature===anchor(r)?.signature))
         .map(r=>anchor(r).browserVersion));
-      const ready = evaluated.length>0 && versions.size===1 &&
+      const complete = evaluated.length>0 && versions.size===1 &&
         evaluated.every(r=>r.promotion==="awaiting-review");
+      const ready = complete && releaseReadiness({
+        archive:zip, version:pkg.version, fingerprint:runtime,
+        builds:bundles.map(({mixed,normal,rapid,transitions})=>({...mixed,normal,rapid,transitions})),
+      },binding.contract.nativeDelayMs,binding.contract.strategy);
       for (const row of evaluated) {
+        if (complete && !ready) row.reasons.push("cross-build-proof");
         row.allSignaturesReady = ready;
         if (versions.size>1) row.reasons.push("browser-version-mismatch");
       }

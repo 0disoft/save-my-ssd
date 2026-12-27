@@ -40,9 +40,13 @@ export function geckoTransitions(row,contract){
     (contract.storage!=='localStorage'||['syncRead','delete','clear'].every(key=>adjusted(row[key])));
 }
 
-export function geckoInstall(report,archive,version){
+const browserVersion=value=>typeof value==='string' && /^\d+(?:\.\d+){1,4}$/.test(value);
+
+export function geckoInstall(report,archive,version,builds=[]){
   const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s);
   return report?.engine==='firefox' && report.signed===true && report.rehearsal===false &&
+    browserVersion(report.browserVersion) &&
+    Array.isArray(builds) && builds.every(row=>row?.browserVersion===report.browserVersion) &&
     report.version===version && report.archive===archive && digest(archive) &&
     digest(report.installed) && digest(report.prior) && report.installed!==archive &&
     report.prior!==report.installed && typeof report.previous==='string' &&
@@ -227,6 +231,8 @@ export function cadenceGaps(row,review,delay,strategy){
       !checked(rapid,ms=>ms.every(n=>n<delay)))missing.push('rapid-saves');
   }else if(rapid?.decision!=='native-sufficient'||rapid.execution!=='isolated'||
     !rapid.browserVersion||rapid.browserVersion!==row.browserVersion||!checked(rapid,ms=>ms.every(n=>n<delay))||
+    rapid.failureDelta!==0 || rapid.nativeTrials!==rapid.pairs.length ||
+    rapid.before!==rapid.pairs.length || rapid.after!==rapid.pairs.length ||
     !rapid.pairs.every(p=>classify(p)==='native-sufficient'))
     missing.push('rapid-native');
   return missing;
@@ -273,8 +279,9 @@ export function pairedReadiness(review,delay){
 
 export function releaseReadiness(review,delay,strategy,engine='chrome'){
   const lanes=strategy==='debounce'?1:2;
+  const ids=new Set();
   return !!review?.builds?.length && review.builds.every(row=>{
-    if(row?.browserVersion!==review.builds[0]?.browserVersion)return false;
+    if(!browserVersion(row?.browserVersion) || row.browserVersion!==review.builds[0]?.browserVersion)return false;
     if(!row || !verifiedCost(row) || !installedTrial(row,review))return false;
     const normal=row.normal;
     const route=lanes===2?'https://chatgpt.com/':'https://gemini.google.com/app';
@@ -286,7 +293,6 @@ export function releaseReadiness(review,delay,strategy,engine='chrome'){
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
       cadenceGaps(row,review,delay,strategy).length)return false;
-    const ids=new Set();
     return [row,normal,row.rapid].every(r=>r.lanes===lanes && r.engine===row.engine &&
       r.scope===row.scope && r.signature===row.signature && r.build===row.build &&
       r.pairs.every(p=>[p.control,p.active].every(s=>{

@@ -58,7 +58,7 @@ function identify(rules,assets,chat){
   return signatureId(matches[0]);
 }
 
-async function trial({origin,items:[binding]}){
+async function trial({origin,items:[binding]},progress){
   const chat=origin===origins.chatgpt;
   const {url,browser:engine,scope}=binding.policy;
   const selector=fixture?'div[role=textbox]':chat?'#prompt-textarea[contenteditable=true]':'.ql-editor[contenteditable=true]';
@@ -113,6 +113,7 @@ async function trial({origin,items:[binding]}){
       }else if(chat)await setupDraftFixture(p,binding.signatures[0]);
       else await p.goto(url+'?hl=ko');
     }
+    progress('시험 계정 로그인과 빈 새 채팅 확인');
     const action=await openPopup({after:f=>close=f},async(p,ctx,optionsUrl)=>{
       options=await ctx.newPage();
       await options.goto(optionsUrl);
@@ -134,6 +135,7 @@ async function trial({origin,items:[binding]}){
     const cdp=await ctx.browser().newBrowserCDPSession();
     await action.evaluatePopup('');
     assert.equal(await pilot(page),undefined);
+    progress('사이트 접근 허용과 자동 조정 승인');
     await approve(action,options,origin,fixture);
     const meter={origin,chat,callers:chat&&!fixture?binding.signatures.find(r=>signatureId(r)===signature).callers:[]};
     if(accounts)await ctx.addInitScript(installMeter,meter);
@@ -151,6 +153,7 @@ async function trial({origin,items:[binding]}){
     }
     let accountResult;
     if(accounts){
+      progress('두 계정 전환과 초안 복원');
       accountResult=await accountTrial({page,options,selector,url,chat,confirm,visit,checkBuild});
       await finish(async()=>({match:await page.locator(selector).evaluate(el=>el.textContent==='')}));
     }
@@ -160,6 +163,7 @@ async function trial({origin,items:[binding]}){
       for(let i=0;i<count;i++){
         const pair={};
         for(const active of i%2?[true,false]:[false,true]){
+          progress(name+' '+(i+1)+'/'+count+(active?' 조정군':' 대조군'));
           assert.equal(ctx.pages().length,2);
           assert.equal(await options.evaluate(({origin,paused})=>chrome.runtime.sendMessage({type:'pause',origin,paused}),
             {origin,paused:!active}),true);
@@ -197,6 +201,7 @@ async function trial({origin,items:[binding]}){
         runs[name].push(pair);
       }
     }
+    progress('승인 철회 후 원래 저장 방식 복원');
     await visit(page);
     await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.state==='off');
     await editor(page,url,selector);
@@ -226,8 +231,9 @@ async function trial({origin,items:[binding]}){
 }
 const results=[];
 for(const group of groups){
-  try{results.push(await trial(group))}
-  catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error('Live review interrupted. No evidence saved. Check login, build, permission and blank draft.')}
+  let phase='시험판 ZIP 확인';
+  try{results.push(await trial(group,label=>{phase=label}))}
+  catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error(site+' · '+phase+' 단계에서 중단했습니다. 새 결과는 저장하지 않았습니다. 시험 탭과 초안 상태를 확인하세요.')}
 }
 const payload=JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n';
 let file=destination;

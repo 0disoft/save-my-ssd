@@ -109,7 +109,8 @@ test('Gemini requires separate native and mixed pairs with two exact reads on th
   const check=r=>debounceGaps(r,review,300);
   assert.deepEqual(check(row),[]);
   assert.deepEqual(check(null),['mixed-saves','rapid-native']);
-  for(const change of [r=>r.rapid.build='x',r=>r.rapid.lifecycle.build='x',r=>r.rapid.pairs[0].active.adjusted=1,
+  for(const change of [r=>r.rapid.before++,r=>r.rapid.after++,r=>r.rapid.nativeTrials--,
+    r=>r.rapid.failureDelta++,r=>r.rapid.build='x',r=>r.rapid.lifecycle.build='x',r=>r.rapid.pairs[0].active.adjusted=1,
     r=>r.rapid.pairs[0].control.lateMatch=false,r=>r.rapid.pairs[0].control.inputs=5,
     r=>r.pairs[2].active.firstMatch=false,r=>r.pairs[0].active.starts[2]=10,
     r=>{r.rapid.pairs[0].active.starts=null;r.rapid.pairs[0].active.driftMs=null},

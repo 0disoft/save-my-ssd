@@ -760,6 +760,11 @@ if (
   throw Error(
     "Use --matrix web, --matrix desktop or --matrix firefox without additional flags.",
   );
+if (matrix || release) {
+  const { releaseBuilds } = await import("./dsh-release.mjs");
+  assert.ok(releaseBuilds.includes(process.env.SMS_TEST_DSH_VERSION),
+    "Set SMS_TEST_DSH_VERSION to " + releaseBuilds.join(" or ") + " before collecting release evidence");
+}
 const kinds = matrix
   ? []
   : args.filter(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { base } from "../scripts/sources.mjs";
 import { unpackExtension } from "./preview-package.mjs";
 import { openAction, openPopup } from "../tests/chromium.mjs";
@@ -74,7 +75,9 @@ export async function verifyWebResume(url, root, profile, asset) {
         const settings = await ctx.newPage();
         await settings.goto(popupUrl.replace("popup.html", "options.html"));
         const key = "dsh:" + new URL(url).origin;
-        await settings.evaluate(key => chrome.storage.local.set({[key]:"/assets/index-DhkunP1Z.js"}),key);
+        const previous = Object.values(dshBuilds).find(path => path !== asset);
+        assert.ok(previous);
+        await settings.evaluate(({key, previous}) => chrome.storage.local.set({[key]:previous}), {key, previous});
         await page.bringToFront();
         await page.reload();
         await page.locator(selector).waitFor();

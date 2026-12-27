@@ -338,7 +338,8 @@ function measuredRecord(files, platform, kind, selected) {
   return result;
 }
 
-const builds = ["0.4.0-alpha.1", "0.4.0-rc.1"];
+const builds = Object.freeze(["0.4.0-alpha.1", "0.4.0-rc.1"]);
+export { builds as releaseBuilds };
 const required = { win32: ["web", "desktop", "firefox"], linux: ["web", "firefox"] };
 
 function companionResults(files, environments) {

@@ -53,10 +53,13 @@ for(const candidate of geckoCatalog.bindings){
 
 test('Firefox signing proof cannot be borrowed from a rehearsal or an unsigned ZIP',()=>{
   const good={permission:true,statistics:true,revoke:true};
-  const row={engine:'firefox',signed:true,rehearsal:false,version:'1.93.0',previous:'1.92.0',
+  const row={engine:'firefox',signed:true,rehearsal:false,browserVersion:'162.0.2',version:'1.93.0',previous:'1.92.0',
     installed:'a'.repeat(64),prior:'b'.repeat(64),archive:'c'.repeat(64),fresh:good,upgrade:good};
   const valid=patch=>geckoInstall({...row,...patch},row.archive,row.version);
   assert.ok(valid({}));
+  assert.ok(!valid({browserVersion:undefined}));
+  assert.ok(geckoInstall(row,row.archive,row.version,[{browserVersion:'162.0.2'}]));
+  assert.ok(!geckoInstall(row,row.archive,row.version,[{browserVersion:'162.0.2'},{browserVersion:'161.0'}]));
   for(const patch of [{rehearsal:true},{signed:false},{archive:row.prior},{installed:row.archive},
     {version:'1.92.0'},{previous:row.version},{fresh:{...good,revoke:false}},{upgrade:{...good,statistics:false}}])
     assert.ok(!valid(patch));

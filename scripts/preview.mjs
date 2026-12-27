@@ -39,6 +39,7 @@ const total=Object.entries(files).reduce((sum,[path,data])=>sum+(path.endsWith('
 const policy=files['policies/0.js'].length;
 auditRules(files,previewGroups.flatMap(g=>g.items));
 assert.ok(policy<=10500 && total<=79500,'Preview exceeds its independent script budget');
+assert.ok(79500-total>=1024,'Preview needs 1024 B of headroom, remaining: '+(79500-total)+' B');
 const name=base+'-draft-preview.zip';
 const archive=zipSync(files);
 writeFileSync('.output/'+name,archive);

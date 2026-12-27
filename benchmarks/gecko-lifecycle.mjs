@@ -202,12 +202,16 @@ async function measure(t){
     const events=boundary?JSON.parse(await evaluate(reader,'JSON.stringify(events)')):[];
     const trace=events.map(({event,at})=>({event,ms:at-events[0].at}));
     const names=trace.map(e=>e.event);
-    const proof=!boundary || names.slice(0,names.indexOf('close')+1).join(',')===
-      (action==='pending-close'?'input,close':
-        action==='request-close'?'input,request,close':'input,request,complete,close');
+    const expectedTrace={
+      'pending-close':'input,close,request,complete',
+      'request-close':'input,request,close,complete',
+      'complete-close':'input,request,complete,close',
+    };
+    const proof=!boundary || names.join(',')===expectedTrace[action];
     const failed=!firstMatch || reopenedMatch===false || !lateMatch || !proof || names.includes('abort');
     rows.push({id,storage,action,pending,adjusted,trace,firstMatch,reopenedMatch,lateMatch,lateDelayMs,failed});
-    if(failed)console.error('REJECT',storage,action,'last draft mismatch');
+    if(failed)console.error('REJECT',storage,action,
+      !proof ? 'expected '+expectedTrace[action]+', received '+names.join(',') : 'last draft mismatch');
     if(!action.endsWith('close'))await send('browsingContext.close',{context});
   }
   return rows;
