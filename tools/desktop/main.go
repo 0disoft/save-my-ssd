@@ -122,6 +122,20 @@ func setupFF(root string, c config, r release, auto bool) error {
 	fmt.Println("Firefox signed and active", active)
 	return nil
 }
+func publishChromeFolder(tmp, folder, old string) error {
+	err := os.Rename(tmp, folder)
+	if err == nil {
+		return nil
+	}
+	if _, statErr := os.Stat(old); os.IsNotExist(statErr) {
+		return err
+	}
+	if restoreErr := os.Rename(old, folder); restoreErr != nil {
+		return errors.Join(err, fmt.Errorf("Chrome rollback from %s failed: %w", old, restoreErr))
+	}
+	return err
+}
+
 func setupChrome(root string, c config, r release, auto bool) error {
 	folder := filepath.Join(root, "Chrome")
 	profile := filepath.Join(root, "ChromeProfile")
@@ -169,10 +183,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 				return err
 			}
 		}
-		if err = os.Rename(tmp, folder); err != nil {
-			if exists(old) {
-				os.Rename(old, folder)
-			}
+		if err = publishChromeFolder(tmp, folder, old); err != nil {
 			return err
 		}
 	}

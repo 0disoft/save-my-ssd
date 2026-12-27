@@ -8,8 +8,47 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestChromeFolderRollback(t *testing.T) {
+	root := t.TempDir()
+	tmp := filepath.Join(root, "missing-stage")
+	folder := filepath.Join(root, "Chrome")
+	old := filepath.Join(root, "Chrome.previous")
+	for _, dir := range []string{folder, old} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(old, "manifest.json"), []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// A competing directory blocks restoration after the staging path vanishes.
+	blocker := filepath.Join(folder, "occupied")
+	if err := os.WriteFile(blocker, []byte("busy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := publishChromeFolder(tmp, folder, old)
+	if err == nil || !strings.Contains(err.Error(), tmp) || !strings.Contains(err.Error(), old) ||
+		!strings.Contains(err.Error(), "rollback") {
+		t.Fatalf("expected both rename errors, got %v", err)
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	err = publishChromeFolder(tmp, folder, old)
+	if !os.IsNotExist(err) || exists(old) {
+		t.Fatalf("expected only the original staging error after restoration, got %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err != nil || string(data) != "original" {
+		t.Fatalf("lost original installation: %q %v", data, err)
+	}
+}
 
 func TestArchiveBoundary(t *testing.T) {
 	d := t.TempDir()
