@@ -32,9 +32,10 @@
           <span class="failed" data-en="· Stopped">· 중단됨</span>
           <small class="dsh-detail"></small>
         </strong>
-        <p data-en="Long drafts only. Remember applies to this port and build. Browser access covers all ports. A crash can lose recent edits during the 2 s delay.">긴 초안만 적용합니다. 브라우저 권한은 모든 포트에 부여되지만 이 포트와 빌드만 기억합니다. 최대 2초 대기 중 강제 종료하면 최근 입력을 잃을 수 있습니다.</p>
-        <button type="button"><span class="off" data-en="Optimize this tab">이 탭 초안 최적화</span><span class="stop" data-en="Turn off">최적화 끄기</span></button>
-        <button type="button" class="remember" hidden><span data-en="Remember this address">이 주소에서 기억</span><span data-en="Forget this address">이 주소 기억 해제</span></button>
+        <p id="draft-warning" data-en="Long drafts only. A crash during the 2 s delay may lose recent edits.">긴 초안에만 적용합니다. 최대 2초 대기 중 강제 종료하면 최근 입력을 잃을 수 있습니다.</p>
+        <button type="button" aria-describedby="draft-warning"><span class="off" data-en="Optimize this tab">이 탭 초안 최적화</span><span class="stop" data-en="Turn off">최적화 끄기</span></button>
+        <p id="remember-scope" data-en="Remember only this port and build. Browser access covers all ports on this host.">현재 포트와 빌드만 기억합니다. 브라우저 권한은 이 호스트의 모든 포트에 부여됩니다.</p>
+        <button type="button" aria-describedby="remember-scope" class="remember" hidden><span data-en="Remember this address">이 주소에서 기억</span><span data-en="Forget this address">이 주소 기억 해제</span></button>
       </div>
       <p id="pilot-status" hidden></p>
       <details id="timers"><summary data-en="Draft activity">초안 저장 내역</summary>
@@ -109,7 +110,7 @@
       </div>
     </section>
 
-    <h2 class="scope" id="tab-title" data-en="This tab">현재 탭</h2>
+    <h2 class="scope" id="tab-title"><span data-en="This tab">현재 탭</span><span data-en="Storage monitoring on this tab">현재 탭 저장 관측</span></h2>
     <label id="experiment" hidden><input type="checkbox" id="optimize"> <b data-en="Try draft timing once on this tab">이 탭에서만 초안 저장 간격 조정 실험</b>
       <span data-en="Extends matched draft timers up to 1 s. Use one tab. A crash could lose recent edits.">새 채팅 한 탭에서만 사용하세요. 조정 시 저장이 최대 1초 늦어져 강제 종료하면 최근 입력을 잃을 수 있습니다.</span>
       <span id="review"></span>

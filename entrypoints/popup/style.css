@@ -12,7 +12,7 @@ select { min-height:38px }
 #settings { background:none }
 #dsh-web button { width:100%; margin-top:10px }
 #dsh-web button:first-of-type { background:var(--accent); color:var(--paper) }
-#dsh-web p { font-size:12px }
+#dsh-web p { font-size:13px; line-height:1.6 }
 #dsh-web strong { display:block; margin-top:10px }
 #phase { padding:4px 9px; border-radius:6px; background:var(--soft) }
 #settings { padding:6px 3px; font-size:12px; border:0 }
@@ -138,13 +138,22 @@ main:has(#experiment:not([hidden])) #quick+p {display:none}
 #dsh-web:not([data-state=on]) .on,
 #dsh-web:not([data-state=failed]) .failed,
 #dsh-web[data-state=off] .stop,
-#dsh-web[data-state=unsupported] p { display:none }
+#dsh-web[data-state=unsupported] #draft-warning,
+#remember-scope:has(+ [hidden]),
+main:has(#dsh-web:not([hidden])) #tab-title span:first-child,
+main:has(#dsh-web[hidden]) #tab-title span:last-child {display:none}
 #dsh-web small:not(:empty) { display:block; font-size:13px; margin-top:4px }
 #dsh-web[data-state=failed] small { color:var(--red) }
 
 #dsh-web .remember[data-saved=true] span:first-child,
 #dsh-web .remember[data-saved=false] span:last-child {display:none}
+#dsh-web {border-bottom:1px solid var(--line);padding-bottom:16px}
 #dsh-web .remember {margin-top:8px}
+#dsh-web .remember[data-saved=true] {background:none;color:var(--red)}
+#dsh-web #draft-warning {color:var(--red)}
+#dsh-web #remember-scope {margin-top:16px}
+#dsh-web[data-state=on] strong {color:var(--accent)}
+main:has(#dsh-web:not([hidden])) #toggle {background:var(--soft);color:var(--text)}
 
 .scope {font-size:14px; margin:0; letter-spacing:-.025em}
 #tab-title {margin:14px 0 0}
