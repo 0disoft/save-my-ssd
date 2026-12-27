@@ -1,17 +1,4 @@
-:root {
-  color-scheme: light dark;
-  --paper: light-dark(#fbfcfc, #101719);
-  --card: light-dark(#fff, #1a2823);
-  --text: light-dark(#16282d, #edf7f4);
-  --muted: light-dark(#54666b, #aec0c3);
-  --line: light-dark(#dce5e5, #334245);
-  --accent: light-dark(#006d60, #83ebce);
-  --soft: light-dark(#eaf1f1, #223336);
-  --red: light-dark(#9c371f, #ffae98);
-}
-* { box-sizing:border-box }
-body { margin:0; background:var(--paper); color:var(--text); font:15px/1.55 "Segoe UI Variable",system-ui,"Malgun Gothic",sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.015em }
-[hidden] { display:none !important }
+@import '../../ui/surface.css';
 header,main { width:min(980px,91%); margin:auto }
 header,.line,.brand,.search,.site,.actions,.filters,.rank,#tools,nav,label { display:flex; align-items:center; gap:10px }
 header,.line,.site { justify-content:space-between }
@@ -32,11 +19,9 @@ p { margin:10px 0 0; word-break:keep-all; overflow-wrap:anywhere; line-height:1.
 .panel,#notice:not(:empty),#empty,#off { margin-top:20px }
 #notice:not(:empty) { margin:0 0 12px; color:var(--accent); font-weight:600 }
 #empty,#off { padding:60px 20px; text-align:center; background:var(--soft); border-radius:14px }
-input,select,button { font:inherit; font-size:14px; color:var(--text); background:var(--card); border:1px solid var(--line); padding:7px 11px; border-radius:9px; min-height:36px }
-:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
-select,summary,button { cursor:pointer }
-button { color:var(--card); background:var(--accent); border:none; font-weight:600 }
-button:disabled { opacity:.55; cursor:default }
+input {font:inherit;font-size:14px;border-radius:9px;min-height:36px}
+input,select { color:var(--text); background:var(--card); border:1px solid var(--line); padding:7px 11px }
+button { color:var(--card); background:var(--accent) }
 .danger,.pause,.secondary { color:var(--text); background:var(--soft); border:none }
 .danger { color:var(--red); background:color-mix(in srgb,currentColor 8%,transparent) }
 .exclusions { border-top:1px solid var(--line); padding-block:22px }
@@ -47,7 +32,6 @@ summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
 #language:hover { background:var(--soft) }
 #tools { gap:8px }
 #period,#sort { background:var(--soft); border:none; padding:7px 10px; color:var(--text) }
-button:not(:disabled):hover,select:hover { filter:brightness(.95) }
 #refine.filtered,#refine[aria-expanded=true] { background:var(--accent); color:var(--card) }
 #refine { display:flex; align-items:center; gap:6px; font-weight:500 }
 #refine svg { width:17px; fill:none; stroke:currentColor; stroke-width:1.6 }
@@ -88,13 +72,6 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 .plot:has(> span:last-child:nth-child(-n+7)) + .dates { visibility:hidden }
 details { margin-top:14px }
 summary { list-style:none; display:flex; align-items:center; gap:9px; font-weight:550; min-height:28px }
-summary::-webkit-details-marker { display:none }
-summary::after {
-  content:""; width:14px; height:14px; flex:none;
-  background:linear-gradient(currentColor 0 0) center/12px 1.5px no-repeat,
-             linear-gradient(currentColor 0 0) center/1.5px 12px no-repeat
-}
-details[open] > summary::after { background-size:12px 1.5px,0 0 }
 .help summary { font-size:13px; width:fit-content; margin-left:auto }
 .method { display:flex; align-items:baseline; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; margin-top:10px }
 .method p,.privacy p,#siteHint { font-size:13px; margin-top:4px }
