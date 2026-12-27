@@ -31,26 +31,31 @@
         <p id="siteHint" data-en="Changes pause monitoring until your next visit.">변경하면 다음 방문까지 관측을 멈춥니다.</p>
         <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" aria-controls="sites" type="search" autocomplete="off" placeholder="example.com"></div>
         <div id="sites"></div>
-        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
       </section>
       <section class="panel records-panel">
-        <div class="line">
-          <h2 data-en="Save daily totals">일별 통계 보관</h2>
-          <input id="enabled" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
-        </div>
-        <p><span data-en="Keep site addresses and totals here for 30 days.">사이트 주소와 통계를 30일간 이 기기에 보관합니다.</span> <strong data-en="Turning this off deletes history.">끄면 기록이 삭제됩니다.</strong></p>
-        <p class="usage"><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
-          <strong id="nearLimit" hidden data-en="Nearly full">용량 부족</strong>
-        </p>
-        <div class="privacy">
-          <p data-en="Addresses include protocol and port. Random IDs prevent duplicate reports. No paths, text or private windows.">주소는 프로토콜과 포트를 포함하며 임의 ID로 중복을 방지합니다. 경로·입력 내용·비공개 창은 제외합니다.</p>
+        <div class="retention">
+          <div class="line">
+            <h2 data-en="Save daily totals">일별 통계 보관</h2>
+            <input id="enabled" aria-describedby="retention-note" type="checkbox" role="switch" aria-label="일별 통계 보관" data-label="Save daily totals">
+          </div>
+          <div class="retention-copy">
+            <p id="retention-note"><span data-en="Keep site addresses and totals here for 30 days.">사이트 주소와 통계를 30일간 이 기기에 보관합니다.</span> <strong data-en="Turning this off deletes history.">끄면 기록이 삭제됩니다.</strong></p>
+            <p class="usage"><span data-en="Extension storage">확장 저장 공간</span> · <span id="usage">—</span>
+              <strong id="nearLimit" hidden data-en="Nearly full">용량 부족</strong>
+            </p>
+            <div class="privacy">
+              <p data-en="Addresses include protocol and port. Random IDs prevent duplicate reports. No paths, text or private windows.">경로와 입력 내용, 비공개 창 활동은 기록하지 않습니다. 프로토콜·포트를 포함한 주소와 중복 방지용 임의 ID만 통계와 함께 보관합니다.</p>
+            </div>
+          </div>
         </div>
         <section class="exclusions">
           <h2 data-en="Manage history">주소별 기록 관리</h2>
-          <p data-en="Enter an origin or a bare host for all ports and protocols. Excluding also deletes records.">https://example.com:8443은 해당 주소만, example.com은 모든 포트와 프로토콜에 적용합니다. 기록에서 제외하면 기존 기록도 삭제됩니다.</p>
-          <form id="excludeForm" class="filters"><label><span data-en="Origin">주소</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button id="removeScope" class="danger" data-en="Delete">삭제</button><button data-en="Exclude">기록 제외</button></form>
+          <p data-en="A host like example.com covers all ports and protocols. For a single address, enter the full origin, e.g. https://example.com:8443.">example.com은 모든 포트와 프로토콜에 적용됩니다. 한 주소만 지정하려면 https://example.com:8443처럼 입력하세요.</p>
+          <strong id="exclude-warning" data-en="Excluding a site also deletes its history.">기록에서 제외하면 기존 기록도 삭제됩니다.</strong>
+          <form id="excludeForm" class="filters"><label><span data-en="Origin">주소</span><input id="excludeHost" required placeholder="example.com" autocomplete="off"></label><button id="removeScope" class="danger" data-en="Delete">삭제</button><button aria-describedby="exclude-warning" data-en="Exclude">기록 제외</button></form>
           <div id="excluded"></div>
         </section>
+        <details><summary data-en="Recovery">복구</summary><button id="recover" class="secondary" data-en="Return to monitoring only">진단 전용으로 복구</button></details>
         <details id="legacy" hidden>
           <summary data-en="Previous host history">이전 호스트 통계</summary>
           <p data-en="First report date, calls and requested bytes. Completed sizes unavailable. Turn on daily totals to start new records.">첫 집계일 기준 호출 수와 요청량입니다. 완료량은 미측정입니다. 새 기록은 보관을 다시 켠 뒤부터 시작합니다.</p>
@@ -73,7 +78,11 @@
           </button>
         </div>
       </div>
-      <p id="off" hidden><a href="#settings" data-en="Enable daily totals in Settings to see activity.">설정에서 일별 통계 보관을 켜면 저장 활동을 볼 수 있어요.</a></p>
+      <div id="off" hidden>
+        <h2 data-en="Daily totals are off">일별 통계 보관이 꺼져 있습니다</h2>
+        <p data-en="Turn it on to compare storage activity by site. New records stay on this device for 30 days.">새로 관측한 기록을 이 기기에 30일간 보관하고 사이트별 저장 활동을 비교할 수 있습니다.</p>
+        <a href="#settings" data-en="Open settings">통계 보관 설정으로 이동</a>
+      </div>
       <div id="history" hidden>
         <div class="filters" id="filters" hidden>
           <label><span data-en="Through">종료일</span><input type="date" id="until"></label>
@@ -112,7 +121,7 @@
           </div>
           <div class="breakdown">
             <div class="line">
-              <div><h2 data-en="By site">사이트별 활동</h2><p class="hint" data-en="Select a site to compare draft writes and review its activity.">주소를 선택하면 해당 사이트의 저장 패턴과 비교 결과를 볼 수 있습니다.</p></div>
+              <div><h2 data-en="By site">사이트별 활동</h2><p class="hint" data-en="Select a site to compare draft writes and review its activity.">사이트를 선택해 저장 패턴과 조정 효과를 비교하세요.</p></div>
               <select id="sort" aria-label="정렬" data-label="Sort by">
                 <option value="bytes" data-en="Est. completed">완료량 추정</option>
                 <option value="hour" data-en="Per hour">시간당 완료량</option>
@@ -178,8 +187,9 @@
           <tbody id="outcomes"></tbody>
         </table>
       </div>
-      <details><summary data-en="Comparison criteria">비교 기준</summary>
-      <p data-en="Other failures exclude drafts. Pauses include manual stops. A verdict needs 10 matches per mode across 3 days and matched samples covering at least half the segments, with no day contributing over half the matches.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다. 3일 이상, 모드별 10회 이상 필요합니다. 전체 구간의 절반 이상이 비교에 쓰이고 하루에 표본이 절반 넘게 몰리지 않아야 효과를 판정합니다.</p>
+      <p class="criteria" data-en="A verdict needs 10 matches per mode over at least 3 days. Matches must cover at least half of all segments, with no day providing more than half the matches.">판정에는 3일 이상, 모드별 10회 이상의 비교 표본이 필요합니다. 전체 구간의 절반 이상이 비교에 쓰이고 하루에 표본이 절반 넘게 몰리지 않아야 합니다.</p>
+      <details><summary data-en="Sample selection and exclusions">표본 선정과 제외 기준</summary>
+      <p data-en="Other failures exclude drafts. Pauses include manual stops.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다.</p>
       <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
     </details>

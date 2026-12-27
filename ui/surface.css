@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#fbfcfc, #101719);
-  --card: light-dark(#fff, #1a2823);
+  --paper: light-dark(#fcfcfa, #101719);
+  --card: light-dark(#fff, #172425);
   --text: light-dark(#16282d, #edf7f4);
   --muted: light-dark(#54666b, #aec0c3);
   --line: light-dark(#dce5e5, #334245);
-  --accent: light-dark(#006d60, #83ebce);
-  --soft: light-dark(#eaf1f1, #223336);
+  --accent: light-dark(#00685b, #83ebce);
+  --soft: light-dark(#e9f1ef, #223336);
   --red: light-dark(#9c371f, #ffae98);
 }
 * { box-sizing:border-box }
@@ -18,10 +18,13 @@ body {
 [hidden] { display:none !important }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px }
 button,select,summary {cursor:pointer}
-button,select {font:inherit;font-size:14px;min-height:36px;border:0;border-radius:9px;padding:8px 12px}
+button,select {font:inherit;font-size:14px;min-height:36px;border:0;border-radius:7px;padding:8px 12px}
 button {font-weight:600}
 button:disabled {opacity:.55;cursor:default}
 button:not(:disabled):hover,select:hover {filter:brightness(.95)}
+button,select,input {max-width:100%}
+button {line-height:1.4;text-wrap:balance}
+:lang(ko) :is(h1,h2,h3,p,button,summary,label) {word-break:keep-all;overflow-wrap:anywhere}
 summary {list-style:none}
 summary::-webkit-details-marker { display:none }
 summary::after {

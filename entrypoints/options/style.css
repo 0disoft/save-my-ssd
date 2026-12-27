@@ -9,23 +9,23 @@ small,dt,p,label,.dates,th,summary { color:var(--muted); font-size:14px }
 small { font-size:12px; font-weight:500; letter-spacing:0 }
 nav { margin-left:auto; gap:26px; align-self:stretch }
 a { color:var(--accent) }
-nav a { display:flex; align-items:center; text-decoration:none; color:var(--muted); font-weight:600; border-bottom:2px solid transparent }
+nav a { display:flex; align-items:center; text-decoration:none; color:var(--muted); font-weight:600; border-bottom:3px solid transparent }
 nav a[aria-current],nav a:hover { color:var(--accent); border-color:currentColor }
-main { padding:38px 0 76px }
+main { padding:32px 0 76px }
 h1,h2 { margin:0; letter-spacing:-.04em }
-h1 { font-size:clamp(22px,3.5vw,28px) }
-h2 { font-size:18px }
+h1 { font-size:clamp(22px,3.5vw,32px) }
+h2 { font-size:19px }
 p { margin:10px 0 0; word-break:keep-all; overflow-wrap:anywhere; line-height:1.75 }
 .panel,#notice:not(:empty),#empty,#off { margin-top:20px }
 #notice:not(:empty) { margin:0 0 12px; color:var(--accent); font-weight:600 }
-#empty,#off { padding:60px 20px; text-align:center; background:var(--soft); border-radius:14px }
-input {font:inherit;font-size:14px;border-radius:9px;min-height:36px}
+#empty,#off { padding:36px 0; border-block:1px solid var(--line); text-wrap:pretty }
+#off a { display:inline-block; background:var(--accent); color:var(--card); font-weight:600; text-decoration:none; padding:10px 16px; border-radius:7px; margin-top:22px }
+#off a:hover {text-decoration:underline}
+input {font:inherit;font-size:14px;border-radius:7px;min-height:36px}
 input,select { color:var(--text); background:var(--card); border:1px solid var(--line); padding:7px 11px }
 button { color:var(--card); background:var(--accent) }
 .danger,.pause,.secondary { color:var(--text); background:var(--soft); border:none }
 .danger { color:var(--red); background:color-mix(in srgb,currentColor 8%,transparent) }
-.exclusions { border-top:1px solid var(--line); padding-block:22px }
-.exclusions p { font-size:13px }
 #excluded:not(:empty) { margin-top:14px }
 summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
 #language { border-color:transparent; background:transparent; color:var(--muted); font-size:13px; padding:4px }
@@ -50,25 +50,29 @@ dl { display:grid; margin:0 }
 dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-spacing:-.035em; overflow-wrap:anywhere }
 .overview {
   display:grid; grid-template-columns:30% 1fr; align-items:center; gap:5%;
-  background:light-dark(#103b3b,#133438); border-radius:18px; color:#fff;
-  padding:34px 36px; --accent:#86f1ca; --muted:#c4dfdb
+  border-block:1px solid var(--line); padding:30px 0 32px; margin-top:24px
 }
 #totals dl { grid-template-columns:1fr 1fr; gap:24px 10px }
-#totals dl div:first-child { grid-column:1/-1 }
-#bytes { font-size:clamp(34px,4.25vw,48px); font-weight:650; color:var(--accent); line-height:1.12 }
+#totals dl div:first-child { grid-column:1/-1; min-width:0 }
+#bytes { font-size:clamp(34px,4.65vw,52px); font-weight:650; color:var(--accent); line-height:1.12 }
 .trend { min-width:0 }
 #delta { color:var(--accent) }
 .plot {
-  --bar:#55ae9e; --tick:#d7ebe7;
-  display:flex; height:126px; margin-top:26px; border-bottom:1px solid #ffffff42;
-  background:repeating-linear-gradient(to top, transparent 0 calc(33.333% - 1px), #ffffff19 calc(33.333% - 1px) 33.333%)
+  --bar:light-dark(#76bcb0,#458f83); --tick:var(--muted);
+  display:flex; height:138px; margin-top:26px; border-bottom:1px solid var(--muted);
+  background:repeating-linear-gradient(to top, transparent 0 calc(33.333% - 1px), var(--line) calc(33.333% - 1px) 33.333%)
 }
 .plot span {
   flex:1; position:relative; min-width:0; cursor:crosshair;
-  background:linear-gradient(var(--bar) 0 0) center bottom/60% var(--height) no-repeat;
+  background:linear-gradient(var(--bar) 0 0) center bottom/54% var(--height) no-repeat;
 }
 .plot .peak,.plot span:is(:hover,:focus) {--bar:var(--accent)}
-@media(forced-colors:active) { .plot span { forced-color-adjust:none; --bar:CanvasText;--tick:CanvasText } .plot span:focus {outline-color:Highlight} }
+@media(forced-colors:active) {
+  .plot span {forced-color-adjust:none; --bar:CanvasText; --tick:CanvasText; --paper:Canvas; --card:Canvas; --text:CanvasText; --accent:Highlight}
+  .plot span:focus {outline-color:Highlight}
+  input#enabled {appearance:auto}
+  input#enabled::before {display:none}
+}
 .plot span:is(:hover,:focus) {background-color:color-mix(in srgb,var(--accent) 11%,transparent)}
 .plot span::before,.plot span::after {
   position:absolute; left:50%; transform:translateX(-50%); font-size:12px;
@@ -76,33 +80,34 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 }
 .plot:not(:has(> :nth-child(8))) span::after {content:attr(data-date);top:calc(100% + 8px)}
 .plot:not(:has(> :nth-child(8))) + .dates {visibility:hidden}
-#chart:not(:has(> :nth-child(8))) span::before {content:attr(data-amount);bottom:calc(var(--height) + 6px)}
+#chart:not(:has(> :nth-child(8))) span::before {content:attr(data-amount);bottom:calc(var(--height) + 6px);background:var(--paper);padding:0 2px}
 #chart .peak::before {color:var(--accent);font-weight:650}
 .plot:has(> :nth-child(8)) span:is(:hover,:focus)::before,
 #pairs span:is(:hover,:focus)::before {
   content:attr(aria-label);bottom:calc(100% + 3px);color:var(--text);background:var(--card);
   padding:2px 6px;z-index:2;border-radius:5px;box-shadow:0 2px 10px #091e1822
 }
-.plot span:nth-child(-n+6):is(:hover,:focus)::before {left:0;transform:none}
-.plot span:nth-last-child(-n+6):is(:hover,:focus)::before {left:auto;right:0;transform:none}
-.plot:not(:has(> :nth-child(8))) span:not(:first-child,:last-child):is(:hover,:focus)::before {left:50%;right:auto;transform:translateX(-50%)}
-.plot:not(:has(> :nth-child(8))) span:first-child:is(:hover,:focus)::before {left:0;right:auto;transform:none}
+.plot:is(#pairs,:has(> :nth-child(8))) span:nth-child(-n+6):is(:hover,:focus)::before {left:0;transform:none}
+.plot:is(#pairs,:has(> :nth-child(8))) span:nth-last-child(-n+6):is(:hover,:focus)::before {left:auto;right:0;transform:none}
+#pairs:not(:has(> :nth-child(8))) span:not(:first-child,:last-child):is(:hover,:focus)::before {left:50%;right:auto;transform:translateX(-50%)}
+#pairs:not(:has(> :nth-child(8))) span:first-child:is(:hover,:focus)::before {left:0;right:auto;transform:none}
 .dates {font-size:12px;margin-top:7px}
 .hint {font-size:13px;margin:3px 0}
 .breakdown > .line {margin-bottom:14px}
 #ranking .rank:focus-within,#ranking .rank:hover {background:var(--soft)}
-#ranking .inspect {color:var(--accent);display:flex;align-items:center;gap:8px}
-#ranking .inspect strong {flex:0 1 auto}
-.inspect::after {content:"";width:12px;height:12px;flex:none;background:currentColor;clip-path:polygon(0 44%,75% 44%,42% 11%,51% 2%,100% 50%,51% 98%,42% 89%,75% 56%,0 56%)}
+#ranking .inspect {color:var(--accent);display:flex;align-items:center;gap:8px;font-size:15px}
+#ranking .inspect strong {flex:0 1 auto;font-weight:600}
+#ranking .inspect:hover strong {text-decoration:underline;text-underline-offset:4px}
+#totals dt {font-weight:500}
+@media(min-width:651px) {#totals dl div:first-child dt {font-size:15px}}
 details { margin-top:14px }
 summary { list-style:none; display:flex; align-items:center; gap:9px; font-weight:550; min-height:28px }
 .help summary { font-size:13px; width:fit-content; margin-left:auto }
 .method { display:flex; align-items:baseline; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; margin-top:10px }
-.method p,.privacy p,#siteHint { font-size:13px; margin-top:4px }
+.method p { font-size:13px; margin-top:4px }
 .method details { margin:0 0 0 auto }
 .method details[open] { width:100% }
 #settings p strong { color:var(--red); font-weight:600 }
-#settings .privacy { margin-bottom:20px }
 #settings .line { flex-wrap:nowrap }
 #enabled { flex:none }
 .breakdown { padding:32px 0 12px }
@@ -115,15 +120,14 @@ summary { list-style:none; display:flex; align-items:center; gap:9px; font-weigh
 #usage { font-variant-numeric:tabular-nums; letter-spacing:-.015em }
 #nearLimit,#saveFailure { color:var(--red) }
 
-#sites { margin-bottom:20px }
-#clear { margin-top:8px }
+
 
 #profile summary { color:var(--accent) }
 
 #profile dt { font-size:13px }
 .overview dl { align-items:center }
 #filters { margin-bottom:16px }
-.rank { min-height:56px; gap:16px; font-size:14px }
+.rank { min-height:60px; gap:16px; font-size:14px }
 .rank + .rank { border-top:1px solid var(--line) }
 .rank strong { flex:1; min-width:0; font-weight:550 }
 .rank b { min-width:95px; text-align:right; font-weight:600 }
@@ -132,7 +136,7 @@ meter::-webkit-meter-bar { background:var(--soft); border:0; height:7px }
 meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:5px }
 meter::-moz-meter-bar { background:var(--accent); border-radius:5px }
 .rank details { margin:0; position:relative }
-.rank summary { min-width:32px; justify-content:center; font-size:12px; letter-spacing:1px }
+.rank summary { min-height:36px; min-width:32px; justify-content:center; font-size:12px; letter-spacing:1px }
 .rank summary::after { display:none }
 .rank details div { position:absolute; right:0; top:100%; padding:5px; border:1px solid var(--line); background:var(--card); border-radius:10px; box-shadow:0 6px 24px #10251c18; z-index:2 }
 .rank details button { display:block; width:100%; white-space:nowrap; text-align:left; border:none; font-weight:500 }
@@ -149,7 +153,7 @@ td,th { padding:10px 5px; border-top:1px solid var(--line); white-space:nowrap }
 td:nth-child(-n+2),th:nth-child(-n+2) { text-align:left }
 th { background:var(--paper); position:sticky; top:0 }
 @media(min-width:651px) and (max-width:920px) {
-  .overview { padding:28px 20px; gap:3%; grid-template-columns:29% 1fr }
+  .overview { padding:28px 0; gap:3%; grid-template-columns:29% 1fr }
   #bytes { font-size:3.6vw }
   #chart:not(:has(> :nth-child(8))) span::before { font-size:11px }
 }
@@ -157,20 +161,21 @@ th { background:var(--paper); position:sticky; top:0 }
   header { height:auto; flex-wrap:wrap; gap:6px; padding-top:16px }
   nav { order:3; width:100%; height:46px }
   main { padding:24px 0 76px }
-  .overview { grid-template-columns:1fr; padding:22px 16px 18px; gap:14px }
+  .overview { grid-template-columns:1fr; padding:22px 0 18px; gap:14px }
   #totals dl { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.6fr); gap:8px; align-items:baseline }
   #totals dl div:first-child { grid-column:auto }
   dd { font-size:clamp(16px,4.6vw,23px) }
   dt { font-size:12px }
   #bytes { font-size:clamp(20px,5.8vw,28px) }
   .plot { margin-top:24px; height:102px }
-  #chart:not(:has(> :nth-child(8))) span:is(:focus,:hover)::before {bottom:calc(100% + 2px);z-index:2;background:#103b3b;padding-inline:4px}
-  .breakdown > .line {align-items:flex-start}
-  .breakdown .hint {max-width:34ch}
+  #chart:not(:has(> :nth-child(8))) span:is(:focus,:hover)::before {bottom:calc(100% + 2px);z-index:2;background:var(--card);color:var(--text);padding-inline:4px}
+  .breakdown > .line {display:grid;grid-template-columns:1fr auto;gap:6px}
+  .breakdown > .line > div {display:contents}
+  .breakdown .hint {grid-column:1/-1;grid-row:2}
   #chart:not(:has(> :nth-child(8))) span:not(.peak,:focus,:hover)::before { display:none }
   #chart:not(:has(> :nth-child(8))) .peak::before { font-size:11px }
-  #chart:not(:has(> :nth-child(8))) .peak:first-child::before { left:0; transform:none }
-  #chart:not(:has(> :nth-child(8))) .peak:last-child::before { left:auto; right:0; transform:none }
+  #chart:not(:has(> :nth-child(8))) span:first-child::before { left:0; transform:none }
+  #chart:not(:has(> :nth-child(8))) span:last-child::before { left:auto; right:0; transform:none }
   #chart:not(:has(> :nth-child(8))):has(.peak ~ .peak) .peak:not(:hover,:focus)::before { display:none }
   .method p { flex:1; min-width:180px; line-height:1.55 }
   .heading { row-gap:12px }
@@ -194,7 +199,7 @@ th { background:var(--paper); position:sticky; top:0 }
   .filters button { flex:1 }
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
-.inspect:hover strong { text-decoration:underline; text-underline-offset:4px }
+
 dialog { width:min(870px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
 dialog::backdrop { background:#081e1a66 }
 #address { overflow-wrap:anywhere }
@@ -210,6 +215,15 @@ dialog dd { font-size:18px }
 
 #profile .line { position:sticky; top:0; z-index:4; background:var(--card); padding-top:16px; flex-wrap:nowrap; padding-bottom:16px; border-bottom:1px solid var(--line) }
 #profile form { flex:none }
+#profile .compare-tools {justify-content:space-between}
+#profile #impact > summary {margin:20px 0 12px}
+#profile .criteria {margin-top:14px;text-wrap:pretty}
+#impact .scroll + .criteria {border-top:1px solid var(--line);padding-top:12px}
+#impact .criteria + details {margin-top:6px}
+#impact .criteria + details summary {font-size:13px}
+
+#profile #impact .evidence p {font-size:14px}
+#profile .evidence {margin:16px 0 20px}
 #profile h3 { margin:0; font-size:15px }
 #profile p { font-size:13px; line-height:1.65; margin-top:6px }
 #profile p:empty,.compare-tools:has(+ [hidden]),#impact .scroll:has(#outcomes:empty) { display:none }
@@ -230,8 +244,7 @@ dialog dd { font-size:18px }
 .rate-pair b { float:right; color:var(--text); font-size:16px; line-height:1.2 }
 .rate-pair b::after { background:var(--accent); width:var(--width); z-index:1 }
 #before::after { background:var(--muted) }
-.evidence { margin:8px 0 18px }
-.evidence section { display:flex; gap:0 14px; align-items:baseline; flex-wrap:wrap }
+
 #profile #sample { color:var(--text) }
 #profile #distribution { text-wrap:pretty }
 #impact .scroll { max-height:none }
@@ -246,7 +259,7 @@ dialog dd { font-size:18px }
  #impact tr>:first-child {font-weight:650}
 }
 #profile .activity-title { font-size:18px; margin-top:22px }
-.profile-activity { grid-template-columns:minmax(0,1.25fr) 1fr; padding-bottom:25px }
+.profile-activity { grid-template-columns:minmax(0,1.25fr) 1fr; padding-bottom:38px }
 #pairs { --tick:var(--muted); background:repeating-linear-gradient(to top, transparent 0 calc(50% - 1px),var(--line) calc(50% - 1px) 50%); height:86px; border-color:var(--line) }
 @media(max-width:650px) {
  #rates,.profile-activity { grid-template-columns:1fr; gap:10px }
@@ -255,21 +268,36 @@ dialog dd { font-size:18px }
  #verdict {order:3; flex-basis:100%}
 }
 
-#settings:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.85fr) minmax(290px,1fr);gap:28px 36px}
-#settings h1,#locks {grid-column:1/-1}
-#settings .panel {margin:0;min-width:0}
-#locks {padding:16px 20px;background:var(--soft);border-radius:12px}
+#settings .panel {margin-top:24px}
+#locks,#saveFailure:not([hidden]) {border-left:3px solid var(--red);padding-left:16px}
 #locked {display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.records-panel {border-left:1px solid var(--line);padding-left:28px}
-.records-panel .filters label {flex-basis:100%}
-.records-panel .filters button {flex:1}
+.sites-panel,.retention,.exclusions {border-top:1px solid var(--line);padding:24px 0}
 .records-panel .rank {flex-wrap:wrap;padding-block:10px;gap:8px}
-.records-panel .rank strong {flex-basis:100%}
-.records-panel p strong {display:block}
-.records-panel .line {min-height:32px}
-.sites-panel h2 {line-height:32px}
-#siteHint {line-height:1.6}
-#sites {margin-top:20px}
+#settings h2 {line-height:1.4}
+#settings p {font-size:14px;line-height:1.7;text-wrap:pretty}
+#settings #sites p {margin:0}
+#sites {margin:16px 0 0}
+#settings .privacy {margin:0}
+#settings .privacy p {font-size:13px}
+#exclude-warning {display:block;color:var(--red);font-size:14px;font-weight:550;margin-top:6px}
+#usage {color:var(--text);font-weight:600}
+#settings .records-panel {margin:0}
+#settings #clear {margin-top:16px}
+@media(min-width:801px) {
+ .retention,.exclusions,.sites-panel {display:grid;grid-template-columns:26% minmax(0,1fr);column-gap:6%;align-items:start}
+ .retention-copy,.exclusions > :not(h2),.sites-panel > :not(h2) {grid-column:2}
+ #settings .retention-copy > p:first-child,.exclusions > p,.sites-panel #sites:has(>p:only-child) {margin-top:0}
+ .sites-panel:has(.search:not([hidden])) {grid-template-columns:1fr minmax(290px,40%);align-items:center;column-gap:16px}
+ .sites-panel .search {grid-area:1/2/3/3;margin:0}
+ #settings #siteHint {grid-area:2/1;margin:6px 0 0}
+ #settings .sites-panel:has(.search:not([hidden])) #sites {grid-column:1/-1;margin-top:20px}
+ .records-panel .filters label {min-width:140px}
+}
+@media(max-width:800px) {
+ .records-panel .filters label {flex-basis:100%}
+ .records-panel .filters button {flex:1}
+}
+
 .site {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,176px) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:16px 0;font-size:14px}
 .site strong {min-width:0;grid-area:1/1}
 .site .actions {display:contents}
@@ -281,10 +309,7 @@ dialog dd { font-size:18px }
 .site:focus-within strong {color:var(--accent)}
 #settings .pause {color:var(--accent);background:transparent}
 #settings .pause:hover {background:var(--soft)}
-@media(max-width:980px) {
- #settings:not([hidden]) {grid-template-columns:minmax(0,1fr);max-width:740px;margin:auto}
- .records-panel {border:0;border-top:1px solid var(--line);padding:24px 0 0}
-}
+
 @media(max-width:610px) {
  .site {grid-template-columns:auto minmax(0,1fr) auto}
  .site strong {grid-column:1/-1;grid-row:1}

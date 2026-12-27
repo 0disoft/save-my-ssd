@@ -43,10 +43,13 @@ function controlStyle(active: boolean, warning: boolean) {
       : active
         ? "color-mix(in srgb, #2bbf9b 24%, transparent)"
         : "color-mix(in srgb, currentColor 8%, transparent)",
-    border: "1px solid transparent",
-    borderRadius: 8,
+    border: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 6,
     minHeight: 30,
-    padding: "4px 9px",
+    padding: "5px 10px",
     cursor: "pointer",
     fontSize: 12,
     fontWeight: active || warning ? 650 : 500,
