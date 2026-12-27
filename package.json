@@ -3,7 +3,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "repository": "github:0disoft/save-my-ssd",
-  "version": "1.92.0",
+  "version": "1.93.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
@@ -33,6 +33,8 @@
     "review:chat": "npm run build:preview && node benchmarks/accounts.mjs chrome --new-chat --compare",
     "review:accounts": "node scripts/engine.mjs && node benchmarks/accounts.mjs",
     "review:builds": "node scripts/engine.mjs && node benchmarks/guest.mjs --build-check",
+    "review:gecko-build": "node benchmarks/gecko-build.mjs",
+    "review:gecko-package": "node benchmarks/gecko-package.mjs",
     "review:gecko": "node benchmarks/gecko-lifecycle.mjs",
     "review:firefox": "node benchmarks/gecko-guest.mjs",
     "review:guest": "node scripts/engine.mjs && node benchmarks/guest.mjs",

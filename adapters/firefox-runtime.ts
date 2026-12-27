@@ -29,16 +29,32 @@ export function firefoxGemini(route:string,rules:readonly (typeof geminiRule)[])
 export function guarded(route:string,create:Factory):Factory{
   return (stats,hooks,now)=>{
     const runtime=create(stats,hooks,now);
+    const match=runtime.webKey;
+    let owner:unknown;
+    const webKey=typeof match==='function' ? (key:unknown)=>{
+      if(!match(key))return false;
+      owner=key;
+      return true;
+    } : match;
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
     function suspend() { runtime.pause('lifecycle'); }
     return {
-      ...runtime,
+      ...runtime, webKey,
       activate() {
         if (location.href !== route) return runtime.pause('navigation');
         if (document.hidden) return suspend();
         // Without pre-navigation events a history change can precede a flush.
         // The shared runtime refuses to arm when the Navigation API is absent.
+        // A same-key synchronous read must see the last edit even during the extra delay.
+        if(typeof match==='function'){
+          const local=window.localStorage;
+          hooks.hook(Storage.prototype,'getItem',(target,receiver,args)=>{
+            if(receiver===local && stats.pilot.pending && typeof owner==='string' && args[0]===owner)
+              suspend();
+            return Reflect.apply(target,receiver,args);
+          });
+        }
         runtime.activate();
         document.addEventListener('visibilitychange', () => {
           if (document.hidden || location.href !== route) suspend();

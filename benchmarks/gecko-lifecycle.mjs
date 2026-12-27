@@ -42,20 +42,37 @@ async function measure(t){
   const {run,origin,send,navigate,page,evaluate}=await openFirefox(t,true,undefined,executable);
   const {output}=await build({input:'adapters/firefox-runtime.ts',write:false,tsconfig:false,
     output:{format:'iife',name:'trial',minify:true}});
-  const inject=`async function(origin,web,marker){
+  const inject=`async function(origin,web,marker,phase,id){
     if(location.origin!==origin||location.hostname!=='127.0.0.1')throw Error('Expected loopback');
     ${output[0].code}
     ${records}
     document.body.innerHTML='<div contenteditable="true" role="textbox"></div>';
     const box=document.querySelector('div');
     const db=web?null:await records();
+    // The opener survives even when Gecko tears down the editor before oncomplete.
+    const record=event=>window.opener?.receipt(id,event,Date.now());
+    box.addEventListener('input',()=>{if(box.textContent==='ab')record('input')});
     const save=()=>{
       const text=marker+box.textContent;
       if(web)return localStorage.setItem('gemini_chat_drafts_1',text);
       const tx=db.transaction('records','readwrite');
       tx.objectStore('records').put({'composer-prompt-drafts-v2':{text},
         'chatgpt-conversation-prompt-drafts-v2':{pad:'x'.repeat(80000)}},'codex.browser.persistedAtomState');
-      return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error)});
+      const final=box.textContent==='ab';
+      const signal=event=>{
+        if(!final)return;
+        record(event);
+        if(phase===event+'-close'){
+          record('close');
+          window.close();
+        }
+      };
+      const done=new Promise((resolve,reject)=>{
+        tx.oncomplete=()=>{signal('complete');resolve()};
+        tx.onabort=()=>{signal('abort');reject(tx.error)};
+      });
+      signal('request');
+      return done;
     };
     function saveFixture(){save()}
     const match=(_,fn)=>fn===saveFixture.toString();
@@ -68,6 +85,10 @@ async function measure(t){
     (${observePage})(location.host,'start',null,'http:',true,null,true,'link',true);
     await save();await save();
     box.focus();
+    if(phase==='pending-close')window.closePending=()=>native(()=>{
+      record('close');
+      window.close();
+    },80);
     window.statusOfTrial=()=>{
       const pilot=window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot;
       return [pilot?.state,pilot?.pending,pilot?.adjusted,setTimeout===native];
@@ -77,15 +98,29 @@ async function measure(t){
   const readerId=await run('browser.tabs.create({url:"'+origin+'/reader",active:false}).then(t=>t.id)');
   const reader=(await send('browsingContext.getTree')).contexts.find(c=>c.context!==page).context;
   await navigate(reader,origin+'/reader');
-  for(const web of [false,true])for(const action of ['background','reload','back','close','tabs','settled-close']){
+  const common=['background','reload','back','close','tabs','settled-close'];
+  for(const web of [false,true])for(const action of [...common,...(web?
+    ['syncRead','delete','clear']:['pending-close','request-close','complete-close'])]){
+    const id=crypto.randomUUID();
+    const boundary=['pending-close','request-close','complete-close'].includes(action);
     t.diagnostic((web?'web':'idb')+' '+action);
-    const marker=(web?'w':'i')+action+'x'.repeat(4200);
-    const tab=await run('browser.tabs.create({url:"'+origin+'/before",active:true}).then(t=>t.id)');
+    const marker=id+'x'.repeat(4200);
+    if(boundary){
+      await evaluate(reader,`window.events=[];window.receipt=(id,event,at)=>{
+        if(id===${JSON.stringify(id)})events.push({event,at});
+      };!!window.open('/before','_blank')`).then(ok=>assert.ok(ok,'Missing editor opener'));
+    }
+    let tab=boundary?null:await run('browser.tabs.create({url:"'+origin+'/before",active:true}).then(t=>t.id)');
     const {context}=(await send('browsingContext.getTree')).contexts.find(c=>c.context!==page&&c.context!==reader);
     await navigate(context,origin+'/before');
     await navigate(context,origin+'/editor');
+    if(boundary){
+      tab=await run('browser.tabs.query({}).then(list=>list.find(t=>t.url==="'+origin+'/editor").id)');
+      await run('browser.tabs.update('+tab+',{active:true}).then(t=>t.active)');
+      assert.equal(await evaluate(context,'!!window.opener'),true);
+    }
     assert.ok(await run('browser.scripting.executeScript({target:{tabId:'+tab+'},world:"MAIN",func:'+inject+
-      ',args:'+JSON.stringify([origin,web,marker])+'}).then(r=>r[0].result)'));
+      ',args:'+JSON.stringify([origin,web,marker,action,id])+'}).then(r=>r[0].result)'));
     const state=async()=>JSON.parse(await evaluate(context,'JSON.stringify(statusOfTrial())'));
     for(let i=0;i<60&&(await state())[0]!=='active';i++)await delay(50);
     assert.equal((await state())[0],'active');
@@ -100,7 +135,24 @@ async function measure(t){
       for(let i=0;i<60 && !await evaluate(context,"window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed");i++)await delay(50);
       assert.equal(await evaluate(context,"window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed"),true);
     }
-    if(action==='tabs'){
+    if(boundary){
+      if(action==='pending-close')await evaluate(context,'closePending();true');
+      for(let i=0;i<100;i++){
+        if(!(await send('browsingContext.getTree')).contexts.some(c=>c.context===context))break;
+        await delay(40);
+      }
+      assert.ok(!(await send('browsingContext.getTree')).contexts.some(c=>c.context===context),'Editor did not close at '+action);
+    }else if(action==='syncRead'){
+      await delay(330);
+      assert.equal((await state())[1],1);
+      await evaluate(context,"localStorage.getItem('gemini_chat_drafts_2');true");
+      assert.equal((await state())[1],1,'unrelated read flushed a pending draft');
+      await evaluate(context,"window.syncValue=localStorage.getItem('gemini_chat_drafts_1');true");
+      assert.deepEqual(await state(),['paused',0,adjusted,true]);
+    }else if(action==='delete'||action==='clear'){
+      await evaluate(context,action==='delete'?"localStorage.removeItem('gemini_chat_drafts_1');true":"localStorage.clear();true");
+      assert.equal((await state())[1],0);
+    }else if(action==='tabs'){
       // A second observer announces its presence through the browser's
       // actual cross-tab channel. Do not move focus or change the draft.
       const monitor=`function(origin){
@@ -131,14 +183,30 @@ async function measure(t){
       for(let i=0;i<50&&await evaluate(context,'location.pathname')!=='/before';i++)await delay(50);
       assert.equal(await evaluate(context,'location.pathname'),'/before');
     }else await send('browsingContext.close',{context});
-    const exact=()=>evaluate(reader,'(async()=>{'+records+';return await ('+persisted+')('+web+')==='+JSON.stringify(marker+'ab')+'})()');
-    for(let i=0;i<40&&!await exact();i++)await delay(50);
-    const firstMatch=await exact();
-    await delay(1050);
+    const expected=action==='delete'||action==='clear'?null:marker+'ab';
+    const exact=(target=reader)=>evaluate(target,'(async()=>{'+records+';return await ('+persisted+')('+web+')==='+JSON.stringify(expected)+'})()');
+    const firstMatch=action==='syncRead'?await evaluate(context,'syncValue==='+JSON.stringify(expected)):await exact();
+    const start=performance.now();
+    let reopenedMatch;
+    if(action.endsWith('close')){
+      const fresh=await send('browsingContext.create',{type:'tab',background:true});
+      try{
+        await navigate(fresh.context,origin+'/reopen');
+        reopenedMatch=await exact(fresh.context);
+      }finally{await send('browsingContext.close',{context:fresh.context})}
+    }
+    await delay(3100);
     const lateMatch=await exact();
+    const lateDelayMs=Math.floor(performance.now()-start);
     const storage=web?'localStorage':'indexedDB';
-    const failed=!firstMatch || !lateMatch;
-    rows.push({storage,action,adjusted,firstMatch,lateMatch,failed});
+    const events=boundary?JSON.parse(await evaluate(reader,'JSON.stringify(events)')):[];
+    const trace=events.map(({event,at})=>({event,ms:at-events[0].at}));
+    const names=trace.map(e=>e.event);
+    const proof=!boundary || names.slice(0,names.indexOf('close')+1).join(',')===
+      (action==='pending-close'?'input,close':
+        action==='request-close'?'input,request,close':'input,request,complete,close');
+    const failed=!firstMatch || reopenedMatch===false || !lateMatch || !proof || names.includes('abort');
+    rows.push({id,storage,action,pending,adjusted,trace,firstMatch,reopenedMatch,lateMatch,lateDelayMs,failed});
     if(failed)console.error('REJECT',storage,action,'last draft mismatch');
     if(!action.endsWith('close'))await send('browsingContext.close',{context});
   }
@@ -149,15 +217,18 @@ const file='.output/'+base+'-gecko-lifecycle.json';
 await rm(file,{force:true});
 let close,browserVersion;
 try{
+  const zip='.output/'+base+'-firefox.zip';
+  const archive=hash(await readFile(zip));
   const rows=await measure({after:f=>close=f,diagnostic:message=>{
     if(message.startsWith('Firefox '))browserVersion=message.slice(8);
     console.log(message);
   }});
-  const archive=hash(await readFile('.output/'+base+'-firefox.zip'));
+  assert.equal(hash(await readFile(zip)),archive);
   const report={engine:'firefox',browserVersion,archive,version:pkg.version,source:'fixture',eligible:false,rows};
   await writeFile(file,JSON.stringify(report,null,2)+'\n');
-  assert.equal(rows.length,12);
+  assert.equal(rows.length,18);
   for(const row of rows){
+    assert.ok(!row.failed && row.lateDelayMs>=3000,row.storage+' '+row.action+' incomplete boundary');
     assert.ok(row.firstMatch,row.storage+' '+row.action+' lost the last edit');
     assert.ok(row.lateMatch,row.storage+' '+row.action+' stale replay');
   }

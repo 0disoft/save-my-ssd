@@ -27,13 +27,27 @@ export function paired(row) {
 // matching fresh and delayed reads. Restored partial summaries do not count.
 export function geckoTransitions(row,contract){
   const clean=sample=>count(sample?.trials) && sample.trials>0 && sample.mismatches===0 &&
-    sample.pending===0 && sample.limited===0 && sample.lateMatches===sample.trials;
+    sample.pending===0 && sample.limited===0 && sample.failures===0 &&
+    sample.firstMatches===sample.trials && sample.lateMatches===sample.trials &&
+    count(sample.minLateDelayMs) && sample.minLateDelayMs>=3000;
+  const adjusted=sample=>clean(sample) && sample.adjustedTrials===sample.trials;
   return row?.engine==='firefox' && row.source==='live' && row.install==='unmodified' &&
-    row.completion===contract.completion && !!row.browserVersion &&
-    ['background','reload','back','close'].every(key=>clean(row[key]) &&
-      row[key].adjustedTrials===row[key].trials && row[key].restored===row[key].trials) &&
-    clean(row.tabs) && clean(row.account) &&
-    (contract.storage!=='localStorage'||['syncRead','delete','clear'].every(key=>clean(row[key])));
+    row.completion===contract.completion && !!row.browserVersion && row.unsupportedAdjustments===0 &&
+    row.loggedIn===true && count(row.accounts) && row.accounts>=2 && row.sendConsent===true &&
+    ['background','reload','back','close'].every(key=>adjusted(row[key]) &&
+      row[key].restored===row[key].trials) &&
+    ['restore','send','account','tabs','conversation','ime','paste','offline'].every(key=>clean(row[key])) &&
+    (contract.storage!=='localStorage'||['syncRead','delete','clear'].every(key=>adjusted(row[key])));
+}
+
+export function geckoInstall(report,archive,version){
+  const digest=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s);
+  return report?.engine==='firefox' && report.signed===true && report.rehearsal===false &&
+    report.version===version && report.archive===archive && digest(archive) &&
+    digest(report.installed) && digest(report.prior) && report.installed!==archive &&
+    report.prior!==report.installed && typeof report.previous==='string' &&
+    /^\d+\.\d+\.\d+$/.test(report.previous) && report.previous.localeCompare(version,'en',{numeric:true})<0 &&
+    ['fresh','upgrade'].every(name=>['permission','statistics','revoke'].every(k=>report[name]?.[k]===true));
 }
 
 export function gaps(binding) {
@@ -59,7 +73,7 @@ export function gaps(binding) {
       out.push(issue);
   }
   if(['paired-throttle','debounce'].includes(strategy) && binding.policy?.channel==='stable' &&
-    (!Array.isArray(rows) || !releaseReadiness(binding.review,binding.contract.nativeDelayMs,strategy)))
+    (!Array.isArray(rows) || !releaseReadiness(binding.review,binding.contract.nativeDelayMs,strategy,binding.policy.browser)))
     out.push(strategy==='debounce'?'gemini-release':'paired-release');
   return out;
 }
@@ -257,14 +271,18 @@ export function pairedReadiness(review,delay){
   return releaseReadiness(review,delay,'paired-throttle');
 }
 
-export function releaseReadiness(review,delay,strategy){
+export function releaseReadiness(review,delay,strategy,engine='chrome'){
   const lanes=strategy==='debounce'?1:2;
   return !!review?.builds?.length && review.builds.every(row=>{
     if(row?.browserVersion!==review.builds[0]?.browserVersion)return false;
     if(!row || !verifiedCost(row) || !installedTrial(row,review))return false;
     const normal=row.normal;
     const route=lanes===2?'https://chatgpt.com/':'https://gemini.google.com/app';
-    if(!transitionProof(row.transitions,row,route) || (lanes===2 && !drainedRapid(row.rapid)))return false;
+    if(row.engine!==engine || !['chrome','firefox'].includes(engine))return false;
+    if(engine==='firefox'){
+      if(strategy!=='debounce' || row.route!==route || row.scope!=='new-chat' ||
+        !geckoTransitions(row,{storage:'localStorage',completion:'return'}))return false;
+    }else if(!transitionProof(row.transitions,row,route) || (lanes===2 && !drainedRapid(row.rapid)))return false;
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
       cadenceGaps(row,review,delay,strategy).length)return false;

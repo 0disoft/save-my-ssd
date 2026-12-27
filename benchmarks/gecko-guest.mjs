@@ -102,12 +102,14 @@ async function guest(browser,chat){
   finally{await page.close()}
 }
 
-const browser=await firefox.launch();
-try{
-  const results=[];
-  for(const chat of [true,false])results.push(await guest(browser,chat));
-  const data=JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2);
-  await mkdir('.output',{recursive:true});
-  await writeFile('.output/'+base+'-firefox-guest.json',data+'\n');
-  console.log(data);
-}finally{await browser.close()}
+if(import.meta.main){
+  const browser=await firefox.launch();
+  try{
+    const results=[];
+    for(const chat of [true,false])results.push(await guest(browser,chat));
+    const data=JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2);
+    await mkdir('.output',{recursive:true});
+    await writeFile('.output/'+base+'-firefox-guest.json',data+'\n');
+    console.log(data);
+  }finally{await browser.close()}
+}

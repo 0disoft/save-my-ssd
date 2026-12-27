@@ -13,7 +13,7 @@ import { base, hash, pkg } from "./sources.mjs";
 import { previewPins } from "./build-pins.mjs";
 import { inventoryFor } from "./build-selection.mjs";
 import { fingerprint, plan, reviewedBuilds } from "./policies.mjs";
-import { gaps } from "./trials.mjs";
+import { gaps, geckoInstall } from "./trials.mjs";
 import { packageGroups, previewGroups } from "./preview-catalog.mjs";
 import { auditRules } from "./rule-audit.mjs";
 
@@ -67,6 +67,7 @@ export function evidenceTable(
   archives,
   reports = new Map(),
   reviews = new Map(),
+  firefoxInstall,
 ) {
   return reviewBindings.flatMap((binding) => {
     const { policy: p } = binding,
@@ -158,6 +159,8 @@ export function evidenceTable(
                 : "awaiting-review";
         }
       } else if (review && b.status !== "approved") reasons.push(b.status);
+      if (p.browser==="firefox" && !geckoInstall(firefoxInstall,zip,pkg.version))
+        reasons.push("signed-install");
       return {
         engine: p.browser,
         route: p.url,
@@ -191,17 +194,21 @@ export function evidenceTable(
 if (import.meta.main) {
   const reports = new Map(),
     reviews = new Map();
+  let firefoxInstall;
   const args = process.argv.slice(2);
   const json = args[0] === "--json";
   if (json) args.shift();
   while (args.length) {
     const [flag, file] = args.splice(0, 2);
-    if (!file || !["--file", "--dossier"].includes(flag))
+    if (!file || !["--file", "--dossier", "--gecko-install"].includes(flag))
       throw Error(
-        "Expected [--json] [--file preview.json] [--dossier candidates.json]",
+        "Expected [--json] [--file preview.json] [--dossier candidates.json] [--gecko-install signed.json]",
       );
     const data = JSON.parse(readFileSync(file, "utf8"));
-    if (flag === "--file") {
+    if(flag==="--gecko-install"){
+      if(firefoxInstall)throw Error("Duplicate Firefox install report");
+      firefoxInstall=data;
+    } else if (flag === "--file") {
       for (const [id, result] of indexEvidence(data, reviewBindings)) {
         const group = reports.get(id) ?? [];
         const signature = (r) => (r.mixed ?? r.normal ?? r.rapid)?.signature;
@@ -233,6 +240,7 @@ if (import.meta.main) {
     Object.fromEntries(kinds.map((k) => [k, archive(k)])),
     reports,
     reviews,
+    firefoxInstall,
   );
   if (json) console.log(JSON.stringify(rows, null, 2));
   else {

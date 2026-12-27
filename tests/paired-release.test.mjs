@@ -5,7 +5,7 @@ import {bindings,grant,pairedRoute,previewCatalog,selectRelease,geminiCandidate}
 import {evidenceTable} from '../scripts/review-matrix.mjs';
 import {entry,plan,timingTuple,fingerprint,reviewedBuilds} from '../scripts/policies.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
-import {report,gaps,promptTotals,transitions} from '../scripts/trials.mjs';
+import {report,gaps,promptTotals,transitions,releaseReadiness} from '../scripts/trials.mjs';
 import {timingLabel} from '../ui/timing.ts';
 
 test('paired identity replaces only legacy, with no inherited approval or executable fallback',()=>{
@@ -134,5 +134,35 @@ test('each candidate still needs its exact ZIP and formal policy proof even afte
     assert.ok(inspect('b'.repeat(64)).every(r=>r.reasons.includes('archive')));
     review.builds[0].account.mismatches++;
     assert.ok(inspect(review.archive).every(r=>r.reasons.includes('build-review')));
+  }
+});
+
+test('Gecko Gemini passes only with its own transition evidence and every cadence',()=>{
+  const {review}=dossier(geminiCandidate);
+  const check=()=>releaseReadiness(review,300,'debounce','firefox');
+  assert.equal(check(),false);
+  const receipt={trials:2,firstMatches:2,lateMatches:2,minLateDelayMs:3100,
+    mismatches:0,pending:0,limited:0,failures:0,adjustedTrials:2,restored:2};
+  for(const row of review.builds){
+    delete row.transitions;
+    for(const group of [row,row.normal,row.rapid])group.engine='firefox';
+    Object.assign(row,{completion:'return',route:geminiCandidate.policy.url,sendConsent:true});
+    for(const name of [...transitions,'restore','back','background','syncRead','clear'])
+      row[name]={...receipt};
+  }
+  assert.equal(check(),true);
+  assert.equal(releaseReadiness(review,300,'debounce','chrome'),false);
+  const last=review.builds.at(-1);
+  for(const mutate of [
+    r=>r.rapid.engine='chrome', r=>r.rapid.pairs[0].active.adjusted=1,
+    r=>r.normal.pairs[1].active.cpuMs++, r=>r.pairs[3].active.promptBytes++,
+    r=>r.close.adjustedTrials--, r=>r.syncRead.minLateDelayMs=2999,
+    r=>r.clear.failures=1, r=>r.delete.mismatches++,
+    r=>r.browserVersion='different', r=>r.route='https://gemini.google.com/u/1/app',
+  ]){
+    const bad=structuredClone(last);
+    mutate(bad);
+    review.builds[review.builds.length-1]=bad;
+    assert.equal(check(),false);
   }
 });

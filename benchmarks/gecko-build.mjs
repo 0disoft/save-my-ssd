@@ -1,0 +1,97 @@
+// Candidate discovery only. Never install a new rule or fetch account data.
+import assert from 'node:assert/strict';
+import { createInterface } from 'node:readline/promises';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { openFirefox } from '../tests/firefox.mjs';
+import { geckoCatalog } from '../core/catalog.ts';
+import { base, pkg } from '../scripts/sources.mjs';
+import { fingerprint } from '../scripts/policies.mjs';
+import { archive } from '../scripts/review-matrix.mjs';
+import { signatureId, buildId } from '../scripts/build-selection.mjs';
+import { geminiRoute } from '../adapters/preview-route.ts';
+import { installMeter } from './installed-meter.mjs';
+import { geckoProbe } from './gecko-guest.mjs';
+
+const args=process.argv.slice(2);
+const interactive=args.length===1 && args[0]==='--account';
+assert.ok(!args.length || interactive && process.stdin.isTTY,'Use --account in an interactive terminal');
+const binding=geckoCatalog.bindings.find(b=>b.factory==='createGeckoGemini');
+const url=binding.policy.url;
+const zip=archive('firefox');
+assert.ok(zip);
+const report={source:interactive?'attended':'guest',eligible:false,engine:'firefox',
+  version:pkg.version,archive:zip,route:url,fingerprint:fingerprint(binding),signatures:[]};
+const exe=process.env.FIREFOX_BIN || (process.platform==='win32'?
+  join(process.env.ProgramFiles,'Mozilla Firefox','firefox.exe'):'/usr/bin/firefox');
+let close;
+async function collect(){
+  const browser=await openFirefox({after:f=>close=f,diagnostic:v=>report.browserVersion=v.slice(8)},
+    true,undefined,exe,undefined,{interactive});
+  const {send,navigate,evaluate,run}=browser;
+  assert.equal(await run('browser.runtime.getManifest().version'),pkg.version);
+  assert.equal(await run('browser.permissions.getAll().then(p=>p.origins.length)'),0);
+  const {context}=await send('browsingContext.create',{type:'tab'});
+  const read=expr=>evaluate(context,expr);
+  await navigate(context,url);
+  if(interactive){
+    const input=createInterface({input:process.stdin,output:process.stdout});
+    try{
+      if(await input.question('시험 계정으로 로그인하고 빈 Gemini 새 채팅에서 임시 입력·삭제를 허용하려면 YES 입력 (전송 없음) ')!=='YES')
+        return 'cancelled';
+    }finally{input.close()}
+  }
+  const box='document.querySelector(".ql-editor[contenteditable=true]")';
+  for(let i=0;i<50 && !await read('!!'+box);i++)await sleep(200);
+  if(geminiRoute(await read('location.href'))!==url || !await read('!!'+box))return 'unavailable';
+  const exact=t=>read('('+box+'?.textContent==='+JSON.stringify(t)+' && '+box+'===document.activeElement)');
+  await read(box+'.focus();true');
+  if(!await exact(''))return 'not-blank';
+  await read('('+installMeter+')('+JSON.stringify({origin:new URL(url).origin,chat:false})+');true');
+  await read('('+geckoProbe+')(false);true');
+  const prefix='sms'+Date.now();
+  await read('smsTrial.start('+JSON.stringify(prefix)+');true');
+  let text='';
+  try{
+    for(const part of [prefix,'a','b','c']){
+      if(geminiRoute(await read('location.href'))!==url || !await exact(text))return 'editor-changed';
+      await send('input.performActions',{context,actions:[{type:'key',id:'probe',
+        actions:[...part].flatMap(value=>[{type:'keyDown',value},{type:'keyUp',value}])}]});
+      text+=part;
+      await sleep(380);
+    }
+    const sample=async()=>JSON.parse(await read('smsTrial.sample('+JSON.stringify(text)+').then(JSON.stringify)'));
+    const first=await sample();
+    await sleep(3100);
+    const late=await sample();
+    const rules=JSON.parse(await read('JSON.stringify(geckoResult().rules)'));
+    for(const rule of rules){
+      assert.equal(rule.assetBase,'https://gemini.gstatic.com/');
+      assert.ok([rule.scheduler,rule.update,rule.draft].every(v=>/^[\w.$<>]*:\d+:\d+$/.test(v)));
+      assert.ok(rule.callers.length===1 && /^\d+$/.test(rule.callers[0]));
+      assert.match(rule.callback,/^\(\)=>\{(?:[\w$]+\.[\w$]+=void 0;)?[\w$]+\([\w$,]+\)\}$/);
+      const {assetBase,scheduler,update,draft,callers,callback}=rule;
+      const safe={assetBase,scheduler,update,draft,callers,callback};
+      const signature=signatureId(safe);
+      report.signatures.push({signature,build:buildId(report.fingerprint,signature),rule:safe});
+    }
+    if(![first,late].every(s=>s.match===true && s.pending===0 && s.failures===0 &&
+      Number.isSafeInteger(s.commits) && s.commits>1) || first.commits!==late.commits)return 'insufficient';
+    return rules.length===1?'needs-independent-review':'unresolved-build';
+  }finally{
+    if(text && geminiRoute(await read('location.href'))===url && await exact(text)){
+      await read('(()=>{const r=document.createRange();r.selectNodeContents('+box+');const s=getSelection();s.removeAllRanges();s.addRange(r);return document.execCommand("delete")})()');
+      await sleep(1200);
+      assert.ok(await exact(''));
+    }
+  }
+}
+try{
+  report.status=await collect().catch(()=> 'interrupted');
+  assert.equal(archive('firefox'),zip);
+  const path='.output/'+base+'-gecko-build-'+report.source+'-'+Date.now()+'.json';
+  await writeFile(path,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  console.log(path,report.status);
+  if(report.status==='interrupted')process.exitCode=1;
+}finally{await close?.()}
