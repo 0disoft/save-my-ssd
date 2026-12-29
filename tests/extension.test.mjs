@@ -760,7 +760,9 @@ test('overlapping coverage refreshes probe each live tab only for the latest sna
     };
     window.refresh = () => {
       for (const key of Object.keys(tabs)) window.change({ [key]: { newValue: structuredClone(data[key]) } }, 'local');
-      for (const release of window.reads) release();
+      requestAnimationFrame(() => {
+        for (const release of window.reads) release();
+      });
     };
   }, { data, tabs });
   await page.goto('https://local.test/options.html#activity');
@@ -769,6 +771,7 @@ test('overlapping coverage refreshes probe each live tab only for the latest sna
   await page.waitForFunction(() => window.reads.length > 0);
   await page.evaluate(() => window.refresh());
   await page.waitForFunction(() => document.querySelectorAll('#segments b')[1].textContent === '12');
+  assert.equal(await page.evaluate(() => window.reads.length), 2, 'initial read plus one for the burst');
   const expected = Object.values(tabs).flatMap(mapping =>
     Object.entries(mapping).map(([receipt, tab]) => [tab, receipt]));
   assert.deepEqual(await page.evaluate(() => window.probes.sort((a, b) => a[0] - b[0])), expected);
