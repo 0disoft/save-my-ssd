@@ -117,7 +117,7 @@ async function trial({origin,items:[binding]},progress){
         }
         await editor(p,url,selector,expected);
         checkBuild(p);
-      }else if(chat)await setupDraftFixture(p,binding.signatures[0]);
+      }else if(chat)await setupDraftFixture(p,{...binding.signatures[0],nestedCaller:candidate});
       else await p.goto(url+'?hl=ko');
     }
     progress('시험 계정 로그인과 빈 새 채팅 확인');
@@ -146,7 +146,7 @@ async function trial({origin,items:[binding]},progress){
     await approve(action,options,origin,fixture);
     if(candidate)assert.deepEqual(await options.evaluate(origin=>chrome.storage.local.get('auto:'+origin)
       .then(data=>data['auto:'+origin]?.grants),origin),[grant(binding.policy)],'Fresh stable grant required');
-    const meter={origin,chat,callers:chat&&!fixture?binding.signatures.find(r=>signatureId(r)===signature).callers:[]};
+    const meter={origin,chat,callers:!chat?[]:fixture?(candidate?binding.signatures[0].callers:[]):binding.signatures.find(r=>signatureId(r)===signature).callers};
     if(accounts)await ctx.addInitScript(installMeter,meter);
     else await page.addInitScript(installMeter,meter);
     const runs={normal:[],rapid:[],mixed:[]};
@@ -183,7 +183,14 @@ async function trial({origin,items:[binding]},progress){
             const box=document.querySelector('div');
             if(chat){
               window.k=()=>{window.saved=write('async',box.textContent)};
-              box.oninput=()=>{clearTimeout(window.timer);window.timer=caller()};
+              box.oninput=()=>{
+                clearTimeout(window.timer);
+                window.timer=caller();
+                if(typeof window.nestedCaller==='function'){
+                  clearTimeout(window.otherTimer);
+                  window.otherTimer=nestedCaller();
+                }
+              };
               for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
             }else{
               const save=()=>localStorage.setItem('gemini_chat_drafts_1',box.textContent);
@@ -199,6 +206,16 @@ async function trial({origin,items:[binding]},progress){
             const minimum=1700*6+'smscheck'.length+13;
             assert.ok(row.promptBytes>=minimum*row.commits &&
               row.promptBytes<=(minimum+interval.length)*row.commits);
+            if(chat && candidate){
+              assert.equal(row.callers,3);
+              assert.equal(row.drained,true);
+              assert.ok(row.lateDelayMs>=5000);
+              assert.deepEqual(row.firstTimers,[0,0]);
+              assert.deepEqual(row.lateTimers,[0,0]);
+              assert.equal(row.firstFinal,2);
+              assert.equal(row.lateFinal,2);
+              assert.equal(row.firstCommits,row.lateCommits);
+            }
             if(!chat && name==='rapid')assert.equal(row.commits,1);
             if(!chat || !active)assert.equal(row.adjusted,0);
             else if(name==='rapid')assert.ok(row.adjusted>0);

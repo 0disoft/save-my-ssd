@@ -95,10 +95,28 @@ test('ChatGPT meter distinguishes both callers on the final trusted edit and com
   }
   const a=await settled('smscheck',2);
   assert.equal(a.callers,3);
+  assert.deepEqual(a.timers,[0,0]);
+  assert.equal(a.finalCommits,2);
   assert.deepEqual([a.match,a.commits,a.pending,a.failures],[true,2,0,0]);
   await page.keyboard.insertText('z');
   const b=await settled('smscheckz',3);
   assert.equal(b.callers,1);
+  assert.deepEqual(b.timers,[0,0]);
+  assert.equal(b.finalCommits,1);
   assert.deepEqual([b.match,b.commits,b.pending,b.failures],[true,3,0,0]);
   assert.doesNotMatch(JSON.stringify(b),/smscheck|https:/);
+  await page.evaluate(()=>{
+    const box=document.querySelector('div');
+    box.oninput=()=>{
+      const first=caller(), second=nestedCaller();
+      window.both=smsTrial.sample(box.textContent);
+      clearTimeout(first);
+      window.rest=smsTrial.sample(box.textContent);
+      clearTimeout(second);
+    };
+  });
+  await page.keyboard.insertText('x');
+  const [both,rest]=await page.evaluate(()=>Promise.all([window.both,window.rest]));
+  assert.deepEqual(both.timers,[1,1]);
+  assert.deepEqual(rest.timers,[0,1]);
 });

@@ -35,13 +35,13 @@ function dossier(route=pairedRoute){
       const native=route.contract.strategy==='debounce' && interval.every(g=>g<300);
       const starts=[0];
       for(const gap of interval)starts.push(starts.at(-1)+gap);
-      const a={version:'160.0.0.0',callers:3,drained:true,interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
+      const a={version:'160.0.0.0',callers:3,drained:true,firstTimers:[0,0],lateTimers:[0,0],firstFinal:2,lateFinal:2,interval,starts,inputs:4,profileGrowth:20,commits:4,adjusted:0,
         cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0,pending:0,
-        firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:3100,promptBytes:10000};
+        firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:route.contract.strategy==='debounce'?3100:5100,promptBytes:10000};
       if(native)a.commits=a.firstCommits=a.lateCommits=1;
       return report(Array.from({length:5},(_,i)=>({
         off:{...a,startedAt:start+i*10+i%2},
-        adaptive:native?{...a,startedAt:start+i*10+1-i%2}:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,adjusted:3,
+        adaptive:native?{...a,startedAt:start+i*10+1-i%2}:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,firstObserved:2,lateObserved:2,adjusted:3,
           osWriteTransferBytes:200,promptBytes:3000}
       })),{...meta,lanes:route.contract.strategy==='debounce'?1:2,execution:'isolated',install:'unmodified',idle:{trials:15,adjusted:0},
         lifecycle:{...meta,consent:true,activation:true,revoke:true,restore:true}});
@@ -102,6 +102,15 @@ test('dual timing requires every build, all cadences and at least 70% mixed prom
     r=>r.rapid.pairs[1].active.pending=1,
     r=>r.rapid.pairs[1].active.callers=1,
     r=>r.rapid.pairs[1].control.drained=false,
+    r=>r.rapid.pairs[1].active.firstObserved++,
+    r=>r.rapid.pairs[1].active.lateObserved--,
+    r=>r.rapid.pairs[1].control.lateDelayMs=4999,
+    r=>r.rapid.pairs[1].active.firstTimers=[1,0],
+    r=>r.rapid.pairs[1].control.lateTimers=[0,1],
+    r=>r.rapid.pairs[1].control.firstCommits--,
+    r=>r.rapid.pairs[1].active.firstFinal=r.rapid.pairs[1].active.lateFinal=1,
+    r=>r.normal.pairs[1].control.lateFinal++,
+    r=>delete r.pairs[1].active.firstTimers,
     r=>r.transitions.signature='f'.repeat(64),
     r=>r.transitions.close.firstMatch=false,
     r=>r.normal.pairs[0].active.lateMatch=false,

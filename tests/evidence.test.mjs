@@ -21,12 +21,12 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
   function run(interval,start){
     const starts=[0];
     for(const g of interval)starts.push(starts.at(-1)+g);
-    const a={version:'chromium',interval,starts,inputs:starts.length,profileGrowth:20,commits:4,adjusted:0,
+    const a={version:'chromium',callers:3,drained:true,firstTimers:[0,0],lateTimers:[0,0],firstFinal:2,lateFinal:2,interval,starts,inputs:starts.length,profileGrowth:20,commits:4,adjusted:0,
       cpuSeconds:1,osWriteTransferBytes:500,failures:0,inputP95Ms:6,mismatches:0,pending:0,
-      firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:3100};
+      firstMatch:true,lateMatch:true,firstCommits:4,lateCommits:4,lateDelayMs:5100};
     return report(Array.from({length:5},(_,i)=>({
       off:{...a,startedAt:start+i*10+i%2},
-      adaptive:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,adjusted:3,osWriteTransferBytes:200}
+      adaptive:{...a,startedAt:start+i*10+1-i%2,commits:2,firstCommits:2,lateCommits:2,firstObserved:2,lateObserved:2,adjusted:3,osWriteTransferBytes:200}
     })),{...meta,engine:'chrome',scope:'new-chat',signature,lanes:2,execution:'isolated',install:'unmodified',
       idle:{trials:15,adjusted:0},lifecycle:{...meta,consent:true,activation:true,revoke:true,restore:true}});
   }
@@ -38,6 +38,10 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
     assert.equal(assess(b,{...row,rapid:{...row.rapid,...patch}},archive).status,'incomplete');
   assert.ok(assess(b,{...row,normal:row.rapid},archive).missing.includes('normal-saves'));
   const full=structuredClone(row);
+  for(const pair of full.rapid.pairs)for(const sample of [pair.control,pair.active]){
+    delete sample.callers;
+    delete sample.drained;
+  }
   const pending=r=>installedPlan(b,r,archive,signature,'chromium');
   assert.deepEqual(pending(full).blocked,['mixed-prompt-bytes','rapid-lanes']);
   for(const pair of full.mixed.pairs){

@@ -107,6 +107,9 @@ function metric(r,gaps) {
   return {
     inputs:r.inputs,commits:r.commits,adjusted:r.adjusted,
     ...(r.callers===undefined?{}:{callers:r.callers,drained:r.drained}),
+    ...(r.firstTimers===undefined?{}:{firstTimers:r.firstTimers,lateTimers:r.lateTimers,
+      firstObserved:r.firstObserved,lateObserved:r.lateObserved,
+      firstFinal:r.firstFinal,lateFinal:r.lateFinal}),
     ...(r.promptBytes===undefined?{}:{promptBytes:r.promptBytes}),
     failures:r.failures??null,mismatches:r.mismatches??null,
     cpuMs:Number.isFinite(r.cpuSeconds)?Math.round(r.cpuSeconds*1000):null,
@@ -267,10 +270,21 @@ export function transitionProof(t, row, route) {
       t[k].lateDelayMs>=3000 && count(t[k].adjusted) && t[k].adjusted>0);
 }
 
-export function drainedRapid(row) {
+// Both caller stacks must be idle on both reads. Count completed transactions
+// for the final edit separately, without assigning asynchronous writes by order.
+export function drainedPair(row) {
+  const idle=timers=>Array.isArray(timers) && timers.length===2 && timers[0]===0 && timers[1]===0;
   return Array.isArray(row?.pairs) && row.pairs.length>=5 && row.pairs.every(p=>
-    [p.control,p.active].every(s=>s?.callers===3 && s.drained===true &&
-      s.firstCommits>=2 && s.lateCommits>=2 && s.pending===0));
+    p.active?.firstObserved===p.active?.commits && p.active?.lateObserved===p.active?.commits &&
+    [p.control,p.active].every(s=>s?.callers===3 && s.drained===true && count(s.lateDelayMs) && s.lateDelayMs>=5000 &&
+      idle(s.firstTimers) && idle(s.lateTimers) && count(s.firstFinal) && s.firstFinal>=2 &&
+      s.firstFinal===s.lateFinal && s.firstFinal<=s.commits && s.pending===0 &&
+      s.firstCommits===s.lateCommits && s.lateCommits===s.commits));
+}
+
+export function drainedRapid(row) {
+  return drainedPair(row) && count(row.before) && count(row.after) && row.after>0 &&
+    row.after*5<=row.before*4;
 }
 
 export function pairedReadiness(review,delay){
@@ -289,7 +303,8 @@ export function releaseReadiness(review,delay,strategy,engine='chrome'){
     if(engine==='firefox'){
       if(strategy!=='debounce' || row.route!==route || row.scope!=='new-chat' ||
         !geckoTransitions(row,{storage:'localStorage',completion:'return'}))return false;
-    }else if(!transitionProof(row.transitions,row,route) || (lanes===2 && !drainedRapid(row.rapid)))return false;
+    }else if(!transitionProof(row.transitions,row,route) || (lanes===2 &&
+      (!drainedRapid(row.rapid) || !drainedPair(normal) || !drainedPair(row))))return false;
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
       cadenceGaps(row,review,delay,strategy).length)return false;

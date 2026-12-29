@@ -62,7 +62,8 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
     const first=await read();
     const firstPilot=await pilot(page);
     const then=performance.now();
-    await page.waitForTimeout(fixture?250:3100);
+    // A paired callback has a five-second watchdog, not a per-edit receipt.
+    await page.waitForTimeout(first.timers?5100:fixture?250:3100);
     const late=await read();
     const lateDelayMs=Math.floor(performance.now()-then);
     const state=await pilot(page);
@@ -73,6 +74,12 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
     const pending=late.pending+(state?.pending??0);
     const mismatches=Number(!first.match)+Number(!late.match);
     if(mismatches || pending || first.pending || firstPilot?.pending || late.failures || !late.commits)throw Error('Draft verification failed');
+    const paired=!!first.timers;
+    const drained=first.callers===late.callers && first.pending===0 && late.pending===0 &&
+      (!paired || first.callers===3 && first.finalCommits>=2 && first.finalCommits===late.finalCommits &&
+        first.commits===late.commits && first.timers.every(n=>n===0) && late.timers.every(n=>n===0)) &&
+      (!active || [firstPilot,state].every(p=>p?.pending===0 && p.state==='active' &&
+        (paired ? p.writes-idle.writes===late.commits : p.confirmed===true)));
     if(last)await last(read);
     let cpuSeconds=0;
     for(const [id,time] of after.cpu)if(before.cpu.has(id))cpuSeconds+=Math.max(0,time-before.cpu.get(id));
@@ -80,8 +87,10 @@ export async function sample({page,cdp,profile,selector,url,fixture,active,inter
       inputs:interval.length+1,commits:late.commits,promptBytes:late.promptBytes,adjusted:state?.adjusted??0,failures:late.failures,
       mismatches,cpuSeconds,osWriteTransferBytes:transferDelta(before.os,after.os),
       profileGrowth:positiveGrowth(before.sizes,after.sizes),inputP95Ms:times.sort((a,b)=>a-b)[Math.ceil(times.length*.95)-1],
-      callers:late.callers,drained:first.callers===late.callers && first.pending===0 && late.pending===0 &&
-        (!active || [firstPilot,state].every(p=>p?.confirmed===true && p.pending===0 && p.state==='active')),
+      ...(first.timers ? {firstTimers:first.timers,lateTimers:late.timers,
+        firstObserved:active?firstPilot.writes-idle.writes:null,lateObserved:active?state.writes-idle.writes:null,
+        firstFinal:first.finalCommits,lateFinal:late.finalCommits} : {}),
+      callers:late.callers,drained,
       starts:late.starts,firstMatch:first.match,lateMatch:late.match,firstCommits:first.commits,
       lateCommits:late.commits,pending,lateDelayMs};
   }finally{
