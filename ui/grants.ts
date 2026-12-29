@@ -5,6 +5,7 @@ import { approvals } from '../core/policies';
 import { labelText } from './i18n';
 import type { WebSite } from '../adapters/generic';
 
+declare const __DRAFT_PREVIEW__: boolean;
 declare const __HAS_SITE_ADAPTERS__: boolean;
 
 export function grantControls(parent: HTMLElement, site: WebSite, stored: unknown,
@@ -19,10 +20,11 @@ export function grantControls(parent: HTMLElement, site: WebSite, stored: unknow
     const label = element('label');
     const input = element('input');
     input.type = 'checkbox';
-    if (!experimental && p.scope === 'new-chat' && p.action === 'delay-draft') input.className = 'new-chat';
+    const newChat = __DRAFT_PREVIEW__ || (p.scope === 'new-chat' && p.action === 'delay-draft');
+    if (!experimental && newChat) input.className = 'new-chat';
     input.value = grant(p);
     input.defaultChecked = input.checked = initial.includes(input.value);
-    label.append(input, experimental ? labelText('experiment-rule') : input.className
+    label.append(input, experimental ? labelText('experiment-rule') : newChat
       ? labelText('new-rule') : p.scope === 'conversation' && p.action === 'delay-draft'
       ? labelText('chat-rule') : p.scope + ' · ' + p.action);
     parent.append(label);

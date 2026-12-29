@@ -2,10 +2,11 @@
 import {auditRules} from './rule-audit.mjs';
 import {previewGroups} from './preview-catalog.mjs';
 import {auditManifest} from './manifest.mjs';
-import {base,hash,pkg} from './sources.mjs';
+import {base,pkg} from './sources.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {zipSync} from 'fflate';
+import {findPackageJSON} from 'node:module';
+import {previewArchive} from './preview-archive.mjs';
 import {globSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
@@ -13,6 +14,12 @@ import {join} from 'node:path';
 // Prepare the normal module entry first on clean checkouts.
 if (spawnSync(process.execPath,['scripts/engine.mjs'],{stdio:'inherit',env:{...process.env,SMS_DRAFT_PREVIEW:'0'}}).status!==0)
   throw Error('Base build failed');
+// The compact grant UI only handles the new-chat delay rule.
+for (const {items} of previewGroups) for (const {policy} of items) {
+  assert.equal(policy.scope,'new-chat');
+  assert.equal(policy.action,'delay-draft');
+  assert.ok(!policy.experimental);
+}
 const env={...process.env,SMS_DRAFT_PREVIEW:'1'};
 // The review harness exercises single-timer routes which the preview excludes.
 // Keep the normal harness even if preview generation fails partway through.
@@ -39,8 +46,10 @@ const total=Object.entries(files).reduce((sum,[path,data])=>sum+(path.endsWith('
 const policy=files['policies/0.js'].length;
 auditRules(files,previewGroups.flatMap(g=>g.items));
 assert.ok(policy<=10500 && total<=79500,'Preview exceeds its independent script budget');
-assert.ok(79500-total>=1024,'Preview needs 1024 B of headroom, remaining: '+(79500-total)+' B');
+assert.ok(79500-total>=2048,'Preview needs 2048 B of headroom, remaining: '+(79500-total)+' B');
 const name=base+'-draft-preview.zip';
-const archive=zipSync(files);
+const {archive,entries,sha256}=previewArchive(files);
+const tools={node:process.version, ...Object.fromEntries(['wxt','rolldown','fflate'].map(name=>
+  [name,JSON.parse(readFileSync(findPackageJSON(name,import.meta.url),'utf8')).version]))};
 writeFileSync('.output/'+name,archive);
-writeFileSync('.output/'+base+'-preview.json',JSON.stringify({name,sha256:hash(archive),total,policy},null,2));
+writeFileSync('.output/'+base+'-preview.json',JSON.stringify({name,sha256,total,policy,entries,tools},null,2));

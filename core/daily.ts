@@ -46,6 +46,11 @@ export function validTotals(value: unknown, sessions = 1, version = 3): value is
     (version === 2 ? r.lightSessions + r.pilotSessions : Math.max(r.lightSessions, r.pilotSessions)) <= sessions && r.paused <= r.pilotSessions && r.limited <= sessions;
 }
 
+function validMap<T>(value: Record<string,T> | undefined, valid: (item: T) => boolean) {
+  return value === undefined || !!value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value).every(valid);
+}
+
 export function readDaily(value: unknown): Daily | null {
   if (!value || typeof value !== 'object') return null;
   let r = value as Daily;
@@ -66,12 +71,7 @@ export function readDaily(value: unknown): Daily | null {
       ![r.insight.sessions, r.insight.idle, r.insight.detailedCalls, r.insight.repeats].every(counter) ||
       r.insight.sessions > r.sessions || r.insight.repeats > r.insight.detailedCalls ||
       r.insight.idle > r.calls || r.insight.detailedCalls > r.calls)) return null;
-  const targets = r.insight?.targets;
-  if (targets !== undefined && (!targets || typeof targets !== 'object' || Array.isArray(targets) ||
-      !Object.values(targets).every(validTarget))) return null;
-  const outcomes = r.insight?.outcomes;
-  if (outcomes !== undefined && (!outcomes || typeof outcomes !== 'object' || Array.isArray(outcomes) ||
-      !Object.values(outcomes).every(validOutcome))) return null;
+  if (!validMap(r.insight?.targets, validTarget) || !validMap(r.insight?.outcomes, validOutcome)) return null;
   if (r.version === 3 && r.legacySessions) return null;
   const measured = r.sessions - r.legacySessions;
   if (measured ? !validTotals(r.detail, measured, r.version) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;

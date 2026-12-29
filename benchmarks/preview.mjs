@@ -384,3 +384,38 @@ test('generated ChatGPT route bridges one large commit and compares drained acti
   assert.equal((await snap(true)).confirmed,false);
   assert.deepEqual(await page.evaluate(()=>[summary.inputs,summary.writes,summary.failed]),[2,3,0]);
 });
+
+test('preview worker, popup and options share the same site and completed daily totals', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sms-preview-history-'));
+  let close, options;
+  t.after(async () => {
+    try { await close?.(); }
+    finally { await rm(dir,{recursive:true,force:true,maxRetries:5}); }
+  });
+  await unpack(dir);
+  const origin = 'https://gemini.google.com';
+  const {page,evaluatePopup} = await openPopup({after:f=>{close=f}}, async (tab,ctx,url) => {
+    options = await ctx.newPage();
+    await options.goto(url);
+    await options.locator('#sites p').waitFor();
+    await options.locator('#enabled').check();
+    await options.locator('#history').waitFor();
+    await tab.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<main></main>'}));
+    await tab.goto(origin+'/app');
+    await tab.bringToFront();
+  },dir);
+  await evaluatePopup('');
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  await page.evaluate(() => localStorage.setItem('fixture','draft'));
+  await evaluatePopup("document.querySelector('#toggle').click()");
+  await options.locator('#ranking .inspect').click();
+  await options.locator('#profile[open] #verdict.insufficient').waitFor();
+  assert.equal(await options.locator('#address').innerText(),origin);
+  assert.equal(await options.locator('#activeDays').innerText(),'1 / 1');
+  const row = await options.evaluate(async () =>
+    Object.entries(await chrome.storage.local.get(null)).find(([key]) => key.startsWith('v1:daily:'))[1]);
+  assert.equal(row.calls,1);
+  assert.equal(row.detail.completed,1);
+  assert.equal(row.detail.localStorage,1);
+  assert.equal(row.insight.detailedCalls,1);
+});

@@ -6,11 +6,31 @@ import { minifySync, parseSync, Visitor } from 'rolldown/utils';
 import { defineConfig } from 'wxt';
 import { dshStates } from './ui/dsh-state';
 
+// Draft Preview only. Keep this list restricted to in-memory objects, never
+// browser APIs, storage records, page hooks or runtime messages. Rendered
+// chunks are minified independently, so shared fields need identical aliases.
+const internal = [
+  'reliable','coverage','peak','consistent','matched','lower','verdict','warnings',
+  'beforeWrites','afterWrites','perMinute','difference','meanGap','hourlyBytes',
+  'patterns','measured','above','share','buckets','peers','ranking','choices',
+  'disableChoices','ceiling','benefit','reviewed','experimental','scope','cache',
+  'rows','item','accepted','reports','invalidate','limitFor','selected','pattern',
+  'update','select','cycle','done','build',
+];
+const aliases = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+if (internal.length > aliases.length || new Set(internal).size !== internal.length)
+  throw Error('Invalid preview property aliases');
+const previewProps = {
+  quoted: true,
+  include: new RegExp('^(' + internal.join('|') + ')$'),
+  cache: Object.fromEntries(internal.map((key,i) => [key, aliases[i]!])),
+};
+
 // Fold constants before collecting repeated property strings. Minification can
 // join a quoted key to 'in'. Keep a token boundary if compact replaces the key
 // with an identifier. Preserve the names of functions used by executeScript.
 function compactChunk(code: string) {
-  const result = minifySync('chunk.js', code, {module: true, mangle: false});
+  const result = minifySync('chunk.js', code, {module: true, mangle: false, mangleProps: preview ? previewProps : undefined});
   if (result.errors.length) throw result.errors[0];
   let source = result.code;
   const boundaries: number[] = [];
@@ -79,6 +99,7 @@ export default defineConfig({
   vite: ({ browser }) => ({
     // Skip timing grant controls when the package has no site adapters.
     define: {
+      __DRAFT_PREVIEW__: JSON.stringify(preview),
       __DSH__: JSON.stringify(!preview),
       __HAS_SITE_ADAPTERS__: JSON.stringify(JSON.parse(readFileSync(generated+'assets.json','utf8'))
         .some((file: {browser: string; relativeDest: string}) =>

@@ -1,4 +1,5 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import assert from "node:assert/strict";
+import { readFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +23,13 @@ try {
   npm('test'); // pretest builds both packages from this clean directory
   npm('run', 'audit:packages');
   npm('run','review:gecko');
-  npm('run','test:preview');
+  npm('run','build:preview');
+  const previewReport = () => JSON.parse(readFileSync(join(cwd,'.output',base+'-preview.json'),'utf8'));
+  const first = previewReport();
+  npm('run','test:preview'); // rebuild and exercise the second archive
+  const second = previewReport();
+  assert.deepEqual(second.entries,first.entries,'Preview file content changed between builds');
+  assert.equal(second.sha256,first.sha256,'Preview ZIP changed between builds');
   execFileSync(process.execPath,['--experimental-strip-types','--test','tests/draft-review.test.mjs'],{cwd,stdio:'inherit'});
   execFileSync(process.execPath,['benchmarks/archive-trial.mjs','--fixture'],{cwd,stdio:'inherit',windowsHide:true});
   npm('run','review:fixture');
