@@ -88,7 +88,8 @@ test('ChatGPT meter distinguishes both callers on the final trusted edit and com
     const deadline=Date.now()+5000;
     while(Date.now()<deadline){
       const row=await page.evaluate(t=>smsTrial.sample(t),text);
-      if(row.commits>=n)return row;
+      // sample retains timers queued before its async read. Start a fresh read after commit.
+      if(row.commits>=n)return page.evaluate(t=>smsTrial.sample(t),text);
       await page.waitForTimeout(50);
     }
     assert.fail('IndexedDB commit timeout');
