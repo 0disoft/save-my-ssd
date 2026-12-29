@@ -22,7 +22,7 @@
         <span class="monitor" data-en="Monitor only">진단만</span>
         <span class="stop" data-en="Stopped">중단</span>
       </span></div>
-      <span id="status" role="status" aria-live="polite">확인 중</span>
+      <span id="status" role="status">확인 중</span>
       <p id="source" hidden></p>
       <p id="message">사이트를 확인하고 있습니다.</p>
       <div id="dsh-web" hidden>
@@ -32,13 +32,13 @@
           <span class="failed" data-en="· Stopped">· 중단됨</span>
           <small class="dsh-detail"></small>
         </strong>
-        <p id="draft-warning" data-en="Long drafts only. A crash during the 2 s delay may lose recent edits.">긴 초안에만 적용합니다. 최대 2초 대기 중 강제 종료하면 최근 입력을 잃을 수 있습니다.</p>
+        <p id="draft-warning" role="note" data-en="Long drafts only. A crash during the 2 s delay may lose recent edits.">긴 초안에만 적용합니다. 최대 2초 대기 중 강제 종료하면 최근 입력을 잃을 수 있습니다.</p>
         <div class="dsh-scope"><b data-en="This tab">현재 탭</b>
         <button type="button" aria-describedby="draft-warning"><span class="off" data-en="Optimize this tab">이 탭 초안 최적화</span><span class="stop" data-en="Turn off">최적화 끄기</span></button>
         </div>
-        <div class="dsh-scope"><b data-en="Future visits">다음 방문</b>
+        <div class="dsh-scope future-scope"><b data-en="Future visits">다음 방문</b>
         <p id="remember-scope" data-en="Remember only this port and build. Browser access covers all ports on this host.">현재 포트와 빌드만 기억합니다. 브라우저 권한은 이 호스트의 모든 포트에 부여됩니다.</p>
-        <button type="button" aria-describedby="remember-scope" class="remember" hidden><span data-en="Remember this address">이 주소에서 기억</span><span data-en="Forget this address">이 주소 기억 해제</span></button>
+        <button type="button" aria-describedby="remember-scope draft-warning" class="remember" hidden><span data-en="Remember this address">이 주소에서 기억</span><span data-en="Forget this address">이 주소 기억 해제</span></button>
         </div>
       </div>
       <p id="pilot-status" role="status" hidden></p>
@@ -61,40 +61,42 @@
           <small data-en="Estimate only · Not disk writes">저장 요청 기준 · 실제 디스크 쓰기량과 다릅니다</small>
           <div class="row counts">
             <span><span data-en="Calls">저장 호출</span> <b id="calls"></b></span>
-            <span><span data-en="Failed">실패</span> <b id="errors"></b></span>
+            <span><span data-en="Failed">실패</span> <b id="errors" role="status"></b></span>
           </div>
         </div>
         <details id="analysis">
-          <summary id="action">저장소별 상세 내역</summary>
+          <summary id="action" aria-describedby="why">저장소별 상세 내역</summary>
           <p id="why"></p>
-          <div class="row"><span data-en="Estimated requests">요청량 추정</span><b id="volume"></b></div>
-          <div id="shares" aria-hidden="true"><span></span><span></span><span></span></div>
-          <table class="storage">
-            <caption data-en="Storage API activity">저장 API 호출 결과</caption>
-            <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th><th scope="col" data-en="Size">요청량</th></tr></thead>
-            <tbody id="results">
-              <tr><th>IndexedDB</th><td></td><td></td><td></td><td></td></tr>
-              <tr><th>localStorage</th><td></td><td></td><td></td><td></td></tr>
-              <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
-            </tbody>
-          </table>
-          <p id="transactions"></p>
-          <p id="duplicates"></p>
-          <p id="quality"></p>
-          <p id="coverage"></p>
-          <button type="button" class="link" popovertarget="method-sheet" data-en="Calls by method">메서드별 호출 보기</button>
-          <div id="method-sheet" popover>
-          <button class="link" type="button" popovertarget="method-sheet" popovertargetaction="hide" data-en="Close">닫기</button>
-          <table class="method-table">
-            <caption data-en="Calls by method">메서드별 호출</caption>
-            <thead><tr><th>API</th><th>put /<br>setItem</th><th>add</th><th>delete /<br>removeItem</th><th>clear</th></tr></thead>
-            <tbody id="methods">
-              <tr><th>IndexedDB</th><td></td><td></td><td></td><td></td></tr>
-              <tr><th>localStorage</th><td></td><td></td><td></td><td></td></tr>
-              <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
-            </tbody>
-          </table>
-          </div>
+          <section class="requests" aria-labelledby="request-title">
+            <div class="row"><span id="request-title" data-en="Estimated requests">요청량 추정</span><b id="volume"></b></div>
+            <div id="shares" aria-hidden="true"><span></span><span></span><span></span></div>
+            <table class="storage">
+              <caption data-en="Storage API activity">저장 API 호출 결과</caption>
+              <thead><tr><th scope="col" data-en="Storage">저장소</th><th data-en="Calls">호출</th><th data-en="OK">성공</th><th data-en="Failed">실패</th><th scope="col" data-en="Size">요청량</th></tr></thead>
+              <tbody id="results">
+                <tr><th>IndexedDB</th><td></td><td></td><td></td><td></td></tr>
+                <tr><th>localStorage</th><td></td><td></td><td></td><td></td></tr>
+                <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+            <p id="quality"></p>
+            <p id="transactions"></p>
+            <p id="duplicates"></p>
+            <p id="coverage"></p>
+            <button type="button" class="link" popovertarget="method-sheet" data-en="Calls by method">메서드별 호출 보기</button>
+            <div id="method-sheet" popover aria-labelledby="method-title" role="dialog">
+            <button class="link" type="button" popovertarget="method-sheet" popovertargetaction="hide" data-en="Close">닫기</button>
+            <table class="method-table">
+              <caption id="method-title" data-en="Calls by method">메서드별 호출</caption>
+              <thead><tr><th>API</th><th>put /<br>setItem</th><th>add</th><th>delete /<br>removeItem</th><th>clear</th></tr></thead>
+              <tbody id="methods">
+                <tr><th>IndexedDB</th><td></td><td></td><td></td><td></td></tr>
+                <tr><th>localStorage</th><td></td><td></td><td></td><td></td></tr>
+                <tr><th>sessionStorage</th><td></td><td></td><td></td><td></td></tr>
+              </tbody>
+            </table>
+            </div>
+          </section>
           <section class="rhythm">
             <h2 class="scope" data-en="Write frequency">저장 빈도</h2>
           <p id="background"></p>
@@ -128,7 +130,7 @@
     <section class="session" aria-labelledby="tab-title">
       <h2 class="scope" id="tab-title"><span data-en="This tab">현재 탭</span><span data-en="Storage monitoring on this tab">현재 탭 저장 관측</span></h2>
       <label id="experiment" hidden><input type="checkbox" id="optimize" aria-describedby="trial-risk"> <b data-en="Try draft timing once on this tab">초안 저장 간격 조정 실험</b>
-        <span id="trial-risk"><span data-en="Use one tab. ">한 탭에서만 사용하세요. </span><span class="limit-chat" data-en="Save interval up to __CHAT_MS_EN__">저장 간격 최대 __CHAT_MS_KO__</span><span class="limit-gemini" data-en="Save interval up to __GEMINI_MS_EN__">저장 간격 최대 __GEMINI_MS_KO__</span><span data-en=" · A crash may lose recent edits."> · 강제 종료 시 최근 입력을 잃을 수 있습니다.</span></span>
+        <span id="trial-risk" role="note"><span data-en="Use one tab. ">한 탭에서만 사용하세요. </span><span class="limit-chat" data-en="Save interval up to __CHAT_MS_EN__">저장 간격 최대 __CHAT_MS_KO__</span><span class="limit-gemini" data-en="Save interval up to __GEMINI_MS_EN__">저장 간격 최대 __GEMINI_MS_KO__</span><span data-en=" · A crash may lose recent edits."> · 강제 종료 시 최근 입력을 잃을 수 있습니다.</span></span>
         <span id="review"></span>
       </label>
       <div class="controls">
@@ -151,7 +153,7 @@
     <section class="future" aria-labelledby="site-title">
       <div id="timing-actions">
         <h2 class="scope" id="site-title" data-en="Future visits">다음 방문부터</h2>
-        <button id="quick" aria-describedby="quick-note" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
+        <button id="quick" aria-describedby="quick-note ports" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
         <p id="quick-note"><span class="limit-chat" data-en="Save interval up to __CHAT_MS_EN__">저장 간격 최대 __CHAT_MS_KO__</span><span class="limit-gemini" data-en="Save interval up to __GEMINI_MS_EN__">저장 간격 최대 __GEMINI_MS_KO__</span><span data-en=" · A crash may lose recent edits."> · 강제 종료 시 최근 입력을 잃을 수 있습니다.</span></p>
         <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
         <p role="status" id="policy-feedback"></p>
@@ -173,8 +175,8 @@
         <div id="grants"></div>
         <button hidden id="mismatch" data-en="Draft mismatch · Lock timing">초안 불일치 · 조정 잠금</button>
         <p id="risk" hidden><span class="limit-chat" data-en="Save interval up to __CHAT_MS_EN__">저장 간격 최대 __CHAT_MS_KO__</span><span class="limit-gemini" data-en="Save interval up to __GEMINI_MS_EN__">저장 간격 최대 __GEMINI_MS_KO__</span><span data-en=" · A crash may lose recent edits."> · 강제 종료 시 최근 입력을 잃을 수 있습니다.</span></p>
-        <p class="port-note" data-en="Browser permission may cover all ports on this host.">사이트 접근 권한은 이 호스트의 모든 포트에 적용될 수 있습니다.</p>
-        <button id="apply" aria-describedby="risk" type="button" data-en="Apply">적용</button>
+        <p class="port-note" id="ports" data-en="Browser permission may cover all ports on this host.">사이트 접근 권한은 이 호스트의 모든 포트에 적용될 수 있습니다.</p>
+        <button id="apply" aria-describedby="risk ports" type="button" data-en="Apply">적용</button>
       </div>
     </section>
   </main>

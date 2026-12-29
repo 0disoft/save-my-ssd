@@ -21,14 +21,14 @@
     <p role="alert" id="saveFailure" hidden data-en="Some activity could not be saved this session. Check storage in Settings.">이번 실행 중 일부 통계를 저장하지 못했습니다. 설정에서 저장 공간을 확인하세요.</p>
     <section id="settings" hidden>
       <h1 data-en="Settings">설정</h1>
-      <div class="panel" id="locks" hidden>
+      <div class="panel" id="locks" role="status" hidden>
         <h2 data-en="Locked timing policies">잠긴 저장 조정</h2>
         <p data-en="Unlocking still requires a new approval.">잠금을 풀어도 다시 승인하기 전까지 조정은 꺼져 있습니다.</p>
         <div id="locked"></div>
       </div>
       <section class="panel sites-panel">
         <h2><span data-en="Automatic monitoring">사이트 자동 실행</span> <span id="count" aria-live="polite"></span></h2>
-        <p id="siteHint" data-en="Changes pause monitoring until your next visit.">변경하면 다음 방문까지 관측을 멈춥니다.</p>
+        <p id="siteHint" data-en="Apply each site separately. Changes pause monitoring until your next visit.">사이트별로 적용하세요. 변경하면 다음 방문까지 관측을 멈춥니다.</p>
         <div class="search" hidden><label for="query" data-en="Find a site">사이트 검색</label><input id="query" aria-controls="sites" type="search" autocomplete="off" placeholder="example.com"></div>
         <div id="sites" aria-label="사이트별 설정" data-label="Site controls" role="group"></div>
       </section>
@@ -56,7 +56,7 @@
             <code>https://example.com:8443</code><span data-en="Only this address">지정한 주소만</span>
           </div>
           <form id="excludeForm" class="filters">
-            <label><span data-en="Origin">주소</span><input id="excludeHost" aria-describedby="address-rules" required placeholder="example.com" autocomplete="off"></label>
+            <label><span data-en="Origin">주소</span><input id="excludeHost" aria-describedby="address-rules exclude-warning" required placeholder="example.com" autocomplete="off"></label>
             <button id="removeScope" class="danger" data-en="Delete history">기록 삭제</button>
             <button aria-describedby="exclude-warning" data-en="Exclude">기록 제외</button>
           </form>
@@ -112,10 +112,10 @@
               </dl>
             </div>
             <div class="trend">
+              <div class="dates"><span id="from"></span> – <span id="to"></span></div>
               <div class="line chart-head"><h2 data-en="Est. daily completed size">일별 완료량 추정</h2><span data-en="Peak day">가장 많은 날</span></div>
               <div id="chart" class="plot" role="group" aria-label="일별 완료량 추정" data-label="Daily estimated completed size"></div>
-              <div class="line dates"><span id="from"></span><span id="to"></span></div>
-            </div>
+              </div>
           </div>
           <div class="method">
             <p data-en="Estimated size of successful requests. Actual disk writes may differ.">성공한 저장 요청의 추정치입니다. 실제 디스크 쓰기량과 다릅니다.</p>
@@ -165,11 +165,6 @@
       <h2 id="address"></h2>
       <form method="dialog"><button class="secondary" data-en="Close">닫기</button></form>
     </div>
-    <div class="decision">
-      <h3 data-en="Adaptive timing · If enabled">자동 최적화 사용 시</h3>
-      <p id="decision" role="status"></p>
-      <small data-en="Uses recent history through today regardless of the filter. A tab can use a shorter interval or the site default.">조회 기간을 바꿔도 상한은 오늘 기준입니다. 실제로는 더 짧은 간격이나 사이트 기본값을 쓸 수 있습니다.</small>
-    </div>
     <div class="compare-tools">
       <label for="cohort" data-en="Compare with default timing">기본 간격과 비교</label>
       <select id="cohort" aria-label="비교할 저장 방식" data-label="Timing to compare">
@@ -185,15 +180,45 @@
       </summary>
       <div id="rates" hidden>
         <div class="reading">
-          <span data-en="Change from default timing">기본 간격 대비 변화</span>
+          <span data-en="Change from default timing">입력당 저장 변화</span>
           <b id="delta"></b>
-          <small data-en="Based on matched inputs, not disk writes.">입력당 저장 횟수 기준이며 디스크 절감률이 아닙니다.</small>
+          <small data-en="Based on matched inputs, not disk writes.">실제 디스크 쓰기량의 변화와 다릅니다.</small>
         </div>
         <div class="rate-pair">
+          <label class="unit"><input type="checkbox" id="hundred"> <span data-en="Show per 100 inputs">입력 100회 기준으로 보기</span></label>
           <div><span data-en="Default timing">기본 간격</span><b id="before"></b></div>
-          <div><span data-en="Selected timing">선택한 조정</span><b id="after"></b></div>
+          <div><span data-en="Selected timing">조정 간격</span><b id="after"></b></div>
         </div>
       </div>
+    </details>
+    <div class="decision">
+      <h3 data-en="If enabled · Today’s limit">자동 최적화 사용 시 · 오늘 기준</h3>
+      <p id="decision" role="status"></p>
+      <small data-en="Uses recent history through today regardless of the filter. A tab can use a shorter interval or the site default.">조회 기간과 무관합니다. 실제 저장에는 더 짧은 간격이나 사이트 기본값이 쓰일 수 있습니다.</small>
+    </div>
+    <div class="report">
+      <div class="profile-activity">
+        <section><h3 data-en="Daily site total · all writes">사이트 전체 · 일별 완료량 추정</h3><div id="pairs" class="plot" role="group" aria-label="사이트 일별 완료량 추정" data-label="Daily site estimates"></div></section>
+        <div id="patterns">
+          <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
+          <p id="same" data-en="At least half of calls reset identical values (three or more). Check duplicate counts in the tab.">전체의 절반 이상이 동일 값 저장이에요(3건 이상). 탭에서 비교 건수를 확인하세요.</p>
+          <p id="burst" data-en="At least two days had both 256 KiB or more in completed writes and repeat calls. Check the current tab for same-target bursts.">완료량이 256 KiB 이상이고 반복 호출도 있던 날이 이틀 이상이에요. 같은 대상의 연속 저장 여부는 현재 탭에서 확인하세요.</p>
+          <p id="idle" data-en="At least ten idle writes per day on two or more days. Check background tabs.">유휴 저장이 10건 이상인 날이 이틀 이상이에요. 백그라운드 탭을 확인하세요.</p>
+          <p id="once" data-en="Completed writes reached 256 KiB on just one day. Check whether it happens again.">완료량이 256 KiB 이상인 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
+          <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
+        </div>
+      </div>
+      <section class="basis">
+        <div class="criteria">
+          <h3 data-en="Minimum evidence">판정에 필요한 표본</h3>
+          <div><span data-en="Matched days">비교일</span><b data-en="3 or more">3일 이상</b></div>
+          <div><span data-en="Matches per mode">모드별 비교</span><b data-en="10 or more">10회 이상</b></div>
+          <div><span data-en="Matched coverage">비교 구간 비중</span><b data-en="At least 50%">50% 이상</b></div>
+          <div><span data-en="Largest single day">하루 최대 비중</span><b data-en="At most 50%">50% 이하</b></div>
+        </div>
+      </section>
+    </div>
+    <section class="basis">
       <div class="evidence">
         <h3 data-en="Matched observations">비교 표본</h3>
         <p id="sample"></p>
@@ -207,25 +232,13 @@
           <tbody id="outcomes"></tbody>
         </table>
       </div>
-      <p class="no-drafts" data-en="No draft saves to compare. Site totals include other storage activity.">비교할 초안 저장 기록이 없습니다. 아래 통계에는 다른 저장 활동도 포함됩니다.</p>
-      <p class="criteria" data-en="A verdict needs 10 matches per mode over at least 3 days. Matches must cover at least half of all segments, with no day providing more than half the matches.">판정 기준 · 3일 이상, 모드별 10회 이상, 전체 구간의 50% 이상을 비교하며 하루 비중은 50% 이하여야 합니다.</p>
+      <p class="no-drafts" data-en="No draft saves to compare. Site totals include other storage activity.">비교할 초안 저장 기록이 없습니다. 사이트 전체 통계에는 다른 저장 활동도 포함됩니다.</p>
       <details><summary data-en="Sample selection and exclusions">표본 선정과 제외 기준</summary>
       <p data-en="Other failures exclude drafts. Pauses include manual stops.">기타 실패는 초안 외 저장 실패입니다. 중단율에는 수동 중단도 포함합니다.</p>
       <p data-en="With history, about 20% of adaptive sessions use default timing. Detailed monitoring is the fallback baseline. Each needs at least 3 comparable sessions, each 10 seconds or longer with at least 10 inputs and a completed write. Sessions are grouped by local day, policy version, duration and input rate. Failed, limited and unconfirmed sessions are excluded. This comparison cannot establish causality or disk savings.">통계 보관 시 자동 조정의 약 20%는 비교를 위해 기본 간격을 사용합니다. 자동 대조 표본이 없으면 상세 진단을 기준으로 사용합니다. 각 모드에서 10초 이상, 입력 10회 이상, 대상 저장이 완료된 관측이 최소 3회씩 필요합니다. 같은 활동일과 정책 버전, 비슷한 시간과 입력 빈도끼리 비교합니다. 오류·제한·종료 미확인은 제외합니다. 관측 차이가 조정의 효과나 디스크 절감량을 보장하지 않습니다.</p>
       </details>
-    </details>
-    <h3 class="activity-title" data-en="All storage activity on this site">사이트 전체 저장 활동</h3>
-    <div class="profile-activity">
-      <section><h3 data-en="Daily estimated completed size">일별 완료량 추정</h3><div id="pairs" class="plot" role="group" aria-label="사이트 일별 완료량 추정" data-label="Daily site estimates"></div></section>
-      <div id="patterns">
-        <p id="errors" data-en="At least three calls failed (10% or more). Check available storage and site permissions.">3건 이상, 전체의 10% 이상이 실패했어요. 남은 용량과 사이트 권한을 확인하세요.</p>
-        <p id="same" data-en="At least half of calls reset identical values (three or more). Check duplicate counts in the tab.">전체의 절반 이상이 동일 값 저장이에요(3건 이상). 탭에서 비교 건수를 확인하세요.</p>
-        <p id="burst" data-en="At least two days had both 256 KiB or more in completed writes and repeat calls. Check the current tab for same-target bursts.">완료량이 256 KiB 이상이고 반복 호출도 있던 날이 이틀 이상이에요. 같은 대상의 연속 저장 여부는 현재 탭에서 확인하세요.</p>
-        <p id="idle" data-en="At least ten idle writes per day on two or more days. Check background tabs.">유휴 저장이 10건 이상인 날이 이틀 이상이에요. 백그라운드 탭을 확인하세요.</p>
-        <p id="once" data-en="Completed writes reached 256 KiB on just one day. Check whether it happens again.">완료량이 256 KiB 이상인 날은 하루였어요. 같은 현상이 반복되는지 더 지켜보세요.</p>
-        <p id="uncertain" data-en="No clear pattern yet. Try detailed monitoring for more evidence.">뚜렷한 패턴을 판단하기 어려워요. 상세 진단으로 더 확인해 보세요.</p>
-      </div>
-    </div>
+    </section>
+    <h3 class="activity-title" data-en="Site activity including non-draft writes">사이트 전체 저장 활동 · 초안 외 저장 포함</h3>
     <dl>
       <div><dt data-en="Measured / active days">측정일 / 활동일</dt><dd id="activeDays"></dd></div>
       <div><dt data-en="Daily average">일평균 완료량</dt><dd id="average"></dd></div>
@@ -241,7 +254,7 @@
   </dialog>
   <script type="module" src="./main.ts"></script>
   <template id="siteRow">
-    <div class="site">
+    <div class="site" role="group">
       <strong></strong>
       <div class="actions">
         <button class="pause"></button>
@@ -259,7 +272,7 @@
   </template>
   <template id="rankRow">
     <div class="rank">
-      <button class="inspect" aria-haspopup="dialog" aria-controls="profile" aria-haspopup="dialog"><strong></strong></button>
+      <button class="inspect" aria-haspopup="dialog" aria-controls="profile"><strong></strong></button>
       <meter aria-hidden="true"></meter><b></b>
       <details name="actions"><summary>•••</summary><div></div></details>
     </div>

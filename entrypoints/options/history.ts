@@ -1,3 +1,4 @@
+import { apply } from './action';
 import { id, element, setText, cloneRow } from '../../ui/dom';
 import { activity } from '../../core/activity';
 import { renderQuality } from './quality';
@@ -39,11 +40,9 @@ function slice<T>(type: keyof typeof pages, list: T[], limit: number) {
 }
 
 async function manage(host: string, action: 'delete' | 'exclude' | 'allow') {
-  const question = action === 'exclude' ? labelText('excludePrompt') :
-    labelText('deletePrompt');
-  if (action !== 'allow' && !confirm(host + ' · ' + question)) return;
+  if (action !== 'allow' && !confirm(host + ' · ' + labelText(action + 'Prompt'))) return;
   try {
-    if (!await browser.runtime.sendMessage({ type: 'host-history', action, host })) throw Error();
+    await apply({ type: 'host-history', action, host });
     input('excludeHost').value = '';
     setText('notice', host + ' · ' + labelText('updated'));
   } catch { setText('notice', labelText('hostError')); }
@@ -52,8 +51,7 @@ async function manage(host: string, action: 'delete' | 'exclude' | 'allow') {
 function button(host: string, action: 'delete' | 'exclude' | 'allow') {
   const b = element('button');
   b.className = action === 'delete' ? 'danger' : 'secondary';
-  b.textContent = action === 'delete' ? labelText('delete-history') :
-    action === 'exclude' ? labelText('exclude') : labelText('allow');
+  b.textContent = action === 'delete' ? labelText('delete-history') : labelText(action);
   b.ariaLabel = host + ' ' + b.textContent;
   b.onclick = () => manage(host, action);
   return b;
@@ -65,8 +63,7 @@ function renderExcluded() {
     div.className = 'rank';
     const name = element('strong');
     name.textContent = host;
-    div.append(name);
-    div.append(button(host, 'allow'));
+    div.append(name, button(host, 'allow'));
     return div;
   }));
 }
@@ -246,7 +243,7 @@ function showImpact(host: string) {
   const last = choice.value;
   choice.hidden = applicable.length < 2;
   choice.replaceChildren(...applicable.map(p => new Option(grant(p), grant(p), false, grant(p) === last)));
-  choice.onchange = renderHistory;
+  choice.onchange = () => showImpact(host);
   const policy = applicable[choice.selectedIndex];
   id('impact').hidden = !policy;
   setText('decision', '');
@@ -262,7 +259,7 @@ function showImpact(host: string) {
     setText('decision', labelText('limit-' + reason, span, sample, limit));
   }
   const mode = id('cohort') as HTMLSelectElement;
-  mode.onchange = renderHistory;
+  mode.onchange = choice.onchange;
   const key = cohort(policy, cycle) + mode.selectedIndex;
   if (!cache.has(key)) cache.set(key, compare(selected.flatMap(r => r.item.insight ? [r.item.insight] : []), policy, cycle,
     selected.some(({ item }) => item.partial || Object.keys(item.open).length), !!mode.selectedIndex));
@@ -285,14 +282,19 @@ function showImpact(host: string) {
   const delta = result ? (result.difference > 0 ? '+' : '') + number(result.difference) + '%' : '';
   setText('delta', delta);
   setText('effect', verdict === 'effective' ? delta : '');
+  const unit = input('hundred');
   if (result) {
-    const max = Math.max(result.monitor, result.adjusted);
-    for (const [i, n] of [result.monitor, result.adjusted].entries()) {
-      const bar = i ? id('after') : id('before');
-      bar.textContent = n.toFixed(3);
-      bar.style.setProperty('--width', n / max * 100 + '%');
+    const rates = [result.monitor, result.adjusted];
+    function displayRates() {
+      rates.forEach((n, i) => {
+        const bar = i ? id('after') : id('before');
+        bar.textContent = unit.checked ? number(n * 100) : n.toFixed(3);
+        bar.style.setProperty('--width', n / Math.max(...rates) * 100 + '%');
+      });
     }
-  }
+    unit.onchange = displayRates;
+    displayRates();
+  } else unit.onchange = null;
   setText('actual', result ? labelText('comparison', lower, paired, number(result.beforeWrites),
     number(result.afterWrites), result.perMinute ? result.perMinute.map(size).join(' / ') : '—') : '');
 }

@@ -47,3 +47,7 @@ header {background:var(--ink);color:white;--accent:var(--signal);--paper:var(--i
 header :focus-visible {outline-color:var(--signal)}
 button:enabled:hover {filter:brightness(1.08)}
 button:enabled:active {transform:translateY(1px)}
+
+@media (forced-colors:active) {
+  button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible {outline-color:Highlight}
+}

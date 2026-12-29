@@ -5,6 +5,7 @@ import { blockPrefix, blockKey, grant, policies } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
 import { initializeLanguage, language, labelText } from '../../ui/i18n';
 import { entries, prefix, pausePrefix, keyFor, savedMode, pauseKey } from '../../core/policies';
+import { apply } from './action';
 import { initHistory, updateHistory, renderHistory } from './history';
 
 const enabled = id('enabled') as HTMLInputElement;
@@ -15,9 +16,6 @@ const error = () => notice(labelText('saveError'));
 let data: Record<string, unknown> = {};
 
 function renderSites() {
-  async function apply(message: object) {
-    if (!await browser.runtime.sendMessage(message)) throw Error();
-  }
   const locks = policies.filter(p => p.browser === import.meta.env.BROWSER && data[blockKey(grant(p))]);
   id('locks').hidden = !locks.length;
   id('locked').replaceChildren(...locks.map(p => {
@@ -140,7 +138,7 @@ async function changeHistory(action: 'enable' | 'disable' | 'clear') {
   }
   enabled.disabled = true;
   try {
-    if (!await browser.runtime.sendMessage({ type: 'history', action })) throw Error();
+    await apply({ type: 'history', action });
     await load();
     const message = labelText(action === 'enable' ? 'enabled' : 'history-deleted');
     if (action === 'enable' && location.hash !== '#activity') {
@@ -164,7 +162,7 @@ async function init() {
   id('recover').onclick = async () => {
     if (!confirm(labelText('recoverPrompt'))) return;
     try {
-      if (!await browser.runtime.sendMessage({ type: 'recover' })) throw Error();
+      await apply({ type: 'recover' });
       await load();
       notice(labelText('monitoring-only'));
     } catch { error(); }

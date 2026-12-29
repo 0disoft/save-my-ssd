@@ -18,15 +18,23 @@ select { min-height:38px }
 #dsh-web strong { display:block; margin-top:10px }
 #phase {display:flex;align-items:center;gap:6px;letter-spacing:0}
 #settings { padding:6px 0; font-size:13px; background:none }
-main > section:first-child {padding:20px 0 0}
+main > section:first-child {padding:18px 0 0}
+#site {min-width:0}
+#tab-title,#site-title {line-height:1.5}
+#experiment b,#options b {line-height:1.55}
+#experiment input,#options input,#grants input {margin-inline:0}
+#grants label {min-height:38px;align-items:center;gap:9px}
+#grants label:has(:checked) {font-weight:600;color:var(--accent)}
+#automation:focus-within #policy-title {color:var(--text)}
+#status:empty {display:none}
 .session {padding:18px 0 10px}
-.future {background:light-dark(#eff4f2,#1a292c);margin-inline:calc(-1 * var(--gutter));padding:16px var(--gutter) 18px}
+.future {background:var(--soft);margin-inline:calc(-1 * var(--gutter));padding:16px var(--gutter) 18px}
 .future:has(#automation[hidden]) {display:none}
 .future select,.future #revoke,.future #mismatch {background:var(--card)}
 .future #mismatch {color:var(--red)}
 #tab-title,#site-title {font-size:15px;letter-spacing:-.03em}
 #origin {overflow-wrap:anywhere;margin-top:0}
-#grants label {display:flex;align-items:baseline;gap:4px;padding:6px 0;cursor:pointer}
+#grants label {display:flex;padding:6px 0;cursor:pointer}
 #grants input {flex:none}
 #experiment,#options {display:grid;grid-template-columns:17px 1fr;column-gap:7px}
 #experiment > span,#options > span {grid-column:2;margin-left:0}
@@ -53,9 +61,9 @@ section:has(#pilot-status:not([hidden])) #source { display:none }
 
 p,label span { color:var(--muted); margin:8px 0 0; font-size:13px; word-break:keep-all; overflow-wrap:anywhere }
 main:has([data-state=running]) #source:not([hidden]) + #message { display:none }
-#pilot-status,#source,#safety,#metrics p { font-size:12px }
+#source { font-size:12px }
 #disable { margin-top:8px; font-size:13px }
-#experiment,#options { cursor:pointer; margin:14px 0 4px; font-size:13px }
+#experiment,#options { cursor:pointer; margin:8px 0 4px; font-size:13px }
 input { margin:0 6px 0 0; vertical-align:-2px; accent-color:var(--accent); width:15px; height:15px }
 label > span { display:block; margin:4px 0 0 24px; font-size:12px }
 
@@ -68,7 +76,6 @@ main:has([data-state=running]) #toggle { background:var(--soft); color:var(--mut
 .summary { margin-top:6px; padding:12px 0 10px; border-bottom:1px solid var(--line); color:var(--muted); font-size:13px }
 #done { display:block; font-size:39px; font-weight:680; letter-spacing:-.045em; color:var(--accent); line-height:1.25; overflow-wrap:anywhere }
 .summary small {font-size:12px}
-.counts { padding-top:12px; font-size:13px }
 .summary .row { flex-wrap:wrap; row-gap:3px }
 #pattern { overflow-wrap:anywhere; text-wrap:pretty }
 .counts b { color:var(--text); margin-left:6px }
@@ -82,15 +89,25 @@ dd { margin:0 }
 #advanced label { margin-top:4px }
 #analysis { border-bottom:1px solid var(--line) }
 
-#analysis[open] > summary { position:sticky; top:0; background:var(--paper);z-index:1 }
-#analysis .row { margin-top:16px; font-size:14px }
+#analysis[open] > summary {position:sticky;top:0;background:var(--paper);z-index:1;border-bottom:1px solid var(--line)}
+.requests {padding:16px 0 10px}
+.requests .row {font-size:14px;font-weight:600}
+#analysis .requests p {font-size:12px;margin:5px 0;line-height:1.55}
+#analysis .requests #quality {margin-top:12px;color:var(--text)}
+#analysis .requests button[popovertarget="method-sheet"] {font-weight:600}
+#analysis .storage th,#analysis .storage td {vertical-align:middle;overflow-wrap:anywhere}
+#analysis .storage th:first-child {width:37%}
+#analysis .storage td:last-child {max-width:6em}
+#analysis .estimate h2,.rhythm h2 {color:var(--text)}
+#metrics .counts {border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+#metrics .counts b {font-size:17px}
 #action { color:var(--accent) }
 #why,#limit { color:var(--text); line-height:1.6; overflow-wrap:anywhere }
 #why:empty,#limit:empty { display:none }
 #intervals th:first-child { width:22% }
 #intervals td:last-child { color:var(--accent) }
 #simulation { color:var(--accent); font-weight:600 }
-#shares { display:flex; background:var(--line); height:6px; border-radius:4px; overflow:hidden; margin:8px 0 }
+#shares { display:flex; background:var(--line); height:9px; border-radius:2px; overflow:hidden; margin:8px 0 }
 #shares span,#results th::before { background:var(--accent) }
 #shares span:nth-child(2),#results tr:nth-child(2) th::before { background:light-dark(#5475c4,#91aff4) }
 #shares span:nth-child(3),#results tr:nth-child(3) th::before { background:light-dark(#ae6523,#f2b073) }
@@ -115,12 +132,11 @@ main:has(#automation [value]:checked:not([value=off],[value=adaptive])) :is(#qui
 #advanced:has(#compare:checked) > summary::before { content:"✓"; padding-right:6px }
 #advanced:has(#compare:checked) > summary::after { margin-left:auto }
 #methods th { font-weight:500 }
-.method-table th { width:auto; overflow-wrap:anywhere }
-.method-table {table-layout:auto;font-size:11px}
+.method-table {font-size:12px}
 .method-table th {width:auto;overflow-wrap:normal;vertical-align:bottom}
 .method-table :is(th,td) {padding-inline:2px}
 @media (max-width:379px) {
-  body { width:100vw; min-width:300px; --gutter:15px }
+  body { width:100vw; min-width:320px; --gutter:15px }
   header small { display:none }
   #timing-actions p,#experiment span { text-wrap:pretty }
 }
@@ -142,11 +158,11 @@ main:has(#status[data-state=saved]) #toggle {background:var(--soft); color:var(-
 
 
 #timing-actions p {font-size:13px;line-height:1.6;text-wrap:pretty;word-break:keep-all}
-#timing-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center}
-#timing-actions > :not(#quick,#site-title) {grid-column:1/-1;margin-top:2px}
+#timing-actions {display:flex;gap:6px 10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#timing-actions > :not(#quick,#site-title) {flex-basis:100%;margin-top:2px}
 #timing-actions button {min-height:36px}
-#timing-actions #revoke {justify-self:start}
-#site-title {margin:0;line-height:1.5}
+#timing-actions #revoke {text-align:left}
+#site-title {margin:0}
 
 #automation:has([value=off]:checked) :is(#grants,#risk,#monitor-hint),
 main:has(#quick[hidden]) #automation:has([value=off]:checked) .port-note,
@@ -167,12 +183,11 @@ main:has(#dsh-web[hidden]) #tab-title span:last-child {display:none}
 
 #dsh-web .remember[data-saved=true] span:first-child,
 #dsh-web .remember[data-saved=false] span:last-child {display:none}
-#dsh-web {border-bottom:1px solid var(--line);padding-bottom:4px}
+#dsh-web {border-bottom:1px solid var(--line)}
 .dsh-scope {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;padding-block:10px}
 .dsh-scope button {justify-self:end;grid-area:1/2}
 .dsh-scope p {grid-column:1/-1;margin-top:0}
-#dsh-web .remember[data-saved=true] {background:none;color:var(--red)}
-#dsh-web #draft-warning {color:var(--red)}
+#dsh-web #draft-warning {color:var(--red);text-wrap:pretty}
 
 #dsh-web[data-state=on] strong {color:var(--accent)}
 main:has(#dsh-web:not([hidden])) #toggle {background:var(--soft);color:var(--text)}
@@ -180,12 +195,12 @@ main:has(#dsh-web:not([hidden])) #toggle {background:var(--soft);color:var(--tex
 .scope {font-size:14px; margin:0; letter-spacing:-.025em}
 
 main:has(#toggle[hidden]) #tab-title {display:none}
+.session:has(#toggle[hidden]):has(#retry[hidden]):has(#experiment[hidden]):has(#options[hidden]):has(#apis[hidden]) {display:none}
 
 #policy-title {font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
-#quick {background:transparent;color:var(--accent);text-align:right;padding:3px 0;font-size:13px;justify-self:end;text-decoration:none}
+#quick {background:var(--card);color:var(--accent);padding:6px 10px;font-size:13px;text-align:start}
 #quick:hover {text-decoration:underline;text-underline-offset:4px}
-#experiment:not([hidden]) {margin-top:8px}
-#experiment #trial-risk {line-height:1.6;text-wrap:pretty;color:var(--red)}
+#experiment #trial-risk {line-height:1.55;text-wrap:pretty}
 
 #safety:not([hidden]) {margin-top:12px;border-left:3px solid currentColor;padding-left:10px;font-weight:600}
 #experiment b {font-weight:600}
@@ -204,16 +219,15 @@ main:has(#toggle[hidden]) #tab-title {display:none}
 #analysis caption {color:var(--text);font-weight:600}
 #analysis #intervals caption {color:var(--muted);font-weight:400}
 #analysis p:empty {display:none}
-#analysis #why {margin-top:0;padding-left:12px;border-left:2px solid var(--accent)}
+#analysis #why {padding:10px 0;margin:0;color:var(--accent);font-weight:550}
 #volume {font-size:20px;letter-spacing:-.03em}
-.storage th:first-child {width:auto}
 .storage :is(td,th) {padding:7px 1px}
 .storage th {font-weight:500}
 .storage td:last-child {font-weight:650}
 .rhythm {padding-block:14px;border-top:1px solid var(--line)}
 #method-sheet {width:min(360px,96vw);border:0;border-radius:12px;background:var(--card);color:var(--text);padding:16px}
 #method-sheet::backdrop {background:#10232173}
-#method-sheet button {display:block;margin-left:auto}
+#method-sheet button {display:block;margin-left:auto;padding:6px 12px;background:var(--soft)}
 #method-sheet caption {margin:0 0 8px;text-align:left}
 .link {background:none;font-size:13px;padding-inline:0}
 .link:hover {text-decoration:underline;text-underline-offset:4px}
@@ -225,7 +239,8 @@ main:has(#metrics:not([hidden]) #analysis[open]) .session {
 }
 main:has(#analysis[open]) .session:has(#advanced[open]) {position:static}
 main:has(#metrics:not([hidden]) #analysis[open]) .session .controls {margin-block:4px}
-body:has(#analysis[open]) {scroll-padding-block:46px 140px}
+html:has(#analysis[open]) {scroll-padding-block:58px 154px}
+@media(max-height:440px){main:has(#metrics:not([hidden]) #analysis[open]) .session {position:static}}
 
 #automation {margin-top:8px}
 #automation #origin {margin-top:2px}
@@ -247,6 +262,8 @@ body:not(:has(#grants input)) .package-limits {display:none}
 #trial-risk, #quick-note {color:var(--red)}
 #trial-risk,#options > span,#automation p {font-size:13px}
 #automation #origin,.port-note {font-size:12px}
-#dsh-web .dsh-scope + .dsh-scope {border-top:1px solid var(--line)}
-#dsh-web #draft-warning {text-wrap:pretty}
+#dsh-web .future-scope {grid-template-columns:minmax(0,1fr);background:var(--soft);margin-inline:calc(-1 * var(--gutter));padding:14px var(--gutter);gap:8px}
+#dsh-web .future-scope button {grid-area:auto;justify-self:start;background:var(--card);min-height:40px}
+#dsh-web .future-scope .remember[data-saved=true] {color:var(--red)}
+#dsh-web[data-state=on] .dsh-scope button:not(.remember) {color:var(--text);background:var(--soft)}
 #advanced > summary, #analysis > summary,#timers > summary {font-weight:580;color:var(--accent)}

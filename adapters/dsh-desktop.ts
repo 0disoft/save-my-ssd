@@ -47,10 +47,11 @@ function controlStyle(active: boolean, warning: boolean) {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
+    borderRadius: 7,
     minHeight: 32,
-    gap: 6,
-    padding: "5px 11px",
+    padding: "6px 10px",
+    outlineOffset: 3,
+    overflowWrap: "anywhere",
     cursor: "pointer",
     fontSize: 13,
     fontWeight: active || warning ? 620 : 500,
@@ -210,22 +211,19 @@ export function apply(ctx: Context) {
             "aria-pressed": !!saved,
             "aria-busy": mode === "writing",
             style: controlStyle(!!saved, mode === "error"),
+            "aria-live": "polite",
             title: ko
               ? "이 프로필과 앱 빌드에서 자동으로 시작합니다. 강제 종료 시 최대 2초의 입력을 잃을 수 있습니다."
               : "Resume for this profile and build. A crash may lose up to two seconds of edits.",
             onClick: remember,
           },
-          mode === "error"
-            ? ko
-              ? "설정 저장 실패 · 다시 시도"
-              : "Settings not saved · retry"
-            : saved
-              ? ko
-                ? "프로필 기억 해제"
-                : "Forget profile"
-              : ko
-                ? "이 프로필에서 기억"
-                : "Remember profile",
+          mode === "writing"
+            ? (ko ? "저장 중…" : "Saving…")
+            : mode === "error"
+              ? (ko ? "설정 저장 실패 · 다시 시도" : "Settings not saved · retry")
+              : saved
+                ? (ko ? "프로필 기억 해제" : "Forget profile")
+                : (ko ? "프로필 기억" : "Remember profile"),
         );
       }),
     );
@@ -268,6 +266,7 @@ export function apply(ctx: Context) {
           "data-sms-dsh": value,
           onClick: toggle,
           style: controlStyle(value === "on", value === "failed"),
+          "aria-live": "polite",
         },
         reason === "busy"
           ? ko
@@ -284,7 +283,7 @@ export function apply(ctx: Context) {
               : value === "on"
                 ? (ko ? "SSD 조정 중" : "SSD on")
                 : value === "off"
-                  ? (ko ? "SSD 조정 켜기" : "Enable SSD")
+                  ? (ko ? "SSD 조정 켜기" : "Enable SSD timing")
                   : (ko ? "SSD 미지원" : "SSD unavailable"),
       );
     }),

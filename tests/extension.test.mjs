@@ -579,6 +579,10 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   await options.locator('#rates').waitFor();
   assert.equal(await options.locator('#before').innerText(), '0.400');
   assert.equal(await options.locator('#after').innerText(), '0.200');
+  await options.locator('#hundred').check();
+  assert.deepEqual(await options.locator('.rate-pair b').allTextContents(), ['40','20']);
+  assert.equal(await options.locator('#delta').innerText(), '-50%');
+  await options.locator('#hundred').uncheck();
   assert.deepEqual(await options.locator('.rate-pair b').evaluateAll(nodes =>
     nodes.map(node => node.style.getPropertyValue('--width'))), ['100%', '50%']);
   assert.equal(await options.locator('#delta').innerText(), '-50%');
