@@ -34,6 +34,7 @@ export function renderQuality(rows: Entry[], calls: number, failures: number, nu
     if (data) await Promise.all(pending.map(async ({ key, item }) => {
       const tabs = data[key] as Record<string, number>;
       for (const receipt of tracked(item)!) {
+        if (current !== revision) return;
         const tab = tabs?.[receipt];
         const live = tab != null && await browser.tabs.sendMessage(tab, receipt, { frameId: 0 }).catch(() => false);
         counts[live === true ? 1 : 3]!++;

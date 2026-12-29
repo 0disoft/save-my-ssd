@@ -1,4 +1,6 @@
 import { timingNotice } from '../ui/timing.ts';
+import { fields, markCheckpoint, mergeDaily } from '../core/daily.ts';
+import { day } from '../core/history-schema.ts';
 import { openPopup } from './chromium.mjs';
 import { observe } from '../core/observer.ts';
 import { setupDraftFixture } from './draft-fixture.mjs';
@@ -721,6 +723,55 @@ test('installed options separate legacy history, require consent and freeze new 
   await options.locator('#legacy').waitFor({ state: 'hidden' });
   assert.equal(await options.evaluate(() => chrome.storage.local.get(null).then(data =>
     Object.keys(data).some(k => k.startsWith('daily:') || k.startsWith('v1:daily:') || k.startsWith('v1:origin:')))), false);
+});
+
+test('overlapping coverage refreshes probe each live tab only for the latest snapshot', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.fulfill({
+    path: '.output/chrome-mv3' + new URL(route.request().url()).pathname,
+  }));
+  const data = { 'v1:consent': crypto.randomUUID() }, tabs = {};
+  const date = day();
+  for (let tab = 1; tab <= 12; tab++) {
+    const id = crypto.randomUUID(), receipt = crypto.randomUUID();
+    const key = 'v1:daily:' + date + ':' + id;
+    data['v1:origin:https://site' + tab + '.example'] = id;
+    const row = mergeDaily(undefined, receipt, {
+      ...Object.fromEntries(fields.map(k => [k, 0])), indexedDB: 1, calls: 1, completed: 1,
+    }, false);
+    markCheckpoint(row, receipt, true);
+    data[key] = row;
+    tabs[key] = { [receipt]: tab };
+  }
+  await page.addInitScript(({ data, tabs }) => {
+    window.probes = [];
+    window.reads = [];
+    window.browser = {
+      runtime: { id: 'fixture', getManifest: () => ({ version: 'fixture' }), sendMessage: async () => true },
+      tabs: { sendMessage: async (tab, receipt) => { window.probes.push([tab, receipt]); return true; } },
+      storage: {
+        local: { get: async () => data },
+        onChanged: { addListener: fn => { window.change = fn; } },
+        session: { get: keys => Array.isArray(keys)
+          ? new Promise(resolve => window.reads.push(() => resolve(tabs))) : Promise.resolve({}) },
+      },
+    };
+    window.refresh = () => {
+      for (const key of Object.keys(tabs)) window.change({ [key]: { newValue: structuredClone(data[key]) } }, 'local');
+      for (const release of window.reads) release();
+    };
+  }, { data, tabs });
+  await page.goto('https://local.test/options.html#activity');
+  await page.locator('#ranking strong').first().waitFor();
+  await page.locator('#coverage summary').click();
+  await page.waitForFunction(() => window.reads.length > 0);
+  await page.evaluate(() => window.refresh());
+  await page.waitForFunction(() => document.querySelectorAll('#segments b')[1].textContent === '12');
+  const expected = Object.values(tabs).flatMap(mapping =>
+    Object.entries(mapping).map(([receipt, tab]) => [tab, receipt]));
+  assert.deepEqual(await page.evaluate(() => window.probes.sort((a, b) => a[0] - b[0])), expected);
 });
 
 test('settings defers daily reads and narrow activity views render details on demand', async t => {
