@@ -547,6 +547,41 @@ test("DSH reconciles a lost reply after the worker remembers and activates", asy
   assert.equal(await page.evaluate(() => Storage.prototype.setItem === original), true);
 });
 
+test("DSH reports a retained host grant when removal returns false after forgetting", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "sms-dsh-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(".output/chrome-mv3", dir, { recursive: true });
+  const path = join(dir, "manifest.json");
+  const manifest = JSON.parse(await readFile(path, "utf8"));
+  manifest.host_permissions = ["http://localhost/*"];
+  await writeFile(path, JSON.stringify(manifest));
+  const { page, evaluatePopup } = await openPopup(t, async tab => {
+    await tab.route("http://localhost:7012/", route =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }));
+    await tab.goto("http://localhost:7012/");
+    await tab.evaluate(fixture);
+  }, dir);
+  await evaluatePopup(waitFor("off"));
+  assert.match(await evaluatePopup(remember + waitFor("on")), /이 주소 기억 해제/);
+  const text = await evaluatePopup(`
+    const runtime = (globalThis.browser ?? chrome).runtime;
+    const send = runtime.sendMessage.bind(runtime);
+    runtime.sendMessage = async msg => {
+      const result = await send(msg);
+      if (msg.type !== "dsh" || msg.asset !== null) return result;
+      globalThis.forgetRequested = true;
+      return false;
+    };
+    ${remember}
+    while(document.querySelector('#dsh-web .remember').disabled) await new Promise(r=>setTimeout(r,20));
+  `, 5000);
+  assert.equal(await evaluatePopup("return globalThis.forgetRequested"), true);
+  assert.equal(await page.evaluate(() => Storage.prototype.setItem === original), true);
+  assert.equal(await evaluatePopup("return JSON.stringify(await chrome.storage.local.get('dsh:http://localhost:7012'))"), "{}");
+  assert.match(text, /이 주소에서 기억/);
+  assert.match(text, /브라우저의 사이트 권한을 확인하세요/);
+});
+
 for (const action of ["stop", "forget"]) {
   for (const failure of ["storage", "conflict"]) {
     test(`DSH popup keeps the final ${failure} warning on ${action}`, async t => {

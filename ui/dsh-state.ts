@@ -30,6 +30,11 @@ export const dshStates = {
     "다시 확인하거나 탭을 새로고침하세요",
     "Check again or reload this tab",
   ],
+  release: [
+    "off",
+    "주소 기억을 해제했습니다. 브라우저의 사이트 권한을 확인하세요.",
+    "Address forgotten. Check site access in your browser.",
+  ],
   permission: [
     "off",
     "주소 설정 실패 · 사이트 권한과 입력창을 확인하세요",

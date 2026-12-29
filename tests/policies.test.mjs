@@ -22,7 +22,10 @@ test('generic origins are normalized without paths, wildcard access or special s
 for (const engine of ['chrome', 'firefox']) {
   test(engine + ' background reconciles permissions, origins, browser modes and registration failures', async () => {
     const handlers = {};
-    const listener = key => ({ addListener: fn => { handlers[key] = fn; } });
+    const listener = key => ({ addListener: fn => {
+      if (key === 'message' && handlers.message) handlers.dsh = handlers.message;
+      handlers[key] = fn;
+    } });
     const data = {};
     const grants = new Set();
     const registered = new Map();
@@ -62,6 +65,22 @@ for (const engine of ['chrome', 'firefox']) {
       if (!handlers.message(msg, sender, resolve)) resolve(false);
     });
     const loopback = 'http://localhost:9123';
+    const removal = mock.permissions.remove;
+    const removalAttempts = [];
+    mock.permissions.remove = async ({ origins }) => {
+      removalAttempts.push(...origins);
+      return false;
+    };
+    grants.add('http://localhost/*');
+    data['dsh:'+loopback] = '/assets/index-DhkunP1Z.js';
+    const forgotten = await new Promise(resolve => {
+      assert.equal(handlers.dsh({ type: 'dsh', origin: loopback, asset: null }, popup, resolve), true);
+    });
+    assert.deepEqual(removalAttempts, ['http://localhost/*']);
+    assert.equal(forgotten, false);
+    assert.equal(data['dsh:'+loopback], undefined);
+    assert.equal(grants.has('http://localhost/*'), true);
+    mock.permissions.remove = removal;
     data['dsh:'+loopback] = '/assets/index-DhkunP1Z.js';
     grants.add('http://localhost/*');
     for(const url of [loopback+'/', 'https://localhost:9123/', 'http://localhost:9124/', loopback+'/other']){

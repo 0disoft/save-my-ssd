@@ -99,6 +99,7 @@ export default async function init() {
         } catch {
           const recorded = await update("info");
           if (stopped !== "off") message(stopped);
+          else if (saved && recorded === false) message("release");
           else if (saved || recorded === false) message("permission");
         } finally {
           button.disabled = remember.disabled = false;

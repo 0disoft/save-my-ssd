@@ -134,7 +134,7 @@ export function dshResume(
           if (!ok) return false;
           if (asset === null) {
             await forget(origin);
-            await release(pattern);
+            return release(pattern);
           } else {
             if (!(await permissions.contains({ origins: [pattern] })))
               return false;
