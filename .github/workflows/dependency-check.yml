@@ -38,3 +38,4 @@ jobs:
       - run: go mod verify && go vet ./... && go test -count=1 ./...
         working-directory: tools/desktop
       - run: python3 -B .github/firefox/test_sign.py && python3 -B .github/firefox/test_dsh.py
+      - run: python3 -B .github/test_merge_security.py
