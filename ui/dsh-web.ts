@@ -59,6 +59,7 @@ export default async function init() {
       remember.title = origin;
       remember.onclick = async () => {
         button.disabled = remember.disabled = true;
+        let stopped = "off";
         try {
           if (
             !saved &&
@@ -69,7 +70,9 @@ export default async function init() {
           // Manual starts in an existing tab have no listener for a grant
           // created elsewhere. Stop the writer before releasing access.
           if (saved && (state === "on" || state === "failed")) {
-            if ((await run("stop")) !== "off") throw Error();
+            const result = await run("stop");
+            if (result !== "off" && result !== "storage" && result !== "conflict") throw Error();
+            stopped = result;
           }
           const ok = await api.runtime.sendMessage({
             type: "dsh",
@@ -82,14 +85,13 @@ export default async function init() {
             saved = false;
             remember.dataset.saved = "false";
             remember.hidden = !approvedAsset(asset);
-            panel.hidden = !reason;
-            panel.dataset.state = "off";
-            label.dataset.en = label.textContent = "";
-            button.onclick = () => void update("start");
+            panel.dataset.state = stopped === "off" ? "off" : "failed";
+            message(stopped);
+            button.onclick = () => void update(stopped === "off" ? "start" : "stop");
           } else await update("info");
         } catch {
           if (saved) await update("info");
-          message("permission");
+          message(stopped === "off" ? "permission" : stopped);
         } finally {
           button.disabled = remember.disabled = false;
         }

@@ -209,8 +209,14 @@ export async function renderer(
   );
   host.__smsDshWeb1 = (off, info) => {
     if (off) {
-      stop();
-      return "off";
+      // Acknowledge an old error, but surface a new failure from the final write.
+      const previous = reason;
+      try {
+        stop();
+      } catch (error) {
+        if (reason !== "storage") throw error;
+      }
+      return reason === previous ? "off" : reason;
     }
     if (info && failed) return reason;
     if (failed || proto.setItem !== save || !supported()) return "failed";

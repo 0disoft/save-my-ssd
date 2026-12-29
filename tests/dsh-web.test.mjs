@@ -465,6 +465,51 @@ test("Firefox ZIP keeps native saves while a second window holds the lock and re
 });
 
 const remember = "document.querySelector('#dsh-web .remember').click();";
+for (const action of ["stop", "forget"]) {
+  for (const failure of ["storage", "conflict"]) {
+    test(`DSH popup keeps the final ${failure} warning on ${action}`, async t => {
+      const { page, evaluatePopup } = await openPopup(t, async tab => {
+        await tab.route("http://localhost:7016/", route =>
+          route.fulfill({ contentType: "text/html", body: "<body></body>" }));
+        await tab.goto("http://localhost:7016/");
+        await tab.evaluate(fixture);
+        await tab.evaluate(() => {
+          const write = window.original;
+          window.original = Storage.prototype.setItem = function (...args) {
+            if (window.full) throw new DOMException("quota", "QuotaExceededError");
+            return write.apply(this, args);
+          };
+        });
+        await tab.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+        await tab.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+      });
+      await evaluatePopup(waitFor("off"));
+      const key = "dsh:http://localhost:7016";
+      if (action === "forget") {
+        await evaluatePopup(`await chrome.storage.local.set({"${key}":"/assets/index-DhwETCdw.js"})`);
+      }
+      await evaluatePopup(click + ";" + waitFor("on"));
+      await page.keyboard.type("a");
+      const original = await page.evaluate(failure => {
+        if (failure === "storage") window.full = true;
+        else window.original.call(localStorage, window.key, "external");
+        return localStorage[window.key];
+      }, failure);
+      assert.equal(await page.evaluate(() => window.__smsDshWeb1(false, true)), "adjusted");
+      const text = await evaluatePopup((action === "stop" ? click + ";" : remember) +
+        "while(document.querySelector('#dsh-web .remember').disabled && !document.querySelector('#dsh-web button').hidden) await new Promise(r=>setTimeout(r,20));", 5000);
+      assert.match(text, failure === "storage" ? /저장 실패 · 초안을 복사하세요/ : /초안 변경 · 충돌/);
+      assert.doesNotMatch(text, /external|dsh\.conversation/);
+      assert.equal(await page.evaluate(() => Storage.prototype.setItem === window.original), true);
+      assert.equal(await page.evaluate(() => localStorage.getItem(window.key)), original);
+      if (action === "forget")
+        assert.equal(await evaluatePopup(`return JSON.stringify(await chrome.storage.local.get("${key}"))`), "{}");
+      assert.match(await evaluatePopup(click + ";" + waitFor("off")), /이 탭 초안 최적화/);
+      assert.equal(await page.evaluate(() => Storage.prototype.setItem === window.original), true);
+    });
+  }
+}
+
 test("forgetting DSH from a manually started tab stops that writer after another tab remembers", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "sms-dsh-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
