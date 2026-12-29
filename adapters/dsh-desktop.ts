@@ -82,15 +82,20 @@ export function apply(ctx: Context) {
   let pending = false;
   let disposed = false;
   let generation = 0;
+  async function stop(fallback: "unsupported" | "off") {
+    const before = state;
+    const result = await renderer(origin, "stop").catch(() => "failed");
+    // The final flush can report a conflict or storage error through update().
+    if (state === before) update(result ?? fallback);
+  }
   async function toggle() {
     if (pending || disposed) return;
     generation++;
     pending = true;
     try {
       const [current] = dshStatus(state);
-      const command =
-        current === "on" || current === "failed" ? "stop" : "start";
-      update((await renderer(origin, command, update)) ?? "unsupported");
+      if (current === "on" || current === "failed") await stop("unsupported");
+      else update((await renderer(origin, "start", update)) ?? "unsupported");
     } catch {
       update("failed");
     } finally {
@@ -130,11 +135,7 @@ export function apply(ctx: Context) {
         const old = saved;
         saved = next;
         const ticket = ++generation;
-        if (old)
-          void renderer(origin, "stop").then(
-            () => update("off"),
-            () => update("failed"),
-          );
+        if (old) void stop("off");
         if (next && !old && state === "off" && !pending)
           void resume(next, ticket);
       }

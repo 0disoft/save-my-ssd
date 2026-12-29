@@ -4,6 +4,15 @@ import { runInNewContext } from "node:vm";
 import { buildClient } from "../scripts/dsh-plugin.mjs";
 
 const code = await buildClient();
+class Composer {
+  matches(selector) { return selector.endsWith("[data-phase=plain]"); }
+}
+class DraftInput extends Event {
+  get target() { return new Composer(); }
+  get isTrusted() { return true; }
+  inputType = "insertText";
+  data = "a";
+}
 function load(
   origin = "dsh-app://app",
   asset = "index-DhwETCdw.js",
@@ -33,6 +42,7 @@ function load(
   }
   const localStorage = new Storage();
   const window = new EventTarget();
+  Object.assign(window, { setTimeout, clearTimeout });
   const document = Object.assign(new EventTarget(), {
     scripts: [
       {
@@ -57,6 +67,9 @@ function load(
     document,
     location: { origin, pathname: "/" },
     navigator: { language: "ko", locks },
+    InputEvent: DraftInput,
+    HTMLElement: Composer,
+    performance,
     Storage,
     localStorage,
     AbortController,
@@ -126,6 +139,42 @@ test("desktop plugin exposes a storage failure and restores methods on reset and
   dispose();
   assert.equal(localStorage.setItem, original);
 });
+
+for (const reason of ["storage", "conflict"]) {
+  for (const action of ["stop", "forget"]) {
+    test(`desktop preserves ${reason} during final draft flush on ${action}`, async t => {
+      const user = { resumeBuild: "/assets/index-DhwETCdw.js" };
+      const listeners = new Set();
+      const form = {
+        getSnapshot: () => ({ status: "ready", writable: true, user, value: user }),
+        subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+        async set(key, value) {
+          user[key] = value;
+          for (const fn of listeners) fn();
+          return true;
+        },
+      };
+      const app = load(undefined, undefined, undefined, action === "forget" ? form : undefined);
+      t.after(app.dispose);
+      const text = "x".repeat(4096);
+      const draft = text => JSON.stringify({ draft: { text, references: [] }, view: null, viewRequest: null });
+      let stored = draft(text);
+      Object.getPrototypeOf(app.localStorage).getItem = () => stored;
+      if (action === "stop") await app.render().onClick();
+      else await new Promise(resolve => setImmediate(resolve));
+      app.window.dispatchEvent(new DraftInput("input"));
+      app.localStorage.setItem("dsh.conversation.one", draft(text + "a"));
+      assert.equal(app.render()["data-reason"], "adjusted");
+      if (reason === "conflict") stored = draft("another window");
+      await (action === "stop" ? app.render() : app.preference()).onClick();
+      assert.equal(app.localStorage.setItem, app.original);
+      assert.equal(app.render()["data-reason"], reason);
+      assert.equal(app.render().text, reason === "storage" ? "SSD 저장 실패" : "SSD 충돌");
+      await app.render().onClick();
+      assert.equal(app.render()["data-reason"], "off");
+    });
+  }
+}
 
 test("desktop plugin accepts the exact 0.4 alpha entry and rejects lookalikes", async () => {
   const { render, dispose, localStorage, original } = load(
