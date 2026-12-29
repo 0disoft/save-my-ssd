@@ -320,3 +320,11 @@ ZIP과 TGZ를 빌드한 뒤 `npm run bench:dsh:emoji -- web` 또는 `npm run ben
 - 두 버전은 기존 schema 2의 companion을 유지합니다. 그 밖의 조합은 schema 3의 companions에 대표 버전을 제외한 결과를 버전별로 기록합니다. 게시 검사기는 릴리스 태그로 저장소 정책을 선택하고 TGZ 지원 목록과 보고서를 각각 대조합니다.
 
 JS와 Python은 `.github/firefox/dsh-contract.json`의 동일한 경계 사례를 독립적으로 검산합니다. `node --experimental-strip-types --test tests/dsh-release.test.mjs`와 `python -B .github/firefox/test_dsh.py`를 함께 실행하세요.
+
+## 의존성 보안 업데이트
+
+GitHub의 Dependabot alerts와 Dependabot security updates를 켜 둡니다. `.github/dependabot.yml`은 루트 npm과 `tools/desktop`의 Go 모듈에서 보안 수정만 자동 요청합니다. 일반 버전 업데이트 PR 한도는 0입니다. 생태계별로 보안 수정을 묶어 검증합니다.
+
+- PR 검증은 읽기 전용입니다. `npm ci`, `npm audit`, `npm run check`, `npm test`(pretest에서 Chrome·Firefox 빌드), `npm run audit:packages`, Go 모듈 검증·vet·테스트, 서명·배포·병합 정책 테스트가 모두 성공해야 합니다.
+- 성공한 검증이 끝나면 별도 워크플로가 기본 브랜치의 코드로 PR을 다시 확인합니다. 같은 저장소의 서명된 Dependabot 커밋만 허용하며 npm 또는 Go 의존성 파일 이외의 변경은 자동 병합하지 않습니다. PR 코드를 쓰기 권한으로 실행하지 않습니다. 병합은 확인한 커밋 SHA로만 요청하며 릴리스나 태그를 만들지 않습니다.
+- 패치가 없거나 의존성 범위 밖이라 PR을 생성할 수 없는 경고, 소스 수정이 필요한 업데이트, 워크플로 변경은 수동 검토합니다. 테스트가 실패하면 원인을 확인해 수정합니다. 검증 중 main이 앞서갔다면 Dependabot PR에 `@dependabot rebase`를 요청해 최신 상태에서 검증을 다시 실행합니다. 긴급 중지는 Actions에서 **Merge verified security fixes**만 비활성화하면 됩니다.
