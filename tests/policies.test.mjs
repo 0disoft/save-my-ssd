@@ -20,6 +20,72 @@ test('generic origins are normalized without paths, wildcard access or special s
 });
 
 for (const engine of ['chrome', 'firefox']) {
+  test(engine + ' DSH rolls back a stored approval on injection failure and permits a clean retry', async () => {
+    const { source } = await worker(engine);
+    const origin = 'http://localhost:9123';
+    const pattern = 'http://localhost/*';
+    const key = 'dsh:' + origin;
+    const other = 'dsh:http://localhost:9124';
+    const asset = '/assets/index-DhkunP1Z.js';
+    const popup = { id: 'test', url: 'extension://test/popup.html' };
+    const phases = ['watch', 'load', 'resume'];
+    for (const shared of [false, true]) {
+      for (const failure of phases) {
+        const data = new Map(shared ? [[other, asset]] : []);
+        const grants = new Set([pattern]);
+        const messages = [];
+        const calls = [];
+        const removals = [];
+        const event = { addListener() {} };
+        let fail = true;
+        const browser = {
+          runtime: { id: 'test', getURL: path => 'extension://test' + path,
+            onStartup: event, onInstalled: event, onMessage: { addListener: fn => messages.push(fn) } },
+          tabs: { get: async id => ({ id, url: origin + '/' }) },
+          storage: { local: {
+            getKeys: async () => [...data.keys()],
+            get: async keys => Object.fromEntries([].concat(keys).filter(k => data.has(k)).map(k => [k, data.get(k)])),
+            set: async values => { for (const [k, v] of Object.entries(values)) data.set(k, v); },
+            remove: async k => data.delete(k),
+          } },
+          permissions: { onRemoved: event, request: async ({ origins }) => grants.has(origins[0]),
+            contains: async ({ origins }) => grants.has(origins[0]),
+            remove: async ({ origins }) => { removals.push(...origins); return grants.delete(origins[0]); } },
+          scripting: {
+            getRegisteredContentScripts: async () => [],
+            executeScript: async params => {
+              const phase = params.files ? 'load' : params.world === 'MAIN' ? 'resume'
+                : params.args[0] === key ? 'watch' : 'match';
+              calls.push([phase, data.get(key)]);
+              if (fail && phase === failure) throw Error('Injection failed at ' + failure);
+              return [{ result: true }];
+            },
+          },
+        };
+        runInNewContext(source, { browser, URL, crypto, setTimeout, performance });
+        const remember = () => new Promise(resolve => {
+          const msg = { type: 'dsh', tabId: 42, origin, asset };
+          assert.ok(messages.some(fn => fn(msg, popup, resolve) === true));
+        });
+        const expected = [['match', undefined], ...phases.map(phase => [phase, asset])];
+        assert.equal(await remember(), false);
+        assert.deepEqual(calls, expected.slice(0, phases.indexOf(failure) + 2));
+        assert.equal(data.has(key), false);
+        assert.equal(data.get(other), shared ? asset : undefined);
+        assert.deepEqual(removals, shared ? [] : [pattern]);
+        assert.equal(grants.has(pattern), shared);
+
+        fail = false;
+        calls.length = 0;
+        grants.add(pattern);
+        assert.equal(await remember(), true);
+        assert.deepEqual(calls, expected);
+        assert.equal(data.get(key), asset);
+        assert.equal(grants.has(pattern), true);
+      }
+    }
+  });
+
   test(engine + ' background reconciles permissions, origins, browser modes and registration failures', async () => {
     const handlers = {};
     const listener = key => ({ addListener: fn => {
