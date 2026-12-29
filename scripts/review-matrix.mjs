@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
@@ -200,7 +201,8 @@ export function evidenceTable(
                 : "awaiting-review";
         }
       } else if (review && b.status !== "approved") reasons.push(b.status);
-      if (p.browser==="firefox" && !geckoInstall(firefoxInstall,zip,pkg.version,review?.builds))
+      if (p.browser==="firefox" && (!geckoInstall(firefoxInstall,zip,pkg.version,review?.builds) ||
+          (review?.install && !isDeepStrictEqual(firefoxInstall,review.install))))
         reasons.push("signed-install");
       return {
         engine: p.browser,

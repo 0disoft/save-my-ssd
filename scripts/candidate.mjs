@@ -155,6 +155,7 @@ export function handoff(site,previewZip,zip,previews=[],measurements=[],review) 
 if (import.meta.main) {
   const [command,site,...args]=process.argv.slice(2);
   assert.ok(command==='freeze' || command==='review');
+  assert.ok(command==='freeze' || site!=='firefox-gemini','Use review:gecko-gemini for Firefox');
   const {file,meta}=frozen(site,command==='freeze');
   if (command==='freeze') {
     assert.equal(args.length,0);

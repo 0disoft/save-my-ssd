@@ -1,15 +1,16 @@
-import { approvedChrome, matchApproved, rebuild } from './candidate-build.mjs';
+import { approvedRoutes, matchApproved, rebuild } from './candidate-build.mjs';
 import { previewArchive } from './preview-archive.mjs';
 import { unzipSync } from 'fflate';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { zipSync } from 'fflate';
 import { base, sources } from './sources.mjs';
 
-const approved = approvedChrome();
-if (approved.length) {
-  const file = '.output/' + base + '-chrome.zip';
+for (const browser of ['chrome','firefox']) {
+  const approved = approvedRoutes(browser);
+  if (!approved.length) continue;
+  const file = '.output/' + base + '-' + browser + '.zip';
   const { archive } = previewArchive(unzipSync(readFileSync(file)));
-  matchApproved(approved,archive,rebuild());
+  matchApproved(approved,archive,rebuild(undefined,browser));
   writeFileSync(file,archive);
 }
 

@@ -10,9 +10,11 @@ import { labels } from './labels.mjs';
 import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
-import { approvedChrome, matchApproved, rebuild } from './candidate-build.mjs';
-const approved = approvedChrome();
-if (approved.length) matchApproved(approved,readFileSync('.output/'+base+'-chrome.zip'),rebuild());
+import { approvedRoutes, matchApproved, rebuild } from './candidate-build.mjs';
+for (const browser of ['chrome','firefox']) {
+  const approved=approvedRoutes(browser);
+  if (approved.length) matchApproved(approved,readFileSync('.output/'+base+'-'+browser+'.zip'),rebuild(undefined,browser));
+}
 
 const sums = [], sizes = {};
 const groups = packageGroups();

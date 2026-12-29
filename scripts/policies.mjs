@@ -192,9 +192,11 @@ export function entry(items, preview = false) {
   return render(items, preview, preview);
 }
 
-// Only the two repository-owned Chrome routes can be rendered for isolated measurement.
+// Measurement never accepts a runtime or rule from an external report.
 export function measurementEntry(binding) {
-  if (binding !== pairedRoute && binding !== geminiCandidate) throw Error('Unknown measurement route');
+  const gecko = geckoCatalog.bindings.find(b=>b.factory==='createGeckoGemini');
+  if (binding !== pairedRoute && binding !== geminiCandidate &&
+      !(binding===gecko && binding.signatures.length)) throw Error('Unknown measurement route');
   return render([binding], false, true);
 }
 

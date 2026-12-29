@@ -12,14 +12,19 @@ import { archive } from '../scripts/review-matrix.mjs';
 import { signatureId, buildId } from '../scripts/build-selection.mjs';
 import { geminiRoute } from '../adapters/preview-route.ts';
 import { installMeter } from './installed-meter.mjs';
+import { frozen } from '../scripts/candidate.mjs';
+import { geckoRule } from '../scripts/gecko-proof.mjs';
 import { geckoProbe } from './gecko-guest.mjs';
 
 const args=process.argv.slice(2);
+const candidate=args.at(-1)==='--candidate';
+if(candidate)args.pop();
 const interactive=args.length===1 && args[0]==='--account';
-assert.ok(!args.length || interactive && process.stdin.isTTY,'Use --account in an interactive terminal');
+assert.ok(!candidate && !args.length || interactive && process.stdin.isTTY,'Use --account in an interactive terminal');
 const binding=geckoCatalog.bindings.find(b=>b.factory==='createGeckoGemini');
 const url=binding.policy.url;
-const zip=archive('firefox');
+const measured=candidate?frozen('firefox-gemini'):null;
+const zip=measured?.meta.archive??archive('firefox');
 assert.ok(zip);
 const report={source:interactive?'attended':'guest',eligible:false,engine:'firefox',
   version:pkg.version,archive:zip,route:url,fingerprint:fingerprint(binding),signatures:[]};
@@ -28,7 +33,7 @@ const exe=process.env.FIREFOX_BIN || (process.platform==='win32'?
 let close;
 async function collect(){
   const browser=await openFirefox({after:f=>close=f,diagnostic:v=>report.browserVersion=v.slice(8)},
-    true,undefined,exe,undefined,{interactive});
+    true,measured?.file,exe,undefined,{interactive});
   const {send,navigate,evaluate,run}=browser;
   assert.equal(await run('browser.runtime.getManifest().version'),pkg.version);
   assert.equal(await run('browser.permissions.getAll().then(p=>p.origins.length)'),0);
@@ -40,6 +45,7 @@ async function collect(){
     try{
       if(await input.question('시험 계정으로 로그인하고 빈 Gemini 새 채팅에서 임시 입력·삭제를 허용하려면 YES 입력 (전송 없음) ')!=='YES')
         return 'cancelled';
+      report.accountConfirmed=true;
     }finally{input.close()}
   }
   const box='document.querySelector(".ql-editor[contenteditable=true]")';
@@ -63,8 +69,12 @@ async function collect(){
     }
     const sample=async()=>JSON.parse(await read('smsTrial.sample('+JSON.stringify(text)+').then(JSON.stringify)'));
     const first=await sample();
+    const start=performance.now();
     await sleep(3100);
     const late=await sample();
+    report.lateDelayMs=Math.floor(performance.now()-start);
+    report.commits=first.commits;
+    report.lateCommits=late.commits;
     const rules=JSON.parse(await read('JSON.stringify(geckoResult().rules)'));
     for(const rule of rules){
       assert.equal(rule.assetBase,'https://gemini.gstatic.com/');
@@ -73,23 +83,27 @@ async function collect(){
       assert.match(rule.callback,/^\(\)=>\{(?:[\w$]+\.[\w$]+=void 0;)?[\w$]+\([\w$,]+\)\}$/);
       const {assetBase,scheduler,update,draft,callers,callback}=rule;
       const safe={assetBase,scheduler,update,draft,callers,callback};
+      if(!geckoRule(safe))return 'unverified-rule';
       const signature=signatureId(safe);
       report.signatures.push({signature,build:buildId(report.fingerprint,signature),rule:safe});
     }
     if(![first,late].every(s=>s.match===true && s.pending===0 && s.failures===0 &&
       Number.isSafeInteger(s.commits) && s.commits>1) || first.commits!==late.commits)return 'insufficient';
+    if(!interactive)return 'guest-only';
     return rules.length===1?'needs-independent-review':'unresolved-build';
   }finally{
     if(text && geminiRoute(await read('location.href'))===url && await exact(text)){
       await read('(()=>{const r=document.createRange();r.selectNodeContents('+box+');const s=getSelection();s.removeAllRanges();s.addRange(r);return document.execCommand("delete")})()');
       await sleep(1200);
       assert.ok(await exact(''));
+      report.removed=await read('smsTrial.restored('+JSON.stringify(prefix)+',null)');
+      assert.equal(report.removed,true);
     }
   }
 }
 try{
   report.status=await collect().catch(()=> 'interrupted');
-  assert.equal(archive('firefox'),zip);
+  assert.equal(candidate?frozen('firefox-gemini').meta.archive:archive('firefox'),zip);
   const path='.output/'+base+'-gecko-build-'+report.source+'-'+Date.now()+'.json';
   await writeFile(path,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   console.log(path,report.status);

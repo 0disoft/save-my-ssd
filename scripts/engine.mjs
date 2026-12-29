@@ -50,8 +50,9 @@ const groups = trialBuild ? previewGroups : packageGroups();
 if (measuring) {
   if (trialBuild) throw Error('Incompatible build channels');
   const origin = new URL(measuring.policy.url).origin;
-  const index = groups.findIndex(g => g.browser === 'chrome' && g.origin === origin);
-  const group = {browser:'chrome', origin, items:[measuring]};
+  const {browser} = measuring.policy;
+  const index = groups.findIndex(g => g.browser === browser && g.origin === origin);
+  const group = {browser, origin, items:[measuring]};
   if (index < 0) groups.push(group);
   else groups[index] = group;
 }

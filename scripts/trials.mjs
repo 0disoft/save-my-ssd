@@ -1,3 +1,6 @@
+import { geckoEvidence } from './gecko-proof.mjs';
+import { pkg } from './sources.mjs';
+
 // Anonymous paired counts only. The review digest covers the entire array.
 const count = n => Number.isSafeInteger(n) && n >= 0;
 export function paired(row) {
@@ -67,6 +70,11 @@ export function gaps(binding) {
   }
   if(binding.policy?.browser==='firefox' && (!Array.isArray(rows)||!rows.length ||
      !rows.every(r=>geckoTransitions(r,binding.contract))))out.push('gecko-transitions');
+  if(binding.factory==='createGeckoGemini'){
+    const review=binding.review;
+    if(!geckoInstall(review?.install,review?.archive,pkg.version,rows))out.push('signed-install');
+    if(!geckoEvidence(binding))out.push('firefox-capture');
+  }
   // A pending write was lost in the v1.76 stock Firefox close rehearsal.
   // A later green run cannot clear this incident automatically.
   if(binding.factory==='createGeckoChat')out.push('gecko-close-unresolved');

@@ -7,9 +7,14 @@ import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { unzipSync } from 'fflate';
 import { openFirefox } from '../tests/firefox.mjs';
+import { frozen } from '../scripts/candidate.mjs';
 import { base, hash, pkg } from '../scripts/sources.mjs';
 
-const [mode,previous,current,original,...extra]=process.argv.slice(2);
+const args=process.argv.slice(2);
+const candidate=args.at(-1)==='--candidate';
+if(candidate)args.pop();
+const [mode,previous,current,original,...extra]=args;
+assert.ok(!candidate || mode==='--signed','Candidate verification requires signed XPIs');
 const signed=mode!=='--zip', rehearsal=mode==='--rehearsal';
 assert.ok(!extra.length && previous && (mode==='--zip' && !current && !original ||
   mode==='--signed' && current && !original || rehearsal && current && original),
@@ -24,7 +29,7 @@ async function artifact(file){
   assert.match(manifest.version,/^\d+\.\d+\.\d+$/);
   return {file:resolve(file),version:manifest.version,digest:hash(bytes),files,manifest};
 }
-const zip=await artifact(original??'.output/'+base+'-firefox.zip');
+const zip=await artifact(candidate?frozen('firefox-gemini').file:original??'.output/'+base+'-firefox.zip');
 const next=signed?await artifact(current):zip, old=await artifact(previous);
 if(!rehearsal)assert.equal(next.version,pkg.version);
 assert.ok(old.version.localeCompare(next.version,'en',{numeric:true})<0);
@@ -100,7 +105,7 @@ async function scenario(upgrade){
     try{await close?.()}finally{await rm(profile,{recursive:true,force:true,maxRetries:12})}
   }
 }
-const output='.output/'+base+'-gecko-'+mode.slice(2)+'.json';
+const output='.output/'+base+'-gecko-'+mode.slice(2)+(candidate?'-candidate':'')+'.json';
 await rm(output,{force:true});
 report.fresh=await scenario(false);
 report.upgrade=await scenario(true);
