@@ -179,7 +179,7 @@
   </main>
   <div hidden>
     <div id="state-checking"><b>…</b><span data-en="Checking this site.">사이트를 확인하고 있습니다.</span></div>
-    <div id="state-saved"><b data-en="Timing allowed">조정 허용됨</b><span data-en="Applies when a new chat loads. Copy your draft before reloading this tab.">다음 새 채팅부터 적용됩니다. 이 탭에 적용하려면 초안을 복사한 뒤 새로고침하세요.</span></div>
+    <div id="state-saved"><b data-en="Timing allowed">조정 허용됨</b><span data-en="This tab uses site timing. Timing changes start on your next new chat. Copy your draft before reloading.">현재 탭은 사이트 기본 저장을 사용합니다. 다음 새 채팅부터 적용됩니다. 지금 적용하려면 초안을 복사한 뒤 새로고침하세요.</span></div>
     <div id="state-ready"><b data-en="APIs detected">API 확인됨</b><span data-en="Start monitoring, then type as usual.">관측을 시작하고 평소처럼 입력하세요.</span></div>
     <div id="state-partial"><b data-en="Limited">일부 제한</b><span data-en="Browser settings may restrict some storage APIs.">브라우저 설정에 따라 일부 API가 보이지 않을 수 있습니다.</span></div>
     <div id="state-blocked"><b data-en="Unavailable">확인 제한</b><span data-en="No storage APIs detected. Check site permissions.">저장소 API가 보이지 않습니다. 사이트 권한을 확인하세요.</span></div>
@@ -220,8 +220,9 @@
     <span id="text-new-rule" data-ko="새 채팅 초안 간격 조정" data-en="New chat draft timing"></span>
     <span id="text-chat-rule" data-ko="기존 대화 초안 간격 조정" data-en="Existing chat draft timing"></span>
     <span id="text-missing-api" data-ko="초안 저장소에 접근할 수 없습니다. 사이트 저장 권한을 확인하세요." data-en="Draft storage unavailable. Check site storage permissions."></span>
+    <span id="text-experiment-consent" data-ko="현재 탭은 사이트 기본 저장을 사용합니다. 사이트 설정에서 자동 최적화 (실험)를 선택하고 초안 규칙을 체크한 뒤 적용하세요." data-en="This tab uses site timing. Choose Adaptive (experimental) in Site settings. Select a draft rule and apply."></span>
     <span id="text-select-rule" data-ko="자동 조정이 꺼져 있습니다. 사이트 설정에서 초안 규칙을 체크하고 적용하세요." data-en="Timing is off. Select a draft rule in Site settings and apply."></span>
-    <span id="text-check-access" data-ko="사이트 권한을 확인한 뒤 다시 시도하세요." data-en="Check site access and retry."></span>
+    <span id="text-check-access" data-ko="확장 프로그램의 사이트 권한을 허용한 뒤 다시 확인하세요." data-en="Restore site access for this extension, then retry."></span>
     <span id="text-resume-site" data-ko="설정에서 이 사이트의 일시 중지를 해제하세요." data-en="Resume this site in settings."></span>
     <span id="text-comparison" data-ko="Web Storage 동일 값 {0} · 비교 {1}회" data-en="Web Storage duplicates {0} / checked {1}"></span>
     <span id="text-details" data-ko="저장소별 상세 내역" data-en="Storage details"></span>
@@ -257,7 +258,7 @@
     <span id="text-db-only" data-ko="대상 초안만 집계" data-en="Target drafts only"></span>
     <span id="text-automatic" data-ko="자동 실행 중입니다. 중지하면 이 탭에만 적용됩니다." data-en="Started automatically. Stopping only affects this page."></span>
     <span id="text-timing" data-ko="자동 최적화 중 · {0}건 대기" data-en="Adjusting · {0} pending"></span>
-    <span id="text-native" data-ko="기본 간격 유지" data-en="Default timing"></span>
+    <span id="text-native" data-ko="사이트 기본 간격 유지" data-en="Default timing"></span>
     <span id="text-confirmed" data-ko="조정 후 저장 확인" data-en="Adjusted · Write confirmed"></span>
     <span id="text-waiting" data-ko="조정 후 저장 미확인" data-en="Adjusted · Write unconfirmed"></span>
     <span id="text-checking" data-ko="대상 저장 확인 중" data-en="Checking target writes"></span>
@@ -274,8 +275,8 @@
     <span id="text-main-document" data-ko="최상위 문서" data-en="Main document"></span>
     <span id="text-incomplete" data-ko="관측 일부 누락 가능" data-en="Monitoring incomplete"></span>
     <span id="text-unchecked" data-ko="동일 값 비교 꺼짐" data-en="Duplicate check off"></span>
-    <span id="text-draft-scope" data-ko="이 페이지에서는 조정 미지원 · Chrome 기본 새 채팅을 열어 주세요." data-en="Timing unavailable on this page. Open a new default chat in Chrome."></span>
-    <span id="text-unsupported" data-ko="조정 미지원 · 이 환경에서는 진단만 사용할 수 있습니다." data-en="Monitoring only in this environment."></span>
+    <span id="text-draft-scope" data-ko="현재 탭은 조정 미지원 · 사이트 기본 저장을 사용합니다. Chrome 기본 새 채팅을 열어 주세요." data-en="This page uses site timing. Open a new default chat in Chrome to adjust timing."></span>
+    <span id="text-unsupported" data-ko="조정 미지원 · 이 환경에서는 진단만 가능합니다. 저장 간격은 사이트가 정합니다." data-en="Monitoring only in this environment. The site controls draft timing."></span>
     <span id="text-unavailable" data-ko="확인 불가" data-en="Unavailable"></span>
     <span id="text-stop-monitoring" data-ko="관측 중지" data-en="Stop monitoring"></span>
     <span id="text-start-monitoring" data-ko="관측 시작" data-en="Start monitoring"></span>
@@ -284,7 +285,8 @@
     <span id="text-site-settings" data-ko="사이트 설정 · " data-en="Site settings · "></span>
     <span id="text-declined" data-ko="권한 요청을 취소했습니다. 기존 설정을 유지합니다." data-en="Access declined. Settings unchanged."></span>
     <span id="text-disabled" data-ko="자동 실행을 해제했습니다." data-en="Automatic monitoring off."></span>
-    <span id="text-nextVisit" data-ko="다음 방문부터 적용합니다." data-en="Applies on your next visit."></span>
+    <span id="text-settings-saved" data-ko="설정을 저장했습니다." data-en="Settings saved."></span>
+    <span id="text-nextVisit" data-ko="현재 탭은 사이트 기본 저장을 사용합니다. 자동 조정은 다음 새 채팅부터 적용됩니다." data-en="This tab uses site timing. Timing changes start on your next new chat."></span>
     <span id="text-saveError" data-ko="적용하지 못했습니다. 사이트 권한을 확인한 뒤 다시 시도하세요." data-en="Could not save. Check site permissions and retry."></span>
     <span id="text-stopped" data-ko="종료" data-en="Stopped"></span>
     <span id="text-retry" data-ko="다시 확인" data-en="Retry"></span>

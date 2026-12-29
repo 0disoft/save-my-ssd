@@ -41,6 +41,8 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     while(document.querySelector('#mode').disabled)await new Promise(r=>setTimeout(r,30));
   `);
   assert.match(allowed,/조정 허용됨/);
+  assert.match(allowed,/사이트 기본 저장.*다음 새 채팅부터/);
+  assert.doesNotMatch(allowed,/자동 최적화 .실험/);
   assert.doesNotMatch(allowed,/관측을 시작하고 평소처럼|최적화 중/);
   await evaluatePopup(`
     if(document.querySelector('#quick').offsetWidth ||
@@ -226,6 +228,16 @@ test('unaltered archive has no automatic access before consent',async t=>{
   await evaluatePopup('');
   await evaluatePopup(`if((await chrome.permissions.getAll()).origins.length)throw Error('Unexpected grant')`);
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
+  const missing = await evaluatePopup(`
+    const rule=document.querySelector('#grants input');
+    if(!rule || rule.checked || !rule.value.includes('gemini-preview'))throw Error('Wrong preview grant');
+    await chrome.storage.local.set({'auto:https://gemini.google.com':{
+      monitoring:'adaptive',timing:2,grants:[rule.value]
+    }});
+    document.querySelector('#retry').click();
+  `);
+  assert.match(missing,/사이트 권한/);
+  assert.doesNotMatch(missing,/조정 허용됨|자동 최적화 중|자동 최적화 .실험/);
 });
 
 test('new chat comparison refuses existing drafts and cleans up its own text',async t=>{
@@ -418,4 +430,12 @@ test('preview worker, popup and options share the same site and completed daily 
   assert.equal(row.detail.completed,1);
   assert.equal(row.detail.localStorage,1);
   assert.equal(row.insight.detailedCalls,1);
+});
+
+test('Draft Preview exposes only trial grants for both new chat routes',async()=>{
+  const {packageRoutes} = await import('../scripts/review-matrix.mjs');
+  const catalog = await import('../.generated/preview-chrome-catalog.js');
+  const routes = packageRoutes('draft-preview',catalog);
+  assert.deepEqual(routes.filter(r=>r.channel==='preview').map(r=>r.policy).sort(),['chat-preview','gemini-preview']);
+  assert.ok(routes.every(r=>r.channel==='preview'||r.channel==='diagnostic'));
 });

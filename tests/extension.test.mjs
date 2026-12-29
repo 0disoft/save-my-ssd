@@ -106,6 +106,7 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   await page.locator('#retry').click();
   await page.locator('[data-state="ready"]').waitFor();
   assert.equal(await page.locator('#site').innerText(), 'Claude');
+  assert.match(await page.locator('#pilot-status').innerText(), /진단만 가능합니다/);
   assert.equal(await page.locator('dd[data-ok="true"]').count(), 3);
   await page.locator('#policy-title').click();
   await page.locator('#mode').selectOption('diagnose');
@@ -137,6 +138,16 @@ test('Firefox built popup handles denial and retry with a mocked extension bridg
   assert.doesNotMatch(await page.locator('#metrics').innerText(), /original|draft|secret/);
   await page.locator('#toggle').click();
   await page.locator('[data-state="stopped"]').waitFor();
+  for (const url of ['https://chatgpt.com/', 'https://gemini.google.com/app']) {
+    await page.goto(new URL('/popup.html',url).href);
+    await page.locator('[data-state="denied"]').waitFor();
+    await page.evaluate(url => { window.tab.url = url; }, url);
+    await page.locator('#retry').click();
+    await page.locator('[data-state="ready"]').waitFor();
+    assert.match(await page.locator('#pilot-status').innerText(), /진단만 가능합니다/);
+    assert.equal(await page.locator('#grants input').count(), 0);
+    assert.equal(await page.locator('#quick').isVisible(), false);
+  }
   const before = await page.evaluate(() => window.calls);
   await page.evaluate(() => { window.tab.url = 'about:config'; });
   await page.locator('#retry').click();
@@ -178,6 +189,7 @@ test('built Chromium pilot is opt-in and stops the native scheduling experiment'
   `);
   const disabled = await evaluatePopup("document.querySelector('#disable').click()");
   assert.match(disabled, /안전 모드/);
+  assert.match(disabled, /저장 간격은 사이트가 정합니다/);
   assert.match(disabled, /중단/);
   assert.doesNotMatch(disabled, /조정 중/);
   assert.match(disabled, /직접 간격 조정을 해제/);
@@ -915,6 +927,11 @@ test('timing notices distinguish next visit, live state and recovery actions', (
     ['unsupported',false,false,null,'unsupported'],
     ['draft-scope',false,false,null,'draft-scope'],
     ['select-rule',false,false,null,'select-rule'],
+    ['experiment-consent',false,false,null,'experiment-consent'],
+    ['experiment-consent',false,false,active,undefined],
+    ['experiment-consent',false,false,paused,undefined],
+    ['experiment-consent',true,false,null,'locked'],
+    ['experiment-consent',false,true,null,'missing-api'],
     ['saved',false,false,null,undefined],
     ['saved',false,false,{running:true,pilot:{state:'off'}},'nextVisit'],
     ['saved',false,false,active,undefined],

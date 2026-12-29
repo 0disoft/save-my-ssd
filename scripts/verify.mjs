@@ -28,6 +28,7 @@ try {
   const first = previewReport();
   npm('run','test:preview'); // rebuild and exercise the second archive
   const second = previewReport();
+  npm('run','review:packages');
   assert.deepEqual(second.entries,first.entries,'Preview file content changed between builds');
   assert.equal(second.sha256,first.sha256,'Preview ZIP changed between builds');
   execFileSync(process.execPath,['--experimental-strip-types','--test','tests/draft-review.test.mjs'],{cwd,stdio:'inherit'});

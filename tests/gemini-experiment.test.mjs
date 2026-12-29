@@ -41,7 +41,10 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
     await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<div role="textbox" contenteditable="true"></div>'}));
     await p.goto(origin+'/app?hl=ko');
   });
-  await evaluatePopup('');
+  const initial = await evaluatePopup('');
+  assert.match(initial,/사이트 기본 저장/);
+  assert.match(initial,/자동 최적화 .실험.*초안 규칙을 체크/);
+  assert.doesNotMatch(initial,/관측을 시작하고 평소처럼|조정 허용됨/);
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
   await evaluatePopup(`
     const q=s=>document.querySelector(s),mode=q('#mode'),rule=q('#grants input');
@@ -59,6 +62,10 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
     while(mode.disabled)await new Promise(r=>setTimeout(r,30));
     if(q('#revoke').hidden)throw Error('not saved');
   `);
+  const saved = await evaluatePopup('');
+  assert.match(saved,/조정 허용됨/);
+  assert.match(saved,/다음 새 채팅부터/);
+  assert.doesNotMatch(saved,/초안 규칙을 체크|자동 최적화 중/);
   const snapshot=()=>page.evaluate(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot);
   const visit=async route=>{
     await page.goto(origin+route);
@@ -68,7 +75,13 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
   assert.equal((await snapshot()).targetOnly,true);
   await page.evaluate(()=>localStorage.setItem('gemini_chat_drafts_1','x'.repeat(8192)));
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.state==='active',null,{timeout:3000});
+  const live = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.doesNotMatch(live,/초안 규칙을 체크|다음 새 채팅부터/);
+  assert.match(live,/사이트 기본 간격 유지/);
   await visit('/app/1234567890abcdef');
+  const thread = await evaluatePopup("document.querySelector('#retry').click()");
+  assert.match(thread,/조정 미지원/);
+  assert.doesNotMatch(thread,/초안 규칙을 체크|조정 허용됨/);
   assert.equal((await snapshot()).state,'off');
   await evaluatePopup(`
     const button=document.querySelector('#revoke');
@@ -78,6 +91,7 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
   `);
   await visit('/app');
   assert.equal((await snapshot()).state,'off');
+  assert.match(await evaluatePopup("document.querySelector('#retry').click()"),/초안 규칙을 체크/);
 });
 
 for (const language of ['ko','en']) {

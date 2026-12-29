@@ -5,7 +5,7 @@ import {hash,pkg} from '../scripts/sources.mjs';
 import {buildId,signatureId} from '../scripts/build-selection.mjs';
 import {fingerprint} from '../scripts/policies.mjs';
 import {report,transitions} from '../scripts/trials.mjs';
-import {evidenceTable} from '../scripts/review-matrix.mjs';
+import {evidenceTable,packageRoutes} from '../scripts/review-matrix.mjs';
 import {assess,indexEvidence,nextTrials,copyRun,installedPlan} from '../scripts/evidence.mjs';
 
 test('deployment rejects preview leakage and duplicate origins',()=>{
@@ -98,4 +98,22 @@ test('installed cadence reports bind one ZIP and build, never grant approval',()
   assert.ok(assess(b,row,archive).missing.includes('normal-storage'));
   assert.ok(schedule(row).blocked.includes('normal-storage'));
   assert.deepEqual(schedule(row).runs,[]);
+});
+
+test('packaged routes distinguish stable, experimental and diagnostic without importing trial consent',async()=>{
+  const chrome = await import('../.generated/chrome-catalog.js');
+  const firefox = await import('../.generated/firefox-catalog.js');
+  const routes = packageRoutes('chrome',chrome);
+  assert.deepEqual(routes.filter(r=>r.channel==='stable').map(r=>r.policy),['draft-pilot']);
+  const gemini = routes.find(r=>r.url==='https://gemini.google.com/app');
+  assert.equal(gemini.channel,'experimental');
+  assert.equal(gemini.policy,'gemini-experiment');
+  const trial = previewCatalog.bindings.find(b=>b.policy.url===gemini.url);
+  assert.notEqual(gemini.approval,grant(trial.policy));
+  assert.ok(packageRoutes('firefox',firefox).every(r=>r.channel==='diagnostic' && r.approval===null));
+  for (const change of [{approval:grant(trial.policy)},{experimental:false},{enabled:false}]) {
+    const policies = chrome.policies.map(p=>p.url===gemini.url ? {...p,...change} : p);
+    assert.throws(()=>packageRoutes('chrome',{...chrome,policies}),/chrome/);
+  }
+  assert.throws(()=>packageRoutes('chrome',firefox),/catalog size/);
 });

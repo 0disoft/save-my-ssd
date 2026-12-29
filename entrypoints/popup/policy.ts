@@ -1,3 +1,4 @@
+import { hasExperiment } from '../../core/catalog';
 import { id } from '../../ui/dom';
 import { available, blockKey, grant } from '../../core/registry';
 import { grantControls } from '../../ui/grants';
@@ -93,7 +94,7 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
         }
         if (saved !== true) throw Error();
         applied = true;
-        feedback.textContent = desired === 'off' ? labelText('disabled') : labelText('nextVisit');
+        feedback.textContent = desired === 'off' ? labelText('disabled') : labelText('settings-saved');
         await refresh();
       } catch {
         feedback.textContent = labelText('saveError');
@@ -105,9 +106,12 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     };
     if (paused) return 'resume-site';
     if (!approval) return rules.length ? 'draft-scope' : 'unsupported';
-    if (!selected().includes(approval)) return adaptive ? 'select-rule' : undefined;
+    if (!selected().includes(approval)) {
+      if (hasExperiment && rules.some(p => p.experimental && grant(p) === approval)) return 'experiment-consent';
+      return adaptive ? 'select-rule' : undefined;
+    }
     if (!await browser.permissions.contains({ origins: [site.pattern] })) return 'check-access';
-    if (feedback.textContent === labelText('nextVisit')) feedback.textContent = '';
+    if (feedback.textContent === labelText('settings-saved')) feedback.textContent = '';
     return 'saved';
   } catch {
     panel.hidden = true;

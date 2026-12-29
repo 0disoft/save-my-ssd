@@ -9,7 +9,7 @@ export function timingLabel({ running, intact, pilot }: Pick<Snapshot, 'running'
   return pilot.confirmed ? 'confirmed' : 'waiting';
 }
 
-type Selection = 'select-rule' | 'saved' | 'check-access' | 'resume-site' | 'draft-scope' | 'unsupported' | false | undefined;
+type Selection = 'experiment-consent' | 'select-rule' | 'saved' | 'check-access' | 'resume-site' | 'draft-scope' | 'unsupported' | false | undefined;
 
 // A manual session can be active even when no automatic grant is saved.
 // The live phase and safety reason already have dedicated, visible fields.
@@ -19,8 +19,7 @@ export function timingNotice(selection: Selection, locked: boolean, missingApi: 
   if (selection === 'resume-site' || selection === 'check-access') return selection;
   if (stats?.pilot.reason) return;
   if (missingApi) return 'missing-api';
-  if (selection !== 'saved' && selection !== 'select-rule') return selection || undefined;
   if (stats?.running && stats.pilot.state !== 'off') return;
-  if (selection !== 'saved') return selection;
-  if (stats) return 'nextVisit';
+  if (selection === 'saved') return stats ? 'nextVisit' : undefined;
+  return selection || undefined;
 }
