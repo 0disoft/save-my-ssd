@@ -247,8 +247,14 @@ func run() error {
 	regular := flag.Bool("regular", false, "use installed Google Chrome (one manual registration)")
 	noOpen := flag.Bool("no-open", false, "do not open browser windows after setup")
 	unschedule := flag.Bool("stop", false, "remove update schedule and shortcuts")
+	repair := flag.Bool("repair-schedule", false, "check the opted-in update schedule")
+	enable := flag.Bool("enable-repair", false, "enable periodic update schedule checks")
+	disable := flag.Bool("disable-repair", false, "stop schedule checks without stopping updates")
 	open := flag.String("open", "", "open chrome or firefox")
 	flag.Parse()
+	if (*enable || *disable || *repair) && (*open != "" || *auto || *unschedule || *enable && *disable || *repair && (*enable || *disable)) {
+		return errors.New("use only one schedule action, optionally with -isolated")
+	}
 	if *printVersion {
 		fmt.Println(buildTag)
 		return nil
@@ -276,7 +282,10 @@ func run() error {
 		// Never unlink the file: contenders must all lock the same object.
 		defer lock.Close()
 	}
-	if *unschedule {
+	if *unschedule || *disable {
+		if err := disableRepair(root, exe, *iso); err != nil || *disable {
+			return err
+		}
 		return integrate(root, exe, *iso, true)
 	}
 	settings := filepath.Join(root, "settings.json")
@@ -285,8 +294,11 @@ func run() error {
 		if err = json.Unmarshal(b, &c); err != nil {
 			return err
 		}
-	} else if *auto || *open != "" {
+	} else if *auto || *open != "" || *enable || *repair {
 		return err
+	}
+	if *enable || *repair {
+		return checkSchedule(root, exe, *iso, *enable)
 	}
 	if *open != "" {
 		if err = prepareRuntime(root); err != nil {

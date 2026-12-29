@@ -61,13 +61,33 @@ func busy(bin, profile string) bool {
 	return false
 }
 func integrate(root, exe string, iso, remove bool) error {
+	action := installUpdates
+	if remove {
+		action = removeUpdates
+	}
+	return schedule(root, exe, iso, action)
+}
+
+func schedule(root, exe string, iso bool, action scheduleAction) error {
 	name := "save-my-ssd"
 	title := "Save My SSD"
 	if iso {
 		name += "-isolated"
 		title += " (Isolated)"
 	}
-	home, _ := os.UserHomeDir()
+	checker := action == enableChecks || action == disableChecks
+	remove := action == removeUpdates || action == disableChecks
+	arg, first, description := "-update", "OnStartupSec=2min", "Save My SSD update"
+	if checker {
+		name += "-schedule-check"
+		arg, first, description = "-repair-schedule", "OnActiveSec=1min", "Save My SSD schedule check"
+	} else if action == checkUpdates {
+		first = "OnActiveSec=2min"
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
 	unit := filepath.Join(home, ".config", "systemd", "user")
 	apps := filepath.Join(home, ".local", "share", "applications")
 	for _, d := range []string{unit, apps} {
@@ -80,7 +100,14 @@ func integrate(root, exe string, iso, remove bool) error {
 		c.Stderr = os.Stderr
 		return c.Run()
 	}
-	if remove {
+	timer := filepath.Join(unit, name+".timer")
+	service := filepath.Join(unit, name+".service")
+	if action == checkUpdates && exists(timer) && exists(service) &&
+		system("is-enabled", "--quiet", name+".timer") == nil &&
+		system("is-active", "--quiet", name+".timer") == nil {
+		return nil
+	}
+	if remove && (exists(timer) || exists(filepath.Join(unit, "timers.target.wants", name+".timer"))) {
 		if err := system("disable", "--now", name+".timer"); err != nil {
 			return err
 		}
@@ -93,18 +120,23 @@ func integrate(root, exe string, iso, remove bool) error {
 			}
 			return err
 		}
-		return os.WriteFile(p, []byte(body), 0644)
+		if info, err := os.Lstat(p); err == nil && !info.Mode().IsRegular() {
+			return fmt.Errorf("not replacing linked or masked unit: %s", p)
+		}
+		return replaceFile(p, []byte(body), 0644)
 	}
 	cmd := fmt.Sprintf("%q %s", strings.ReplaceAll(exe, "%", "%%"), flags(iso))
-	for _, b := range []string{"chrome", "firefox"} {
-		if err := put(filepath.Join(apps, name+"-"+b+".desktop"), "[Desktop Entry]\nType=Application\nName="+title+" - "+b+"\nExec="+cmd+" -open "+b+"\nTerminal=false\n"); err != nil {
-			return err
+	if action == installUpdates || action == removeUpdates {
+		for _, b := range []string{"chrome", "firefox"} {
+			if err := put(filepath.Join(apps, name+"-"+b+".desktop"), "[Desktop Entry]\nType=Application\nName="+title+" - "+b+"\nExec="+cmd+" -open "+b+"\nTerminal=false\n"); err != nil {
+				return err
+			}
 		}
 	}
-	if err := put(filepath.Join(unit, name+".service"), "[Unit]\nDescription=Save My SSD update\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart="+cmd+" -update\n"); err != nil {
+	if err := put(service, "[Unit]\nDescription="+description+"\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart="+cmd+" "+arg+"\n"); err != nil {
 		return err
 	}
-	if err := put(filepath.Join(unit, name+".timer"), "[Unit]\nDescription=Check Save My SSD releases\n[Timer]\nOnStartupSec=2min\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n"); err != nil {
+	if err := put(timer, "[Unit]\nDescription="+description+" timer\n[Timer]\n"+first+"\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n"); err != nil {
 		return err
 	}
 	if err := system("daemon-reload"); err != nil {

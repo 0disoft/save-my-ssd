@@ -183,6 +183,34 @@ Save My SSD는 GPL-3.0-only로 배포합니다. 확장과 DSH 패키지는 라�
 `-version`으로 설치기 버전을 확인할 수 있습니다. 교체 전후 버전을 검사하고 교체 후
 검사 실패 시 같은 디렉터리의 `.previous` 백업으로 복구합니다.
 
+### 자동 업데이트 예약 복구 (선택)
+
+이 기능을 지원하는 설치본에서 **설치된 실행 파일**로 한 번 켭니다. 기본 설치는
+`-isolated`를 빼고 경로에서 `-isolated`도 제거합니다.
+
+Windows PowerShell
+
+```powershell
+& "$env:LOCALAPPDATA\SaveMySSD\Public-isolated\save-my-ssd.exe" -isolated -enable-repair
+```
+
+Linux
+
+```sh
+~/.local/share/save-my-ssd-isolated/save-my-ssd -isolated -enable-repair
+```
+
+Windows 작업 스케줄러의 `SaveMySSD-Public-Isolated-ScheduleCheck`와 Linux 사용자
+타이머 `save-my-ssd-isolated-schedule-check.timer`는 업데이트 예약과 별도로 동작합니다.
+켜는 즉시 한 번, 이후 약 30분마다 해당 설치본의 업데이트 예약을 확인합니다.
+삭제되거나 비활성화된 업데이트 예약을 복구하며, 정상인 예약과 바로가기는 변경하지 않습니다.
+Windows는 사용자 로그인, Linux는 사용자 systemd 세션이 필요합니다. WSL이 종료된 동안에는
+실행되지 않습니다. 점검 작업도 제거됐거나 비활성화됐다면 위 명령을 다시 실행하세요.
+
+업데이트를 의도적으로 끄려면 같은 명령의 `-enable-repair`를 `-stop`으로 바꾸세요.
+두 예약과 바로가기를 삭제합니다. 복구만 끄려면 `-disable-repair`를 사용합니다.
+기존 설치본의 `-update` 실행만으로는 복구에 동의한 것으로 처리하지 않습니다.
+
 `tools/desktop/sign-checksums.sh`는 GitHub Actions 비밀값 `DESKTOP_ED25519_KEY`
 (PKCS#8 DER의 Base64)로 태그와 배포 파일 해시를 서명합니다. 설치기는 GitHub의
 SHA-256과 `selfupdate.go`에 고정된 공개 키로 검증합니다. 키를 교체하려면 기존 키로

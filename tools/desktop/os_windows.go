@@ -65,16 +65,40 @@ func busy(bin, profile string) bool {
 	return powershell(`$running=Get-CimInstance Win32_Process -Filter ("Name='"+$env:SMS_NAME+"'") | Where-Object {$_.ExecutablePath -eq $env:SMS_BIN -or ($_.CommandLine -and $_.CommandLine.Contains($env:SMS_PROFILE))};if($running){exit 1}`, "SMS_BIN="+bin, "SMS_NAME="+filepath.Base(bin), "SMS_PROFILE="+profile) != nil
 }
 func integrate(root, exe string, iso, remove bool) error {
+	action := installUpdates
+	if remove {
+		action = removeUpdates
+	}
+	return schedule(root, exe, iso, action)
+}
+
+func schedule(root, exe string, iso bool, action scheduleAction) error {
 	name := "SaveMySSD-Public"
 	if iso {
 		name += "-Isolated"
 	}
 	return powershell(`$name=$env:SMS_NAME
+ $mode=$env:SMS_MODE
+ $argsText=($env:SMS_FLAGS+' -update').Trim()
+ $delay=30
+ if($mode -in 'enable','disable'){
+  $name+='-ScheduleCheck'
+  $argsText=($env:SMS_FLAGS+' -repair-schedule').Trim()
+ }
+ if($mode -in 'enable','check'){$delay=1}
+ if($mode -in 'check','enable','disable'){
+  $task=Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $name
+  if($task){
+   if($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $env:SMS_BIN -or $task.Actions[0].Arguments.Trim() -ne $argsText){throw 'Unexpected task action'}
+   if($mode -eq 'check' -and $task.Settings.Enabled -and $task.Triggers.Count -eq 2 -and !($task.Triggers | Where-Object { !$_.Enabled })){return}
+  }elseif($mode -eq 'disable'){return}
+ }
+ if($mode -in 'install','remove'){
  $desktop=[Environment]::GetFolderPath('DesktopDirectory')
  $suffix=if($name.EndsWith('-Isolated')){' (Isolated)'}else{''}
  foreach($browser in 'Chrome','Firefox'){
   $path=Join-Path $desktop ("Save My SSD - "+$browser+$suffix+".lnk")
-  if($env:SMS_REMOVE -eq 'true'){
+  if($mode -eq 'remove'){
    if(Test-Path -LiteralPath $path){$l=(New-Object -ComObject WScript.Shell).CreateShortcut($path);if($l.TargetPath -eq $env:SMS_BIN){Remove-Item -LiteralPath $path}}
   }else{
    $l=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
@@ -84,17 +108,21 @@ func integrate(root, exe string, iso, remove bool) error {
    $l.Save()
   }
  }
- if($env:SMS_REMOVE -eq 'true'){
-  Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+ }
+ if($mode -in 'remove','disable'){
+  if(Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $name){
+   Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false
+  }
  }else{
   $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-  $action=New-ScheduledTaskAction -Execute $env:SMS_BIN -Argument ($env:SMS_FLAGS+' -update') -WorkingDirectory $env:SMS_ROOT
-  $clock=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(30) -RepetitionInterval (New-TimeSpan -Minutes 30)
+  $action=New-ScheduledTaskAction -Execute $env:SMS_BIN -Argument $argsText -WorkingDirectory $env:SMS_ROOT
+  $clock=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($delay) -RepetitionInterval (New-TimeSpan -Minutes 30)
   $login=New-ScheduledTaskTrigger -AtLogOn -User $user
+  if($mode -eq 'enable'){$login.Delay='PT2M'}
   $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
   $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
   Register-ScheduledTask -TaskName $name -Action $action -Trigger @($clock,$login) -Settings $settings -Principal $principal -Force | Out-Null
- }`, "SMS_ROOT="+root, "SMS_BIN="+exe, "SMS_NAME="+name, "SMS_FLAGS="+flags(iso), "SMS_REMOVE="+fmt.Sprint(remove))
+ }`, "SMS_ROOT="+root, "SMS_BIN="+exe, "SMS_NAME="+name, "SMS_FLAGS="+flags(iso), "SMS_MODE="+string(action))
 }
 
 func prepareRuntime(root string) error { return nil }
