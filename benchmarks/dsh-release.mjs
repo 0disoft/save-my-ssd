@@ -1,5 +1,5 @@
 import { matrix, validateMatrix } from "./dsh-matrix.mjs";
-import { archives as names, archiveKinds } from "./dsh-artifacts.mjs";
+import { archives as names, archiveKinds, releaseDir as target, releaseReport } from "./dsh-artifacts.mjs";
 import assert from "node:assert/strict";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import {
@@ -13,7 +13,7 @@ import {
   rmSync,
 } from "node:fs";
 import { join } from "node:path";
-import { base, hash, pkg } from "../scripts/sources.mjs";
+import { hash, pkg } from "../scripts/sources.mjs";
 
 const sizes = [1024, 10240, 102400, 1048576];
 const modes = ["normal", "rapid", "mixed"];
@@ -155,7 +155,14 @@ function measurePair(kind, control, active, digest) {
   };
 }
 
-const target = join(".output", "dsh-release", base);
+const reportName = "report.json";
+const stagedReport = join(target, reportName);
+
+function invalidateReports() {
+  rmSync(stagedReport, { force: true });
+  rmSync(releaseReport, { force: true });
+}
+
 export function aggregate(kind, runs) {
   assert.equal(runs.length, 3);
   const first = runs[0];
@@ -216,8 +223,7 @@ export function validateResult(kind, result, candidate, version) {
 
 export async function repeat(kind, run, files = filesForRun()) {
   mkdirSync(target, { recursive: true });
-  rmSync(join(target, "report.json"), { force: true });
-  rmSync(join(target, base + "-dsh.json"), { force: true });
+  invalidateReports();
   const dir = folder(files, process.platform, kind);
   mkdirSync(dir, { recursive:true });
   const pointer = join(dir, "current.json");
@@ -306,8 +312,7 @@ export async function repeat(kind, run, files = filesForRun()) {
 }
 export async function verifyDsh(run) {
   mkdirSync(target, { recursive: true });
-  rmSync(join(target, "report.json"), { force: true });
-  rmSync(join(target, base + "-dsh.json"), { force: true });
+  invalidateReports();
   const files = filesForRun();
   for (const kind of archiveKinds) await repeat(kind, run, files);
   stageMeasured();
@@ -378,8 +383,7 @@ export function stageMeasured(primary = process.platform) {
   const files = filesForRun(), candidate = candidateId(files), environments = {};
   let version;
   assert.ok(["linux", "win32"].includes(primary));
-  rmSync(join(target, "report.json"), { force: true });
-  rmSync(join(target, base + "-dsh.json"), { force: true });
+  invalidateReports();
   for (const platform of ["win32", "linux"]) {
     const results = {};
     for (const kind of archiveKinds) {
@@ -426,7 +430,6 @@ if (import.meta.main) {
   } else stageMeasured();
 }
 function stageDsh(summary) {
-  const report = join(target, "report.json");
   assert.equal(summary.version, pkg.version);
   for (const result of Object.values(summary.results))
     assert.equal(result.version, summary.results.web.version);
@@ -442,14 +445,14 @@ function stageDsh(summary) {
       writeFileSync(join(staging, name), data);
     }
     writeFileSync(
-      join(staging, "report.json"),
+      join(staging, reportName),
       JSON.stringify(summary, null, 2) + "\n",
     );
-    for (const name of [...Object.values(names), "report.json"])
+    for (const name of [...Object.values(names), reportName])
       renameSync(join(staging, name), join(target, name));
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  writeFileSync(join(target, base + "-dsh.json"), readFileSync(report));
-  console.log("DSH release verification passed", report);
+  writeFileSync(releaseReport, readFileSync(stagedReport));
+  console.log("DSH release verification passed", stagedReport);
 }

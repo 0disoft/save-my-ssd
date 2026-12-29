@@ -7,14 +7,13 @@ import { hash, pkg } from "../scripts/sources.mjs";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
-import { archives } from "./dsh-artifacts.mjs";
+import { archives, releaseReport } from "./dsh-artifacts.mjs";
 const name = archives.desktop;
 const dir = resolve(process.argv[2] ?? ".output");
 const tgz = join(dir, name);
 const digest = hash(readFileSync(tgz));
 if (process.argv[2]) {
-  const candidate = readFileSync(join(".output", "dsh-release", "save-my-ssd-" + pkg.version,
-    "save-my-ssd-" + pkg.version + "-dsh.json"), "utf8");
+  const candidate = readFileSync(releaseReport, "utf8");
   assert.deepEqual(JSON.parse(candidate).files.desktop, { name, sha256: digest },
     "Downloaded plugin differs from measured candidate");
   const lines = readFileSync(join(dir, "DSH-SHA256SUMS"), "utf8")
