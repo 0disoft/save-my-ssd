@@ -158,14 +158,8 @@ def companion_results(report, selected, supported, candidate):
     return next(iter(checked.values())) if len(others) == 1 else checked
 
 
-def prepare(tag, source, out):
-    require(re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+",tag), "tag")
-    version = tag[1:]
-    base = "save-my-ssd-" + version
-    name = "0disoft-dsh-save-my-ssd-" + version + ".tgz"
-    report = json.loads((source / (base+"-dsh.json")).read_text(), object_pairs_hook=unique_object)
-    require(report.get("schema") in (2, 3) and report["version"] == version, "report schema/version")
-    with tarfile.open(source / name, "r:gz") as tar:
+def check_plugin(path, version):
+    with tarfile.open(path, "r:gz") as tar:
         entries = tar.getmembers()
         expected = {"package/"+s for s in ("LICENSE","NOTICE.txt","index.js","client.js","cordis.patch.yml","package.json")}
         require(len(entries)==len(expected) and all(e.isfile() for e in entries)
@@ -178,13 +172,22 @@ def prepare(tag, source, out):
         require(supported == policy["supported"], "unreviewed DSH plugin versions")
     else:
         require(set(supported).issubset(POLICIES[0]["supported"]), "unknown historical DSH version")
+    return supported
+
+
+def check_artifacts(report, archives):
     hashes = {}
-    for kind,file in (("web",base+"-chrome.zip"),("firefox",base+"-firefox.zip"),("desktop",name)):
-        hashes[file] = digest((out if kind=="web" else source)/file)
-        require(report["files"][kind]=={"name":file,"sha256":hashes[file]}, "measurement hash "+kind)
-    require(set(report["files"]) == {"web","firefox","desktop"}, "unexpected artifact")
-    candidate = hashlib.sha256(":".join(report["files"][k]["sha256"] for k in ("web","firefox","desktop")).encode()).hexdigest()
+    for kind, path in archives.items():
+        hashes[path.name] = digest(path)
+        require(report["files"][kind] == {"name": path.name, "sha256": hashes[path.name]},
+                "measurement hash " + kind)
+    require(set(report["files"]) == set(archives), "unexpected artifact")
+    candidate = hashlib.sha256(":".join(hashes.values()).encode()).hexdigest()
     require(report.get("candidate") == candidate, "artifact set mismatch")
+    return hashes, candidate
+
+
+def check_measurements(report, supported, candidate):
     require(report["platform"] in ("win32","linux"), "platform")
     require(report["results"] == report["environments"][report["platform"]], "conflicting primary results")
     systems = {osname:{k:"unverified" for k in ("web","desktop","firefox")} for osname in ("win32","linux","darwin")}
@@ -199,6 +202,25 @@ def prepare(tag, source, out):
     require(all(isinstance(r,dict) for r in primary.values()) and
             len({r["version"] for r in primary.values()})==1, "incomplete primary measurements")
     companion = companion_results(report, selected, supported, candidate)
+    return systems, companion
+
+
+def prepare(tag, source, out):
+    require(re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+",tag), "tag")
+    version = tag[1:]
+    base = "save-my-ssd-" + version
+    name = "0disoft-dsh-save-my-ssd-" + version + ".tgz"
+    report = json.loads((source / (base+"-dsh.json")).read_text(), object_pairs_hook=unique_object)
+    require(report.get("schema") in (2, 3) and report["version"] == version, "report schema/version")
+    # Archive order is part of candidateId in benchmarks/dsh-release.mjs.
+    archives = {
+        "web": out / (base + "-chrome.zip"),
+        "firefox": source / (base + "-firefox.zip"),
+        "desktop": source / name,
+    }
+    supported = check_plugin(archives["desktop"], version)
+    hashes, candidate = check_artifacts(report, archives)
+    systems, companion = check_measurements(report, supported, candidate)
     xpi = out / (base+"-firefox.xpi")
     check_xpi(xpi,version)
     hashes[xpi.name]=digest(xpi)
@@ -207,7 +229,7 @@ def prepare(tag, source, out):
     if companion:
         table["companion" if report["schema"] == 2 else "companions"] = companion
     (out / (base+"-compatibility.json")).write_text(json.dumps(table,indent=2)+"\n")
-    shutil.copyfile(source / name,out / name)
+    shutil.copyfile(archives["desktop"], out / name)
 
 
 if __name__=="__main__":
