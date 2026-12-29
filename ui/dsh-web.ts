@@ -97,8 +97,9 @@ export default async function init() {
             button.onclick = () => void update(stopped === "off" ? "start" : "stop");
           } else await update("info");
         } catch {
-          if (saved) await update("info");
-          message(stopped === "off" ? "permission" : stopped);
+          const recorded = await update("info");
+          if (stopped !== "off") message(stopped);
+          else if (saved || recorded === false) message("permission");
         } finally {
           button.disabled = remember.disabled = false;
         }
@@ -118,6 +119,7 @@ export default async function init() {
       );
       button.onclick = () => void update(state === "off" ? "start" : "stop");
       button.disabled = remember.disabled = false;
+      return warning.hidden ? saved : undefined;
     } catch {
       if (panel.hidden) return;
       panel.dataset.state = "failed";
