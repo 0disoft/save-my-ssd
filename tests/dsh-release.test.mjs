@@ -1,7 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { candidateOptions, matrix, validateMatrix } from "../benchmarks/dsh-matrix.mjs";
 import { compare } from "../benchmarks/dsh-release.mjs";
+
+test("candidate review isolates new assets and keeps known version pins", () => {
+  assert.equal(candidateOptions([]).version, matrix.primary);
+  const version = "0.5.0-test.1", asset = "/assets/index-mock.js";
+  assert.deepEqual(candidateOptions(["web", "--version", version, "--asset", asset]),
+    { version, asset, requested: ["web"] });
+  assert.throws(() => candidateOptions(["--version", version]), /asset/);
+  assert.throws(() => candidateOptions(["--asset", asset]), /mismatch/);
+  assert.throws(() => candidateOptions(["--version", version, "--asset", "../index.js"]));
+  assert.throws(() => validateMatrix({...matrix, required: [...matrix.required, matrix.primary]}));
+  assert.throws(() => validateMatrix({...matrix, required: [...matrix.required, version]}));
+});
 
 const digest = "a".repeat(64);
 function sample(installed) {
@@ -73,6 +86,7 @@ test("DSH release rejects mismatches, missing evidence, changed builds and alter
 });
 import {
   repeat,
+  scanMeasurements,
   stageMeasured,
   verifyDsh,
   validateResult,
@@ -219,7 +233,7 @@ test("only a complete run stages all three measured archives and a success repor
           continue;
         }
         const current = join(rootDir, platform, kind);
-        for (const version of ["0.4.0-alpha.1", "0.4.0-rc.1"]) {
+        for (const version of ["0.3.0-rc.4", "0.4.0-alpha.1", "0.4.0-rc.1"]) {
           const { engine, runs, median } = structuredClone(data.results[kind]);
           for (const pair of runs) pair.version = version;
           mkdirSync(join(current, version), { recursive: true });
@@ -234,6 +248,31 @@ test("only a complete run stages all three measured archives and a success repor
     const both = JSON.parse(readFileSync(report));
     assert.equal(both.environments.linux.web.version, "0.4.0-rc.1");
     assert.equal(both.companion.win32.firefox.version, "0.4.0-alpha.1");
+    // Promote a compatibility-only build in the fixture, without changing the release policy.
+    const third = "0.3.0-rc.4";
+    const scan = () => scanMeasurements(data.files, { ...matrix, required: [...matrix.required, third] });
+    const complete = scan();
+    assert.deepEqual(complete.missing, []);
+    assert.equal(complete.fields.schema, 3);
+    assert.deepEqual(complete.environments, both.environments);
+    assert.deepEqual(complete.fields.companions["0.4.0-alpha.1"], both.companion);
+    assert.equal(complete.fields.companions[third].linux.web.version, third);
+    const path = join(rootDir, "linux", "web", third);
+    const original = readFileSync(join(path, "160.json"));
+    writeFileSync(join(path, "161.json"), original);
+    assert.match(scan().missing[0].reason, /ambiguous/);
+    rmSync(join(path, "160.json"));
+    assert.match(scan().missing[0].reason, /engine mismatch/);
+    rmSync(join(path, "161.json"));
+    assert.deepEqual(scan().missing.map(({ version, platform, kind }) => [version, platform, kind]),
+      [[third, "linux", "web"]]);
+    writeFileSync(join(path, "160.json"), JSON.stringify({ ...JSON.parse(original), candidate: "b".repeat(64) }));
+    assert.equal(scan().missing[0].version, third);
+    writeFileSync(join(path, "160.json"), original);
+    const duplicate = join(rootDir, "linux", "web", matrix.primary, "161.json");
+    writeFileSync(duplicate, original);
+    assert.throws(() => stageMeasured("win32"), /ambiguous/);
+    rmSync(duplicate);
     const alpha = join(rootDir, "linux", "web", "0.4.0-alpha.1");
     writeFileSync(join(alpha, "..", "current.json"), JSON.stringify({
       version: "0.4.0-alpha.1", engine: "160",

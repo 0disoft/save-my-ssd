@@ -107,22 +107,55 @@ def check_result(kind, result, supported, candidate=None):
     return {"version":result["version"], "engine":result["engine"], "median":median, "runs":runs}
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "duplicate DSH field")
+    return obj
+
+
+POLICIES = json.loads(Path(__file__).with_name("dsh-matrix.json").read_text(),
+                      object_pairs_hook=unique_object)
+
+
+def policy_for(version):
+    def number(value):
+        return tuple(map(int, value.split(".")))
+    return next((p for p in reversed(POLICIES) if number(p["since"]) <= number(version)), None)
+
+
 def companion_results(report, selected, supported, candidate):
-    versions = {"0.4.0-alpha.1", "0.4.0-rc.1"}
-    if "0.4.0-rc.1" not in supported:
+    policy = policy_for(report["version"]) if "version" in report else POLICIES[-1]
+    if policy is None:
+        require(report.get("schema") == 2 and "companion" not in report and
+                "companions" not in report, "historical DSH schema")
         return {}
-    require(versions.issubset(supported) and selected in versions, "DSH build matrix")
-    other, = versions - {selected}
-    companion = report.get("companion", {})
-    required = {"win32": {"web", "desktop", "firefox"}, "linux": {"web", "firefox"}}
-    require(set(companion) == set(required), "missing companion OS")
-    result = {}
-    for system, kinds in required.items():
-        require(kinds.issubset(report["environments"].get(system, {})), "missing primary target")
-        require(set(companion[system]) == kinds, "missing companion target")
-        result[system] = {kind: check_result(kind, data, [other], candidate)
-                          for kind, data in companion[system].items()}
-    return result
+    versions = set(policy["required"])
+    require(len(versions) == len(policy["required"]) and versions.issubset(supported)
+            and selected == policy["primary"] and selected in versions, "DSH build matrix")
+    others = versions - {selected}
+    if len(others) == 1:
+        require(report.get("schema", 2) == 2 and "companions" not in report, "DSH schema 2")
+        entries = {next(iter(others)): report.get("companion", {})}
+    else:
+        require(report.get("schema") == 3 and "companion" not in report, "DSH schema 3")
+        entries = report.get("companions")
+        require(isinstance(entries, dict) and set(entries) == others, "DSH companion versions")
+    targets = policy["targets"]
+    for system, kinds in targets.items():
+        require(len(kinds) == len(set(kinds)) and set(kinds).issubset(
+            report["environments"].get(system, {})), "missing primary target")
+    checked = {}
+    for version, companion in entries.items():
+        require(set(companion) == set(targets), "missing companion OS")
+        checked[version] = {}
+        for system, kinds in targets.items():
+            require(set(companion[system]) == set(kinds), "missing companion target")
+            row = checked[version][system] = {}
+            for kind, data in companion[system].items():
+                row[kind] = check_result(kind, data, [version], candidate)
+                require(data["engine"] == report["environments"][system][kind]["engine"],
+                        "DSH engine mismatch")
+    return next(iter(checked.values())) if len(others) == 1 else checked
 
 
 def prepare(tag, source, out):
@@ -130,16 +163,21 @@ def prepare(tag, source, out):
     version = tag[1:]
     base = "save-my-ssd-" + version
     name = "0disoft-dsh-save-my-ssd-" + version + ".tgz"
-    report = json.loads((source / (base+"-dsh.json")).read_text())
-    require(report.get("schema") == 2 and report["version"] == version, "report schema/version")
+    report = json.loads((source / (base+"-dsh.json")).read_text(), object_pairs_hook=unique_object)
+    require(report.get("schema") in (2, 3) and report["version"] == version, "report schema/version")
     with tarfile.open(source / name, "r:gz") as tar:
         entries = tar.getmembers()
         expected = {"package/"+s for s in ("LICENSE","NOTICE.txt","index.js","client.js","cordis.patch.yml","package.json")}
         require(len(entries)==len(expected) and all(e.isfile() for e in entries)
                 and set(tar.getnames())==expected, "plugin contents")
-        pkg = json.load(tar.extractfile("package/package.json"))
+        pkg = json.load(tar.extractfile("package/package.json"), object_pairs_hook=unique_object)
         require(pkg["name"]=="@0disoft/dsh-save-my-ssd" and pkg["version"]==version, "plugin identity")
         supported = pkg["engines"]["dsh"].split(" || ")
+    policy = policy_for(version)
+    if policy:
+        require(supported == policy["supported"], "unreviewed DSH plugin versions")
+    else:
+        require(set(supported).issubset(POLICIES[0]["supported"]), "unknown historical DSH version")
     hashes = {}
     for kind,file in (("web",base+"-chrome.zip"),("firefox",base+"-firefox.zip"),("desktop",name)):
         hashes[file] = digest((out if kind=="web" else source)/file)
@@ -167,7 +205,7 @@ def prepare(tag, source, out):
     table={"tag":tag,"supported":supported,"sha256":hashes,"environments":systems,
            "firefox":"unsigned ZIP measured, signed XPI install checked, DOM composition and Korean keys only","metric":"localStorage request bytes"}
     if companion:
-        table["companion"] = companion
+        table["companion" if report["schema"] == 2 else "companions"] = companion
     (out / (base+"-compatibility.json")).write_text(json.dumps(table,indent=2)+"\n")
     shutil.copyfile(source / name,out / name)
 

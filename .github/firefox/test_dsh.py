@@ -98,6 +98,53 @@ class DshPublication(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing companion target"):
             validate()
 
+    def test_three_build_policy_checks_every_companion_independently(self):
+        policy = deepcopy(dsh.POLICIES[0])
+        extra = "0.5.0-test.1"
+        policy["since"] = "1.97.0"
+        policy["supported"].append(extra)
+        policy["required"].append(extra)
+        candidate = "a" * 64
+
+        def environment(version):
+            rows = {}
+            for system, kinds in policy["targets"].items():
+                rows[system] = {}
+                for kind in kinds:
+                    result = rows[system][kind] = sample(kind)
+                    if kind == "firefox":
+                        result["unsigned"] = True
+                    for record in [result, *result["runs"]]:
+                        record.update(version=version, candidate=candidate)
+            return rows
+
+        primary = policy["primary"]
+        report = {"version": "1.97.0", "schema": 3, "environments": environment(primary),
+                  "companions": {v: environment(v) for v in policy["required"] if v != primary}}
+
+        def validate(data):
+            return dsh.companion_results(data, primary, policy["supported"], candidate)
+
+        with patch.object(dsh, "POLICIES", [dsh.POLICIES[0], policy]):
+            self.assertEqual(validate(report)[extra]["linux"]["web"]["version"], extra)
+            self.assertNotIn(extra, dsh.policy_for("1.96.0")["required"])
+            for change in (
+                lambda data: data["companions"].pop(extra),
+                lambda data: data["companions"][extra]["win32"].pop("desktop"),
+                lambda data: data["companions"].update({primary: environment(primary)}),
+                lambda data: data.update(schema=2, companion=environment(extra)),
+                lambda data: data["companions"][extra]["linux"]["web"].update(candidate="b"*64),
+                lambda data: [r.update(engine="163") for r in
+                              [data["companions"][extra]["linux"]["web"],
+                               *data["companions"][extra]["linux"]["web"]["runs"]]],
+            ):
+                changed = deepcopy(report)
+                change(changed)
+                with self.assertRaises(ValueError):
+                    validate(changed)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            json.loads('{"web": {}, "web": {}}', object_pairs_hook=dsh.unique_object)
+
     @patch("dsh.check_xpi")
     def test_export_links_verified_archives(self, install):
         with tempfile.TemporaryDirectory() as root:

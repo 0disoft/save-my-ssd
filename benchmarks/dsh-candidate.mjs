@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { sources } from "../scripts/sources.mjs";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
+import { candidateOptions } from "./dsh-matrix.mjs";
 
-const version = "0.4.0-rc.1";
-const asset = "/assets/index-BhM5BQUM.js";
+const { version, asset, requested } = candidateOptions(process.argv.slice(2));
 const actions = {
   web: ["benchmarks/dsh.mjs", "web"],
   desktop: ["benchmarks/dsh.mjs", "desktop"],
@@ -15,7 +15,7 @@ const actions = {
   smoke: ["benchmarks/dsh-plugin-smoke.mjs"],
   resume: ["benchmarks/dsh.mjs", "--resume"],
 };
-const requested = process.argv.slice(2);
+
 if (requested.some(key => !Object.hasOwn(actions, key))) throw Error("Unknown DSH check");
 const root = resolve(".output");
 mkdirSync(root, {recursive:true});

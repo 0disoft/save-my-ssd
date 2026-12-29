@@ -1,3 +1,4 @@
+import { matrix, validateMatrix } from "./dsh-matrix.mjs";
 import assert from "node:assert/strict";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import {
@@ -338,31 +339,41 @@ function measuredRecord(files, platform, kind, selected) {
   return result;
 }
 
-const builds = Object.freeze(["0.4.0-alpha.1", "0.4.0-rc.1"]);
-export { builds as releaseBuilds };
-const required = { win32: ["web", "desktop", "firefox"], linux: ["web", "firefox"] };
+export const releaseBuilds = Object.freeze(matrix.required);
 
-function companionResults(files, environments) {
-  const results = {};
-  for (const [platform, kinds] of Object.entries(required)) {
-    results[platform] = {};
-    for (const kind of kinds) {
-      assert.ok(environments[platform]?.[kind], "Missing " + platform + " " + kind);
-      const current = environments[platform][kind];
-      const other = builds.find(build => build !== current.version);
-      const dir = join(folder(files, platform, kind), other);
-      const records = readdirSync(dir).filter(file => file.endsWith(".json"));
-      assert.equal(records.length, 1, "Missing or ambiguous DSH engine for " + other);
-      const previous = measuredRecord(files, platform, kind, {
-        version: other, engine: records[0].slice(0, -5),
-      });
-      // Retrying a platform must not make the last process select the release build.
-      const [alpha, rc] = current.version === builds[0] ? [current, previous] : [previous, current];
-      environments[platform][kind] = rc;
-      results[platform][kind] = alpha;
+export function scanMeasurements(files, policy = matrix) {
+  const { primary, required, targets } = validateMatrix(policy);
+  const results = {}, missing = [];
+  for (const version of [primary, ...required.filter(v => v !== primary)]) {
+    results[version] = {};
+    for (const [platform, kinds] of Object.entries(targets)) {
+      const row = results[version][platform] = {};
+      for (const kind of kinds) {
+        const dir = folder(files, platform, kind);
+        try {
+          assert.ok(!existsSync(join(dir, version + ".pending")), "unfinished DSH run");
+          const path = join(dir, version);
+          const records = existsSync(path) ? readdirSync(path).filter(f => f.endsWith(".json")) : [];
+          assert.equal(records.length, 1, "Missing or ambiguous DSH engine");
+          const engine = records[0].slice(0, -5);
+          const pointer = JSON.parse(readFileSync(join(dir, "current.json")));
+          assert.ok(!pointer.status && required.includes(pointer.version), "Invalid current DSH run");
+          if (pointer.version === version) assert.equal(pointer.engine, engine, "DSH pointer mismatch");
+          const baseline = results[primary][platform][kind];
+          if (baseline) assert.equal(engine, baseline.engine, "DSH engine mismatch");
+          row[kind] = measuredRecord(files, platform, kind, { version, engine });
+        } catch (error) {
+          missing.push({ version, platform, kind, reason: error.message.split("\n")[0] });
+        }
+      }
     }
   }
-  return results;
+  const { [primary]: environments, ...others } = results;
+  const companions = Object.values(others);
+  const fields = companions.length === 1
+    ? { schema: 2, companion: companions[0] }
+    : { schema: 3, companions: others };
+  return { missing, fields, environments };
 }
 
 export function stageMeasured(primary = process.platform) {
@@ -380,7 +391,7 @@ export function stageMeasured(primary = process.platform) {
       assert.ok(!selected.status, platform + " " + kind + " did not finish");
       const result = measuredRecord(files, platform, kind, selected);
       version ??= selected.version;
-      if (!builds.includes(version) || !builds.includes(selected.version))
+      if (!releaseBuilds.includes(version) || !releaseBuilds.includes(selected.version))
         assert.equal(selected.version, version);
       results[kind] = result;
     }
@@ -390,17 +401,32 @@ export function stageMeasured(primary = process.platform) {
     Object.keys(names).every((k) => environments[primary]?.[k]),
     "Missing primary measurements",
   );
+  let fields = { schema: 2 };
+  if (releaseBuilds.includes(version)) {
+    const scan = scanMeasurements(files);
+    assert.equal(scan.missing.length, 0, JSON.stringify(scan.missing));
+    fields = scan.fields;
+    for (const [system, row] of Object.entries(scan.environments))
+      Object.assign(environments[system], row);
+    for (const row of Object.values(environments))
+      for (const result of Object.values(row)) assert.equal(result.version, matrix.primary);
+  } else {
+    // Single-build historical fixtures remain readable, never publish them via the CLI.
+    assert.ok(!import.meta.main && !process.env.SMS_TEST_DSH_VERSION, "Required DSH builds missing");
+  }
   stageDsh({
-    schema: 2, candidate,
-    version: pkg.version,
-    platform: primary,
-    files,
-    ...(builds.includes(version) ? { companion: companionResults(files, environments) } : {}),
-    results: environments[primary],
-    environments,
+    ...fields, candidate, version: pkg.version, platform: primary, files,
+    results: environments[primary], environments,
   });
 }
-if (import.meta.main) stageMeasured();
+if (import.meta.main) {
+  if (process.argv[2] === "--plan") {
+    const files = filesForRun();
+    const { missing } = scanMeasurements(files);
+    console.log(JSON.stringify({ candidate: candidateId(files), missing }, null, 2));
+    if (missing.length) process.exitCode = 1;
+  } else stageMeasured();
+}
 function stageDsh(summary) {
   const report = join(target, "report.json");
   assert.equal(summary.version, pkg.version);
