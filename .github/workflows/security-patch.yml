@@ -1,0 +1,85 @@
+name: Security patch release
+run-name: Security patch for ${{ inputs.fix_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      fix_sha:
+        description: Full SHA of the security fix already merged into main
+        type: string
+        required: true
+
+permissions:
+  contents: read
+concurrency:
+  group: security-patch-release
+  cancel-in-progress: false
+
+env:
+  FIX_SHA: ${{ inputs.fix_sha }}
+
+jobs:
+  verify:
+    if: github.repository == '0disoft/save-my-ssd' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 70
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: python -I .github/security_patch.py prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.plan.outputs.mode != 'covered'
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Verify release from clean sources
+        if: steps.plan.outputs.mode != 'covered'
+        run: |
+          npm install --global npm@12.2.3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm audit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run verify
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: steps.plan.outputs.mode != 'covered'
+        with:
+          name: verified-patch
+          retention-days: 3
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/distribution.json
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/save-my-ssd-*-chrome.zip
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/save-my-ssd-*-firefox.zip
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/save-my-ssd-*-sources.zip
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/save-my-ssd-*-windows.zip
+            .output/verified/save-my-ssd-${{ steps.plan.outputs.version }}/save-my-ssd-*-sha256.txt
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.verify.outputs.mode != 'covered'
+        with:
+          name: verified-patch
+          path: verified
+      - run: python3 -I .github/security_patch.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}

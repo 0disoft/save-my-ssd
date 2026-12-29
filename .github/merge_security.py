@@ -51,6 +51,9 @@ def merge(run_id):
     result = api(f"{path}/merge", "--method", "PUT", "-f", f"sha={sha}", "-f", "merge_method=squash")
     if not result["merged"]:
         raise RuntimeError(result["message"])
+    if os.getenv("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("fix_sha=" + result["sha"], file=out)
     return f"Merged verified security fix {result['sha']}"
 
 

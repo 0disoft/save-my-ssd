@@ -326,5 +326,12 @@ JS와 Python은 `.github/firefox/dsh-contract.json`의 동일한 경계 사례�
 GitHub의 Dependabot alerts와 Dependabot security updates를 켜 둡니다. `.github/dependabot.yml`은 루트 npm과 `tools/desktop`의 Go 모듈에서 보안 수정만 자동 요청합니다. 일반 버전 업데이트 PR 한도는 0입니다. 생태계별로 보안 수정을 묶어 검증합니다.
 
 - PR 검증은 읽기 전용입니다. `npm ci`, `npm audit`, `npm run check`, `npm test`(pretest에서 Chrome·Firefox 빌드), `npm run audit:packages`, Go 모듈 검증·vet·테스트, 서명·배포·병합 정책 테스트가 모두 성공해야 합니다.
-- 성공한 검증이 끝나면 별도 워크플로가 기본 브랜치의 코드로 PR을 다시 확인합니다. 같은 저장소의 서명된 Dependabot 커밋만 허용하며 npm 또는 Go 의존성 파일 이외의 변경은 자동 병합하지 않습니다. PR 코드를 쓰기 권한으로 실행하지 않습니다. 병합은 확인한 커밋 SHA로만 요청하며 릴리스나 태그를 만들지 않습니다.
+- 성공한 검증이 끝나면 별도 워크플로가 기본 브랜치의 코드로 PR을 다시 확인합니다. 같은 저장소의 서명된 Dependabot 커밋만 허용하며 npm 또는 Go 의존성 파일 이외의 변경은 자동 병합하지 않습니다. PR 코드를 쓰기 권한으로 실행하지 않습니다. 병합은 확인한 커밋 SHA로만 요청합니다. 병합 성공 시에만 반환된 커밋 SHA로 Security patch release를 실행합니다.
 - 패치가 없거나 의존성 범위 밖이라 PR을 생성할 수 없는 경고, 소스 수정이 필요한 업데이트, 워크플로 변경은 수동 검토합니다. 테스트가 실패하면 원인을 확인해 수정합니다. 검증 중 main이 앞서갔다면 Dependabot PR에 `@dependabot rebase`를 요청해 최신 상태에서 검증을 다시 실행합니다. 긴급 중지는 Actions에서 **Merge verified security fixes**만 비활성화하면 됩니다.
+
+### 보안 패치 자동 배포
+
+1. `.github/workflows/security-patch.yml`은 main에 반영된 보안 수정 커밋을 확인합니다. 최신 정식 릴리스에 포함되지 않은 경우 패치 번호, 잠금 파일, 안내 문서와 변경 이력을 갱신합니다. Windows에서 읽기 전용으로 `npm audit`와 `npm run verify`를 실행합니다.
+2. 별도 게시 작업에서 ZIP 4개의 SHA-256과 소스의 버전 파일을 대조합니다. main과 태그를 원자적으로 푸시하고 초안에 올린 파일 6개의 해시까지 일치하면 정식 게시합니다. main이 먼저 바뀌어 푸시가 거절되면 최신 main에서 재실행합니다.
+3. GitHub 기본 토큰으로 게시하면 release 이벤트가 후속 작업을 실행하지 않으므로 `firefox-sign.yml`을 직접 호출합니다. Mozilla 승인 대기는 기존 시간별 점검이 이어받습니다. 최종 성공은 공개 저장소의 Publish downloads와 최신 자산을 확인합니다.
+4. 실패 시 Actions → Security patch release에서 main을 선택하고 `fix_sha`에 **기존 보안 수정의 전체 병합 SHA**를 넣습니다. 이미 게시된 수정이면 버전을 올리지 않고 서명·배포 확인만 재요청합니다. 태그 푸시 직후 중단됐다면 해당 패치 커밋이 main 끝에 있을 때 같은 버전으로 재개합니다. 미게시 패치가 남아 있으면 먼저 그 릴리스를 완료하세요.

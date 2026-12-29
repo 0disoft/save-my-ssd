@@ -33,7 +33,7 @@ class MergeTests(unittest.TestCase):
         }[path]
 
     def decide(self):
-        with patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo"), patch.object(gate, "api", self.api):
+        with patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo", GITHUB_OUTPUT=""), patch.object(gate, "api", self.api):
             gate.merge(1)
 
     def test_only_verified_head_is_merged(self):
