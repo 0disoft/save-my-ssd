@@ -1,4 +1,4 @@
-import {parseDocument, DomUtils} from 'htmlparser2';
+import {parseDocument, DomUtils, ElementType} from 'htmlparser2';
 import {parseSync, Visitor} from 'rolldown/utils';
 
 // Build and audit use the same explicit ordered list. Keep dynamic lookups by id.
@@ -19,7 +19,7 @@ export function labels(html) {
   const ids=[];
   function visit(parent){
     for(const node of parent.children) {
-      if(!DomUtils.isTag(node))continue;
+      if(!ElementType.isTag(node))continue;
       if(node.attribs.id)ids.push(node.attribs.id);
       if(node.name!=='template')visit(node);
     }
