@@ -82,6 +82,37 @@ export function dshResume(
   async function forget(origin: string) {
     await local.remove(dshKey(origin));
   }
+  async function remember(tabId: number, origin: string, asset: string, pattern: string) {
+    if (!(await permissions.contains({ origins: [pattern] }))) return false;
+    const key = dshKey(origin);
+    let recorded = false;
+    try {
+      const tab = await tabs.get(tabId);
+      if (
+        tab.incognito ||
+        !tab.url ||
+        new URL(tab.url).origin !== origin ||
+        (await local.get(key))[key]
+      )
+        return false;
+      const [frame] = await browser.scripting.executeScript({
+        target: { tabId },
+        func: matches,
+        args: [origin, asset, composerSelector],
+      });
+      if (!frame?.result) return false;
+      await local.set({ [key]: asset });
+      recorded = true;
+      await activate(tabId, origin, asset);
+      return true;
+    } catch {
+      if (recorded) await forget(origin);
+      recorded = false;
+      return false;
+    } finally {
+      if (!recorded) await release(pattern);
+    }
+  }
   permissions.onRemoved.addListener(({ origins }) => {
     if (origins)
       void enqueue(async () => {
@@ -130,41 +161,9 @@ export function dshResume(
           if (pending.get(origin) !== token) return false;
           pending.delete(origin);
           if (!ok) return false;
-          if (asset === null) {
-            await forget(origin);
-            return release(pattern);
-          } else {
-            if (!(await permissions.contains({ origins: [pattern] })))
-              return false;
-            const key = dshKey(origin);
-            let recorded = false;
-            try {
-              const tab = await tabs.get(msg.tabId);
-              if (
-                tab.incognito ||
-                !tab.url ||
-                new URL(tab.url).origin !== origin ||
-                (await local.get(key))[key]
-              )
-                return false;
-              const [frame] = await browser.scripting.executeScript({
-                target: { tabId: msg.tabId },
-                func: matches,
-                args: [origin, asset, composerSelector],
-              });
-              if (!frame?.result) return false;
-              await local.set({ [key]: asset });
-              recorded = true;
-              await activate(msg.tabId, origin, asset);
-            } catch {
-              if (recorded) await forget(origin);
-              recorded = false;
-              return false;
-            } finally {
-              if (!recorded) await release(pattern);
-            }
-          }
-          return true;
+          if (asset !== null) return remember(msg.tabId, origin, asset, pattern);
+          await forget(origin);
+          return release(pattern);
         }),
       )
       .then(reply);
