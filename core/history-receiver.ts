@@ -5,7 +5,7 @@ export default function listenSummary(origin: string, token: string, event: stri
   const runtime = (api.browser ?? api.chrome).runtime;
   const live = new Map<number, { id: string; date: string; seq: number; ack: boolean; final?: boolean }>();
   function probe(message: unknown, _sender: unknown, reply: (ok: boolean) => void) {
-    if (typeof message === 'string' && Array.from(live.values()).some(r => r.id === message)) reply(true);
+    for (const receipt of live.values()) if (receipt.id === message) return reply(true);
   }
   // Firefox can tear down the sender tab before a pagehide message is
   // dispatched. Register in this isolated world as well and retain the
@@ -40,21 +40,22 @@ export default function listenSummary(origin: string, token: string, event: stri
     if (typeof payload !== 'string' || payload.length > 1280) return;
     if (payload === 'X') {
       ended = true;
-      if (!pending.size) port?.disconnect();
+      if (port && !pending.size) port.disconnect();
       leave();
       window.removeEventListener('pagehide', leave, true);
       window.removeEventListener(event, receive, true);
       return;
     }
     try {
-      const final = payload.startsWith('F');
-      if (!final && !payload.startsWith('C')) return;
+      const final = payload[0] === 'F';
+      if (!final && payload[0] !== 'C') return;
       const { date, segment, sequence, inputs, writes, idle, requests, failed, targetBytes, missing, ...totals } = JSON.parse(payload.slice(1));
+      const integer = Number.isSafeInteger;
       if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-          !Number.isSafeInteger(segment) || segment < 0 || !Number.isSafeInteger(sequence) || sequence < 1 ||
-          Object.keys(totals).length !== keys.length || !keys.every(k => Number.isSafeInteger(totals[k]))) return;
+          !integer(segment) || segment < 0 || !integer(sequence) || sequence < 1 ||
+          Object.keys(totals).length !== keys.length || !keys.every(k => integer(totals[k]))) return;
       const extra = final ? { inputs, writes, idle, ...requests !== undefined && { requests, failed, targetBytes, missing } } : undefined;
-      if (extra && !Object.values(extra).every(Number.isSafeInteger)) return;
+      if (extra && !Object.values(extra).every(integer)) return;
       let receipt = live.get(segment);
       if (!receipt) {
         if (segment <= highest || live.size >= 32) return;

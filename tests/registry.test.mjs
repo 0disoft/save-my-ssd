@@ -302,3 +302,39 @@ test('the packaged journal is optional and expires if startup is interrupted',()
     assert.deepEqual(notices,['X']);
   }
 });
+
+test('a start without storage hooks releases the installed receiver on every attempt', async () => {
+  for (const engine of ['chrome', 'firefox']) {
+    const dir = '.output/' + engine + '-mv3/';
+    const { observePage } = await import('../.generated/' + engine + '-worker.js');
+    const window = new EventTarget();
+    window.top = window;
+    const probes = new Set(), timers = [];
+    let ports = 0;
+    const runtime = {
+      onMessage: { addListener: fn => probes.add(fn), removeListener: fn => probes.delete(fn) },
+      connect() {
+        ports++;
+        return { onMessage: { addListener() {} }, onDisconnect: { addListener() {} },
+          disconnect() { ports--; } };
+      },
+    };
+    const location = new URL('https://notes.example/');
+    const isolated = { window, top: window, location, crypto, browser: { runtime } };
+    const main = { window, location, crypto, performance, AbortController, Blob, CustomEvent, queueMicrotask,
+      document: { visibilityState: 'visible' }, setTimeout: fn => timers.push(fn) };
+    const start = runInNewContext('(' + observePage + ')', main);
+    for (let i = 0; i < 2; i++) {
+      const event = runInNewContext(readFileSync(dir + 'journal.js', 'utf8'), main);
+      runInNewContext(readFileSync(dir + 'receiver.js', 'utf8'), isolated);
+      assert.ok(isolated.smsReceiver(location.origin, 'token', event, [], null));
+      assert.equal(probes.size, 1);
+      assert.equal(ports, engine === 'firefox' ? 1 : 0);
+      assert.equal(start(location.host, 'start', null, location.protocol, true, event), null);
+      await Promise.resolve();
+      for (const expire of timers.splice(0)) expire();
+      assert.equal(probes.size, 0);
+      assert.equal(ports, 0);
+    }
+  }
+});
