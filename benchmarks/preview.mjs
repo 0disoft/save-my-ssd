@@ -37,7 +37,8 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
       await p.goto(origin+'/app?hl=ko');
     }
   };
-  const {page,evaluatePopup}=await openPopup({after:f=>{close=f}},open,dir);
+  const popup=await openPopup({after:f=>{close=f}},open,dir);
+  const {page,evaluatePopup}=popup;
   await evaluatePopup('');
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
   const allowed=await evaluatePopup(`
@@ -54,6 +55,7 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     if(document.querySelector('#quick').offsetWidth ||
        document.querySelector('#pilot-counts').offsetWidth) throw Error('Saved settings shown as live');
   `);
+  await popup.close();
   await open(page);
   await page.waitForFunction(()=>window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot.targetOnly,null,{timeout:6000});
   await page.locator('div').focus();
@@ -152,13 +154,16 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal((await snap()).pilot.state,'active');
     assert.equal(await page.evaluate(()=>elapsed.length),3);
     assert.equal((await snap()).pilot.confirmed,false);
-    const finished=await evaluatePopup("document.querySelector('#retry').click()");
+    const report=await popup.reopen();
+    await report.evaluatePopup('');
+    const finished=await report.evaluatePopup("document.querySelector('#retry').click()");
     assert.match(finished,/조정 후 저장 미확인/);
     assert.doesNotMatch(finished,/기본 간격|조정 후 저장 호출 완료|대기 중인 저장 예약|조정 후 저장 확인|자동 최적화 중/);
-    await evaluatePopup(`
+    await report.evaluatePopup(`
       if (document.querySelector('#adjusted').textContent!=='7' ||
           document.body.scrollWidth>innerWidth) throw Error('Incorrect timing readout');
     `);
+    await report.close();
     await page.evaluate(async()=>{
       for(let i=0;i<5;i++)await write('save','x'.repeat(80000));
       window.busy=false;
@@ -173,7 +178,10 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
     assert.equal(await page.evaluate(()=>elapsed.length),3);
   }
   else {
-    const native=await evaluatePopup("document.querySelector('#retry').click()");
+    const report=await popup.reopen();
+    await report.evaluatePopup('');
+    const native=await report.evaluatePopup("document.querySelector('#retry').click()");
+    await report.close();
     assert.match(native,/기본 간격/);
     assert.doesNotMatch(native,/조정 이력 있음|최적화 중|조정 후 저장/);
     assert.equal((await snap()).pilot.writes,3);
