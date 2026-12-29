@@ -886,6 +886,37 @@ test('settings defers daily reads and narrow activity views render details on de
   assert.equal(await page.locator('#profile').isVisible(), false);
   await page.locator('#enabled').focus();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'enabled');
+
+  // Recovery freezes history. Return to Activity while its settings-only read is pending.
+  page.once('dialog', dialog => dialog.accept());
+  await page.evaluate(() => {
+    const { local } = window.browser.storage;
+    const read = local.get;
+    local.get = async keys => {
+      const snapshot = await read(keys);
+      delete snapshot['v1:consent'];
+      if (Array.isArray(keys) && !keys.some(k => k.startsWith('v1:daily:'))) {
+        await new Promise(resolve => { window.finishSettingsRead = resolve; });
+      }
+      return snapshot;
+    };
+    window.browser.runtime.sendMessage = async message => {
+      if (message.type !== 'recover') throw Error('unexpected message');
+      window.update({ 'v1:consent': {} }, 'local');
+      return true;
+    };
+    window.recovery = document.querySelector('#recover').onclick();
+  });
+  await page.waitForFunction(() => !!window.finishSettingsRead);
+  await page.locator('nav a[href="#activity"]').click();
+  await page.locator('#activity').waitFor();
+  await page.evaluate(() => {
+    window.finishSettingsRead();
+    return window.recovery;
+  });
+  assert.equal(await page.locator('#enabled').isChecked(), false);
+  assert.equal(await page.locator('#ranking strong').count(), 1);
+  assert.equal(await page.locator('#bytes').innerText(), '512 B');
 });
 
 test('installed popup labels costly writes without granting an unreviewed site', async t => {

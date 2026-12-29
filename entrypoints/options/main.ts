@@ -109,6 +109,8 @@ async function load(all = false) {
   try {
     const keys = !all && location.hash !== '#activity' && local.getKeys ? await local.getKeys() : null;
     const partial = !!keys && (location.hash === '#settings' || (!location.hash && !keys.includes(consent)));
+    // Navigation during this read must supersede it with a complete snapshot.
+    if (partial) deferred = true;
     const snapshot = await local.get(partial ? keys.filter(k => !k.startsWith(dailyPrefix)) : null);
     if (reading !== changes) return;
     for (const key of changes) {
