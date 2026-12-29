@@ -667,7 +667,7 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
 
 test('installed options separate legacy history, require consent and freeze new records on recovery', { timeout: 20000 }, async t => {
   let options;
-  const { evaluatePopup, page } = await openPopup(t, async (page, ctx, optionsURL) => {
+  const initial = await openPopup(t, async (page, ctx, optionsURL) => {
     options = await ctx.newPage();
     options.setDefaultTimeout(5000);
     await options.goto(optionsURL);
@@ -675,7 +675,9 @@ test('installed options separate legacy history, require consent and freeze new 
     await page.bringToFront();
     await setupDraftFixture(page);
   });
-  await evaluatePopup('');
+  const { page } = initial;
+  await initial.evaluatePopup('');
+  await initial.close();
   const oldKey = await options.evaluate(async () => {
     const now = new Date();
     const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
@@ -701,6 +703,8 @@ test('installed options separate legacy history, require consent and freeze new 
   await options.locator('#enabled').check();
   await options.locator('#empty').waitFor();
   await page.bringToFront();
+  const { evaluatePopup } = await initial.reopen();
+  await evaluatePopup('');
   await evaluatePopup("document.querySelector('#toggle').click()");
   await page.evaluate(() => localStorage.setItem('key', 'ok'));
   await evaluatePopup("document.querySelector('#toggle').click()");
