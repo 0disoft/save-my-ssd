@@ -136,9 +136,15 @@ export default defineConfig({
           if (!site) throw Error('Missing timing notice for ' + policy.url);
           limits.set(site, policy.ceiling ?? 1000);
         }
+        const format = (ms: number, ko: boolean) => ms < 1000 ? ms + (ko ? 'ms' : ' ms') :
+          ms / 1000 + (ko ? '초' : ' s');
         const notice = (ko: boolean) => [...limits].map(([site, ms]) =>
-          site + (ko ? ' 최대 ' : ' up to ') + (ms < 1000 ? ms + (ko ? 'ms' : ' ms') :
-            ms / 1000 + (ko ? '초' : ' s'))).join(' · ');
+          site + (ko ? ' 최대 ' : ' up to ') + format(ms, ko)).join(' · ');
+        for (const [site, token] of [['ChatGPT','CHAT'],['Gemini','GEMINI']] as const) {
+          const ms = limits.get(site);
+          html = html.replaceAll('__' + token + '_MS_KO__', ms ? format(ms, true) : '')
+            .replaceAll('__' + token + '_MS_EN__', ms ? format(ms, false) : '');
+        }
         return html.replaceAll('__DRAFT_LIMIT_KO__', notice(true) || '진단 전용')
           .replaceAll('__DRAFT_LIMIT_EN__', notice(false) || 'Monitoring only');
       },

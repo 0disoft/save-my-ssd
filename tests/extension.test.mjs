@@ -243,7 +243,7 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     }, dir);
     assert.match(await evaluatePopup(''), /자동 실행 끔/);
     const enabled = await evaluatePopup(`
-      document.querySelector('#automation').open = true;
+      if(!document.querySelector("#mode").checkVisibility())throw Error("Site settings must be visible");
       const mode = document.querySelector('#mode');
       mode.value = 'diagnose';
       mode.dispatchEvent(new Event('change'));
@@ -704,7 +704,9 @@ test('installed options separate legacy history, require consent and freeze new 
   await options.bringToFront();
   await options.locator('nav a[href="#settings"]').click();
   options.on('dialog', dialog => dialog.accept());
-  await options.locator('details:has(#recover) summary').click();
+  await options.locator('#settings').waitFor({ state: 'visible' });
+  assert.ok(await options.locator('#recover-note').isVisible());
+  assert.ok(await options.locator('#recover').isVisible());
   await options.locator('#recover').click();
   await options.waitForFunction(() => !document.querySelector('#enabled').checked);
   const stored = await options.evaluate(() => chrome.storage.local.get(null));

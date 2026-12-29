@@ -1,8 +1,8 @@
 @import '../../ui/surface.css';
 #dsh-web:not([hidden]) + #pilot-status,#advanced:has(#options[hidden]):has(#apis[hidden]) { display:none !important }
-body { --gutter:20px; --paper:var(--card); padding:0 var(--gutter); width:380px; max-height:590px; overflow-y:auto; font-size:14px }
+body { --gutter:20px; --paper:var(--card); padding:0 var(--gutter); width:392px; max-height:590px; overflow-y:auto; font-size:14px }
 header,.row,.controls,.policy-row,dl div { display:flex; align-items:center; gap:8px; justify-content:space-between }
-header { height:52px; margin-inline:calc(-1 * var(--gutter)); padding-inline:var(--gutter); background:light-dark(#103c39,#0d191b); color:#fff; --accent:#91f0cc; --paper:#103c39; font-size:15px; letter-spacing:-.025em }
+header { height:56px; margin-inline:calc(-1 * var(--gutter)); padding-inline:var(--gutter); font-size:15px; letter-spacing:-.025em }
 svg,dd,#pilot-status,#pattern { color:var(--accent) }
 header strong { margin-right:auto }
 header small {color:#c1d6d3}
@@ -16,24 +16,22 @@ select { min-height:38px }
 #dsh-web button:not(.remember) { background:var(--accent); color:var(--paper) }
 #dsh-web p { font-size:13px; line-height:1.6 }
 #dsh-web strong { display:block; margin-top:10px }
-#phase { display:flex;align-items:center;gap:6px }
+#phase {display:flex;align-items:center;gap:6px;letter-spacing:0}
 #settings { padding:6px 0; font-size:13px; background:none }
-main > section:first-child {padding:18px 0 0}
-.session {padding:16px 0 10px}
-.future {background:var(--soft);margin-inline:calc(-1 * var(--gutter));padding:14px var(--gutter) 10px}
+main > section:first-child {padding:20px 0 0}
+.session {padding:18px 0 10px}
+.future {background:light-dark(#eff4f2,#1a292c);margin-inline:calc(-1 * var(--gutter));padding:16px var(--gutter) 18px}
 .future:has(#automation[hidden]) {display:none}
 .future select,.future #revoke,.future #mismatch {background:var(--card)}
 .future #mismatch {color:var(--red)}
 #tab-title,#site-title {font-size:15px;letter-spacing:-.03em}
-#automation[open] {border-top:1px solid var(--line);margin-top:8px}
-#automation[open] summary {color:var(--accent)}
 #origin {overflow-wrap:anywhere;margin-top:0}
 #grants label {display:flex;align-items:baseline;gap:4px;padding:6px 0;cursor:pointer}
 #grants input {flex:none}
 #experiment,#options {display:grid;grid-template-columns:17px 1fr;column-gap:7px}
-#experiment span,#options span {grid-column:2;margin-left:0}
+#experiment > span,#options > span {grid-column:2;margin-left:0}
 #experiment input,#options input {margin-top:3px}
-h1 { font-size:24px; line-height:1.25; margin:0; letter-spacing:-.035em; overflow-wrap:anywhere }
+h1 { font-size:26px; line-height:1.25; margin:0; letter-spacing:-.035em; overflow-wrap:anywhere }
 #status { font-size:12px; font-weight:600; color:var(--muted); display:inline-block; margin-top:4px; max-width:100% }
 #phase::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin:0 }
 #status:is([data-state=running],[data-state=ready]) { color:var(--accent) }
@@ -55,20 +53,20 @@ section:has(#pilot-status:not([hidden])) #source { display:none }
 
 p,label span { color:var(--muted); margin:8px 0 0; font-size:13px; word-break:keep-all; overflow-wrap:anywhere }
 main:has([data-state=running]) #source:not([hidden]) + #message { display:none }
-#pilot-status,#source,#safety,#automation p,#metrics p { font-size:12px }
+#pilot-status,#source,#safety,#metrics p { font-size:12px }
 #disable { margin-top:8px; font-size:13px }
 #experiment,#options { cursor:pointer; margin:14px 0 4px; font-size:13px }
 input { margin:0 6px 0 0; vertical-align:-2px; accent-color:var(--accent); width:15px; height:15px }
-label span { display:block; margin:4px 0 0 24px; font-size:12px }
+label > span { display:block; margin:4px 0 0 24px; font-size:12px }
 
 #experiment:not(:has(input:checked)) #review { display:none }
-.controls button { min-height:43px; flex:auto }
+.controls button { min-height:44px; flex:auto }
 #toggle,#toggle[hidden] + #retry,#apply { background:var(--accent); border-color:var(--accent); color:var(--paper) }
 #toggle { order:-1; flex-grow:3 }
 main:has([data-state=running]) #retry { background:var(--accent); color:var(--paper); flex-grow:3 }
 main:has([data-state=running]) #toggle { background:var(--soft); color:var(--muted); border-color:var(--line); flex-grow:1; order:-1 }
-.summary { margin-top:14px; padding:15px 0 10px; border-block:1px solid var(--line); color:var(--muted); font-size:13px }
-#done { display:block; font-size:34px; font-weight:650; letter-spacing:-.045em; color:var(--accent); line-height:1.25; overflow-wrap:anywhere }
+.summary { margin-top:6px; padding:12px 0 10px; border-bottom:1px solid var(--line); color:var(--muted); font-size:13px }
+#done { display:block; font-size:39px; font-weight:680; letter-spacing:-.045em; color:var(--accent); line-height:1.25; overflow-wrap:anywhere }
 .summary small {font-size:12px}
 .counts { padding-top:12px; font-size:13px }
 .summary .row { flex-wrap:wrap; row-gap:3px }
@@ -103,7 +101,7 @@ td,th { text-align:right; padding:5px 0; border-bottom:1px solid var(--line); ov
 th:first-child { text-align:left; width:42% }
 #results th { font-weight:500 }
 .policy-row,#grants { margin-top:10px }
-main:has(#automation[open] [value]:checked:not([value=off])) :is(#quick,#quick+p),
+main:has(#automation [value]:checked:not([value=off],[value=adaptive])) :is(#quick,#quick+p),
 #quick[hidden]+p,
 #policy-feedback:empty,
 #automation:not(:has([value=adaptive]:checked)) #adaptive-hint,
@@ -143,16 +141,17 @@ main:has(#status[data-state=saved]) #toggle {background:var(--soft); color:var(-
 #status[data-state=running] {font-size:14px}
 
 
-#timing-actions p {font-size:12px;line-height:1.6;text-wrap:pretty;word-break:keep-all}
+#timing-actions p {font-size:13px;line-height:1.6;text-wrap:pretty;word-break:keep-all}
 #timing-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center}
 #timing-actions > :not(#quick,#site-title) {grid-column:1/-1;margin-top:2px}
 #timing-actions button {min-height:36px}
 #timing-actions #revoke {justify-self:start}
 #site-title {margin:0;line-height:1.5}
 
-main:has(#quick:not([hidden])):has([value=off]:checked) #risk,
+#automation:has([value=off]:checked) :is(#grants,#risk,#monitor-hint),
+main:has(#quick[hidden]) #automation:has([value=off]:checked) .port-note,
 main:has(#experiment:not([hidden])) #quick-note {display:none}
-#policy-feedback {color:var(--accent)}
+#policy-feedback {font-weight:600}
 #timers:has(#pilot-counts[hidden]) { display:none }
 
 #dsh-web:not([data-state=off]) .off,
@@ -168,8 +167,8 @@ main:has(#dsh-web[hidden]) #tab-title span:last-child {display:none}
 
 #dsh-web .remember[data-saved=true] span:first-child,
 #dsh-web .remember[data-saved=false] span:last-child {display:none}
-#dsh-web {border-bottom:1px solid var(--line);padding-bottom:16px}
-.dsh-scope {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+#dsh-web {border-bottom:1px solid var(--line);padding-bottom:4px}
+.dsh-scope {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;padding-block:10px}
 .dsh-scope button {justify-self:end;grid-area:1/2}
 .dsh-scope p {grid-column:1/-1;margin-top:0}
 #dsh-web .remember[data-saved=true] {background:none;color:var(--red)}
@@ -182,19 +181,17 @@ main:has(#dsh-web:not([hidden])) #toggle {background:var(--soft);color:var(--tex
 
 main:has(#toggle[hidden]) #tab-title {display:none}
 
-#automation #policy-title {font-size:13px;font-weight:500;color:var(--muted)}
-#quick {background:transparent;color:var(--accent);text-align:right;padding:3px 0;font-size:13px;justify-self:end;text-decoration:underline;text-underline-offset:4px}
-#quick:hover {text-decoration-thickness:2px}
+#policy-title {font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+#quick {background:transparent;color:var(--accent);text-align:right;padding:3px 0;font-size:13px;justify-self:end;text-decoration:none}
+#quick:hover {text-decoration:underline;text-underline-offset:4px}
 #experiment:not([hidden]) {margin-top:8px}
-#experiment #trial-risk {line-height:1.65;text-wrap:pretty;color:light-dark(#834829,#f0bc94)}
-#experiment:has(:checked) #trial-risk {color:var(--red)}
-#safety:not([hidden]),#dsh-web #draft-warning {margin-top:12px;border-left:3px solid currentColor;padding-left:10px}
-#safety:not([hidden]) {font-weight:600}
+#experiment #trial-risk {line-height:1.6;text-wrap:pretty;color:var(--red)}
+
+#safety:not([hidden]) {margin-top:12px;border-left:3px solid currentColor;padding-left:10px;font-weight:600}
 #experiment b {font-weight:600}
 .controls {margin:12px 0 5px}
 
-#automation summary {overflow-wrap:anywhere}
-#advanced summary,#automation summary {min-height:36px}
+#advanced summary {min-height:36px}
 
 #risk,#safety {font-size:13px}
 #analysis p,#analysis caption {line-height:1.6}
@@ -229,3 +226,27 @@ main:has(#metrics:not([hidden]) #analysis[open]) .session {
 main:has(#analysis[open]) .session:has(#advanced[open]) {position:static}
 main:has(#metrics:not([hidden]) #analysis[open]) .session .controls {margin-block:4px}
 body:has(#analysis[open]) {scroll-padding-block:46px 140px}
+
+#automation {margin-top:8px}
+#automation #origin {margin-top:2px}
+#automation:has([value=off]:checked) #origin {display:none}
+#automation:has([value=off]:checked) #policy-title {font-size:12px}
+#automation #mode {min-height:42px}
+#automation #apply {min-width:68px;min-height:42px;margin-top:10px;width:100%}
+#automation:has([value=off]:checked) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+#automation:has([value=off]:checked) > :not(.policy-row,#apply) {grid-column:1/-1}
+#automation:has([value=off]:checked) #apply {grid-column:2;grid-row:2}
+#automation #no-rules {margin-top:10px}
+#automation:has([value=off]:checked) #no-rules {display:none}
+#automation:has([value=adaptive]:checked) #grants:has(:checked) ~ #risk {font-weight:550}
+#automation:not(:has([value=adaptive]:checked)):has(input[value*="gemini"]) :is(#grants,#risk) {display:none}
+body:has(#grants input[value*="gemini"]) .limit-chat,
+body:not(:has(#grants input[value*="gemini"])) .limit-gemini,
+body:not(:has(#grants input)) .package-limits {display:none}
+#trial-risk span {margin:0;color:inherit;font-size:inherit}
+#trial-risk, #quick-note {color:var(--red)}
+#trial-risk,#options > span,#automation p {font-size:13px}
+#automation #origin,.port-note {font-size:12px}
+#dsh-web .dsh-scope + .dsh-scope {border-top:1px solid var(--line)}
+#dsh-web #draft-warning {text-wrap:pretty}
+#advanced > summary, #analysis > summary,#timers > summary {font-weight:580;color:var(--accent)}

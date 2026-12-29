@@ -1,27 +1,28 @@
 :root {
+  --ink:#102c31; --signal:#8bf1d1;
   color-scheme: light dark;
-  --paper: light-dark(#fcfcfa, #101719);
-  --card: light-dark(#fff, #172425);
-  --text: light-dark(#16282d, #edf7f4);
-  --muted: light-dark(#54666b, #aec0c3);
-  --line: light-dark(#dce5e5, #334245);
-  --accent: light-dark(#00685b, #83ebce);
-  --soft: light-dark(#e9f1ef, #223336);
+  --paper: light-dark(#fafbf9, #11181d);
+  --card: light-dark(#fff, #182228);
+  --text: light-dark(#172730, #f3f7f8);
+  --muted: light-dark(#52646e, #aec0c9);
+  --line: light-dark(#d9e1e2, #354249);
+  --accent: light-dark(#006b5b, #73e5c5);
+  --soft: light-dark(#e8efee, #253239);
   --red: light-dark(#9c371f, #ffae98);
 }
 * { box-sizing:border-box }
 body {
   margin:0; color:var(--text); background:var(--paper);
-  font:15px/1.55 "Segoe UI Variable",system-ui,"Malgun Gothic",sans-serif;
-  font-variant-numeric:tabular-nums; letter-spacing:-.015em
+  font:15px/1.55 "Segoe UI Variable","Segoe UI","Noto Sans KR","Apple SD Gothic Neo",system-ui,"Malgun Gothic",sans-serif;
+  font-variant-numeric:tabular-nums; letter-spacing:-.014em; text-rendering:optimizeLegibility
 }
 [hidden] { display:none !important }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px }
 button,select,summary {cursor:pointer}
-button,select {font:inherit;font-size:14px;min-height:36px;border:0;border-radius:7px;padding:8px 12px}
+button,select {font:inherit;font-size:14px;min-height:38px;border:0;border-radius:7px;padding:8px 12px}
 button {font-weight:600;line-height:1.4;text-wrap:balance}
 button:disabled {opacity:.55;cursor:default}
-button:not(:disabled):hover,select:hover {filter:brightness(.95)}
+select:hover {filter:brightness(.95)}
 button,select,input {max-width:100%}
 :lang(ko) :is(h1,h2,h3,p,button,summary,label) {word-break:keep-all;overflow-wrap:anywhere}
 summary {list-style:none;display:flex;align-items:center;gap:9px;font-weight:550}
@@ -41,3 +42,8 @@ details[open] > summary::after { background-size:12px 1.5px,0 0 }
  summary::after {content:"+";background:none}
  details[open]>summary::after {content:"−"}
 }
+
+header {background:var(--ink);color:white;--accent:var(--signal);--paper:var(--ink);--muted:#c2d4d5}
+header :focus-visible {outline-color:var(--signal)}
+button:enabled:hover {filter:brightness(1.08)}
+button:enabled:active {transform:translateY(1px)}

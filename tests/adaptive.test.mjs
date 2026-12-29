@@ -86,7 +86,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
   await evaluatePopup('');
   await evaluatePopup(`if(document.querySelector('#quick').hidden) throw Error('no shortcut')`);
   const enabled = await evaluatePopup(`
-    document.querySelector('#automation').open=true;
+    if(!document.querySelector("#mode").checkVisibility())throw Error("Site settings must stay visible");
     const mode=document.querySelector('#mode');
     mode.value='adaptive';
     mode.dispatchEvent(new Event('change'));
@@ -98,12 +98,12 @@ test('installed adaptive mode gates real timers without history and keeps monito
     apply.addEventListener('click', () => submissions++);
     document.querySelector('#quick').click();
     if (!mode.disabled || !apply.disabled || !rule.checked) throw Error('Missing pending approval');
-    document.querySelector('#automation').open = true;
+    if(!document.querySelector("#mode").checkVisibility())throw Error("Site settings must stay visible");
     rule.click();
     apply.click();
     if (submissions !== 1) throw Error('Double submission during approval: ' + submissions);
     if (!rule.checked || !apply.disabled) throw Error('Approval changed while saving');
-    document.querySelector('#automation').open = false;
+    if(!document.querySelector("#mode").checkVisibility())throw Error("Site settings must stay visible");
     while (mode.disabled) await new Promise(r=>setTimeout(r,25));
     if (document.querySelector('#grants input').disabled) throw Error('Grant still disabled');
   `);
@@ -113,7 +113,7 @@ test('installed adaptive mode gates real timers without history and keeps monito
   assert.match(enabled,/초안을 복사한 뒤 새로고침/);
   assert.doesNotMatch(enabled,/관측을 시작하고 평소처럼|최적화 중/);
   assert.equal(await page.evaluate(()=>!!window[Symbol.for('save-my-ssd.observer.v7')]),false);
-  await evaluatePopup('document.querySelector("#automation").open=true');
+  await evaluatePopup('if(!document.querySelector("#mode").checkVisibility())throw Error("Site settings must stay visible");');
   assert.match(await evaluatePopup(''),/사이트 설정 · 자동 최적화/);
   const state = () => page.evaluate(() => window[Symbol.for('save-my-ssd.observer.v7')](false));
   async function visit() {

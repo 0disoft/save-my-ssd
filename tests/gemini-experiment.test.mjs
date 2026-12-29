@@ -55,6 +55,11 @@ test('Chrome requires explicit experimental consent, arms Gemini only on new cha
     if(!rule.disabled)throw Error('diagnostic consent');
     set('adaptive');
     if(rule.checked || rule.disabled)throw Error('implicit grant');
+    const risk=q('#risk');
+    if(!risk.checkVisibility() || !risk.innerText.includes('900ms') || risk.innerText.includes('1초') ||
+       risk.getBoundingClientRect().bottom > q('#apply').getBoundingClientRect().top) {
+      throw Error('Show the Gemini delay warning before consent');
+    }
     rule.click();
     const origin='https://gemini.google.com';
     if(await chrome.runtime.sendMessage({type:'set-mode',origin,mode:'detailed',grants:[rule.value]}))throw Error('invalid grant accepted');

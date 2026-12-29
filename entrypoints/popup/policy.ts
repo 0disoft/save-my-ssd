@@ -11,7 +11,7 @@ const apply = id('apply') as HTMLButtonElement;
 const choices = id('grants') as HTMLElement;
 const risk = id('risk') as HTMLElement;
 const feedback = id('policy-feedback') as HTMLElement;
-const panel = id('automation') as HTMLDetailsElement;
+const panel = id('automation');
 const title = id('policy-title') as HTMLElement;
 const origin = id('origin') as HTMLElement;
 
@@ -25,7 +25,6 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
     const active = savedMode(site, stored);
     if (disableOnly && active === 'off') return;
     if (origin.textContent !== site.origin) {
-      panel.open = false;
       feedback.textContent = '';
     }
     origin.textContent = site.origin;
@@ -48,7 +47,6 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
       inputs.length !== 1 || inputs[0]!.className !== 'new-chat';
     quick.onclick = () => {
       if (quick.hidden || mode.disabled) return;
-      panel.open = false;
       mode.value = 'adaptive';
       mode.dispatchEvent(new Event('change'));
       inputs[0]!.checked = true;
@@ -65,7 +63,6 @@ export async function showPolicy(site: WebSite, refresh: () => Promise<void>, di
         button.disabled = true;
         try {
           if (!await browser.runtime.sendMessage({ type: 'set-mode', origin: site.origin, mode })) throw Error();
-          panel.open = false;
           feedback.textContent = '';
           await refresh();
         } catch { feedback.textContent = labelText('saveError'); }

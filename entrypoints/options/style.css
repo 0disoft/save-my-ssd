@@ -1,24 +1,27 @@
 @import '../../ui/surface.css';
-header,main { width:min(980px,91%); margin:auto }
+main { width:min(1040px,90%); margin:auto }
 header,.line,.brand,.search,.filters,.rank,#tools,nav,label { display:flex; align-items:center; gap:10px }
 header,.line { justify-content:space-between }
-header { height:72px; border-bottom:1px solid var(--line); min-height:72px; gap:32px }
+header { min-height:68px; padding-inline:max(5%,(100% - 1040px)/2); gap:36px }
 .brand { font-weight:750; font-size:17px; letter-spacing:-.03em }
 .brand svg { width:29px; color:var(--accent) }
 small,dt,p,label,.dates,th,summary { color:var(--muted); font-size:14px }
 small { font-size:12px; font-weight:500; letter-spacing:0 }
-nav { margin-left:auto; gap:26px; align-self:stretch }
+nav {gap:26px;align-self:stretch;margin-left:12px}
 a { color:var(--accent) }
-nav a { display:flex; align-items:center; text-decoration:none; color:var(--muted); font-weight:600; border-bottom:3px solid transparent }
+nav a {padding:3px 3px 0;display:flex; align-items:center; text-decoration:none; color:var(--muted); font-weight:600; border-bottom:3px solid transparent }
 nav a[aria-current],nav a:hover { color:var(--accent); border-color:currentColor }
-main { padding:32px 0 76px }
+main { padding:38px 0 80px }
 h1,h2 { margin:0; letter-spacing:-.04em }
-h1 { font-size:clamp(22px,3.5vw,32px) }
+h1 { font-size:clamp(25px,3vw,32px);font-weight:690;line-height:1.25 }
 h2 { font-size:19px }
 p { margin:10px 0 0; word-break:keep-all; overflow-wrap:anywhere; line-height:1.75 }
 .panel,#notice:not(:empty),#empty,#off { margin-top:20px }
 #notice:not(:empty) { margin:0 0 12px; color:var(--accent); font-weight:600 }
-#empty,#off { padding:36px 0; border-block:1px solid var(--line); text-wrap:pretty }
+#empty,#off {padding:36px 0;border-top:1px solid var(--line);text-wrap:pretty}
+#off h2 {font-size:22px}
+#off p {margin-top:6px}
+#off a {justify-self:end;align-self:center}
 #off a { display:inline-block; background:var(--accent); color:var(--card); font-weight:600; text-decoration:none; padding:10px 16px; border-radius:7px; margin-top:22px }
 #off a:hover {text-decoration:underline}
 input {font:inherit;font-size:14px;border-radius:7px;min-height:36px}
@@ -28,8 +31,9 @@ button { color:var(--card); background:var(--accent) }
 .danger { color:var(--red); background:color-mix(in srgb,currentColor 8%,transparent) }
 #excluded:not(:empty) { margin-top:14px }
 summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
-#language { border-color:transparent; background:transparent; color:var(--muted); font-size:13px; padding:4px }
-#language:hover { background:var(--soft) }
+#language {margin-left:auto;border:0; background:transparent; color:var(--muted); font-size:13px; padding:4px }
+#language:hover { background:#ffffff18 }
+#language option {color:var(--text);background:var(--card)}
 #tools { gap:8px }
 #period,#sort { background:var(--soft); border:none; padding:7px 10px; color:var(--text) }
 #refine.filtered,#refine[aria-expanded=true] { background:var(--accent); color:var(--card) }
@@ -49,16 +53,16 @@ summary:hover,.secondary:hover,.pause:hover { color:var(--accent) }
 dl { display:grid; margin:0 }
 dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-spacing:-.035em; overflow-wrap:anywhere }
 .overview {
-  display:grid; grid-template-columns:minmax(0,30%) minmax(0,1fr); align-items:center; gap:5%;
-  border-block:1px solid var(--line); padding:30px 0 32px; margin-top:24px
+  display:grid; grid-template-columns:minmax(0,29%) minmax(0,1fr); align-items:center; gap:6%;
+  border-bottom:1px solid var(--line); padding:24px 0 36px; margin-top:16px
 }
-#totals dl { grid-template-columns:1fr 1fr; gap:24px 10px }
+#totals dl { grid-template-columns:1fr 1fr; gap:32px 10px }
 #totals dl div:first-child { grid-column:1/-1; min-width:0 }
-#bytes { font-size:clamp(34px,4.65vw,52px); font-weight:650; color:var(--accent); line-height:1.12 }
+#bytes { font-size:clamp(34px,4.8vw,56px); font-weight:660; color:var(--accent); line-height:1.12;letter-spacing:-.05em }
 .trend { min-width:0 }
 .chart-head {font-size:12px;color:var(--muted)}
 .chart-head h2 {font-size:14px;letter-spacing:-.015em;color:var(--text)}
-.chart-head span::before {content:"";display:inline-block;background:var(--accent);width:12px;height:8px;margin-right:6px}
+.chart-head span::before {content:"";display:inline-block;background:var(--accent);width:8px;height:8px;margin-right:6px;border-radius:2px}
 .sort-label {font-size:13px}
 @media(max-width:500px){.sort-label span{display:none}}
 #chart span:focus-visible,#pairs span:focus-visible {outline-offset:0}
@@ -70,15 +74,16 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 #daily .scroll {overscroll-behavior:contain}
 #rows tr:hover {background:var(--soft)}
 .plot {
-  --bar:light-dark(#76bcb0,#458f83); --tick:var(--muted);
-  display:flex; height:130px; margin-top:32px; border-bottom:1px solid var(--muted);
+  --bar:light-dark(#8ec7bc,#4c8f89); --tick:var(--muted);
+  display:flex; height:144px; margin-top:32px; border-bottom:1px solid var(--line);
   background:repeating-linear-gradient(to top, transparent 0 calc(33.333% - 1px), var(--line) calc(33.333% - 1px) 33.333%)
 }
 .plot span {
   flex:1; position:relative; min-width:0; cursor:crosshair;
-  background:linear-gradient(var(--bar) 0 0) center bottom/58% var(--height) no-repeat;
+  background:linear-gradient(var(--bar) 0 0) center bottom/54% var(--height) no-repeat;
 }
 .plot .peak,.plot span:is(:hover,:focus) {--bar:var(--accent)}
+.plot:has(> :nth-child(8)) span {background-size:72% var(--height)}
 @media(forced-colors:active) {
   .plot span {forced-color-adjust:none; --bar:CanvasText; --tick:CanvasText; --paper:Canvas; --card:Canvas; --text:CanvasText; --accent:Highlight}
   .plot span:focus {outline-color:Highlight}
@@ -107,7 +112,7 @@ dd { margin:4px 0 0; font-size:23px; font-weight:600; line-height:1.25; letter-s
 .hint {font-size:13px;margin:3px 0}
 .breakdown > .line {margin-bottom:14px}
 #ranking .rank:focus-within,#ranking .rank:hover {background:var(--soft)}
-#ranking .inspect {color:var(--accent);display:flex;align-items:center;gap:8px;font-size:15px}
+#ranking .inspect {color:var(--text);display:flex;align-items:center;gap:8px;font-size:15px}
 #ranking .inspect strong {flex:0 1 auto;font-weight:600}
 #totals dt {font-weight:500}
 @media(min-width:651px) {#totals dl div:first-child dt {font-size:15px}}
@@ -131,19 +136,17 @@ summary {min-height:30px}
 #usage { font-variant-numeric:tabular-nums; letter-spacing:-.015em }
 #nearLimit,#saveFailure { color:var(--red) }
 
-
-
 #profile summary { color:var(--accent) }
 
 #profile dt { font-size:13px }
 .overview dl {align-items:baseline}
 #filters { margin-bottom:16px }
-.rank { min-height:60px; gap:16px; font-size:14px }
+.rank { min-height:62px; gap:16px; font-size:14px }
 .rank + .rank { border-top:1px solid var(--line) }
 .rank strong { flex:1; min-width:0; font-weight:550 }
 .rank b { min-width:95px; text-align:right; font-weight:600 }
-meter { width:38%; height:12px; background:none; border:none }
-meter::-webkit-meter-bar { background:var(--soft); border:0; height:7px }
+meter { width:42%;height:7px;appearance:none;background:var(--soft);border:none;border-radius:4px;overflow:hidden }
+meter::-webkit-meter-bar { background:transparent; border:0; height:7px }
 meter::-webkit-meter-optimum-value { background:var(--accent); border-radius:5px }
 meter::-moz-meter-bar { background:var(--accent); border-radius:5px }
 .rank details { margin:0; position:relative }
@@ -170,7 +173,8 @@ th { background:var(--paper); position:sticky; top:0 }
 }
 @media(max-width:650px) {
   header { height:auto; flex-wrap:wrap; gap:6px; padding-top:16px }
-  nav { order:3; width:100%; height:46px }
+  nav {order:3;width:100%;height:44px;margin:0}
+  nav a {justify-content:center;flex:1}
   main { padding:24px 0 76px }
   .overview { grid-template-columns:minmax(0,1fr); padding:22px 0 18px; gap:22px }
   #totals dl { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.6fr); gap:8px; align-items:baseline }
@@ -203,6 +207,8 @@ th { background:var(--paper); position:sticky; top:0 }
   #profile { padding:0 16px 16px }
   #address {font-size:16px}
   .heading #tools { margin-left:auto }
+  :lang(en) .heading #tools {margin-left:0}
+  :lang(en) .chart-head {gap:5px}
 
   .search label { font-size:13px }
   #period,#sort {max-width:100%}
@@ -214,14 +220,14 @@ th { background:var(--paper); position:sticky; top:0 }
 }
 .inspect { background:none; color:inherit; padding:0; text-align:left; min-width:0; flex:1 }
 
-dialog { width:min(940px,94%); max-height:90dvh; border:none; padding:0 32px 24px; border-radius:16px; background:var(--card); color:var(--text) }
-dialog::backdrop { background:#081e1a66 }
+dialog { width:min(920px,94%); max-height:92dvh; border:none; padding:0 32px 24px; border-radius:14px; background:var(--card); color:var(--text) }
+dialog::backdrop { background:#071b22a6 }
 #address { overflow-wrap:anywhere }
 
 dialog dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:18px 0; border-block:1px solid var(--line) }
 @media (min-width:660px) { dialog dl { grid-template-columns:repeat(3,minmax(0,1fr)) } }
 dialog dd { font-size:18px }
-#profile .line {position:sticky;top:0;z-index:4;background:var(--card);padding-block:16px;flex-wrap:nowrap;border-bottom:1px solid var(--line)}
+#profile .line {position:sticky;top:0;z-index:4;margin-inline:-32px;padding:18px 32px;background:var(--ink);color:white;flex-wrap:nowrap}
 #profile form {flex:none}
 #profile h3 {margin:0;font-size:15px}
 #profile p {font-size:13px;line-height:1.65;margin-top:6px;text-wrap:pretty}
@@ -229,10 +235,10 @@ dialog dd { font-size:18px }
 .compare-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0}
 .compare-tools select {min-width:0;background:var(--soft);border:0}
 .compare-tools label {margin-right:auto}
-.decision {margin:16px 0;padding-block:14px;border-block:1px solid var(--line)}
+.decision {padding-block:22px;border-bottom:1px solid var(--line)}
 .decision:has(#decision:empty) {display:none}
 .decision h3 {margin:0;font-size:14px}
-#profile #decision {margin:6px 0;color:var(--text);font-weight:600;overflow-wrap:anywhere}
+#profile #decision {margin:6px 0;color:var(--accent);font-weight:620;font-size:16px;overflow-wrap:anywhere}
 .decision small {display:block;color:var(--muted);line-height:1.55}
 #impact {padding-bottom:18px;border-bottom:1px solid var(--line)}
 #impact > summary {flex-wrap:wrap;color:var(--text);gap:6px 12px;font-size:18px}
@@ -252,7 +258,7 @@ dialog dd { font-size:18px }
 .rate-pair b {float:right;color:var(--text);font-size:17px;line-height:1.2}
 .rate-pair b::after {background:var(--accent);width:var(--width);z-index:1}
 #before::after {background:var(--muted)}
-.evidence {display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;padding:14px 18px;background:var(--soft);margin:14px 0}
+.evidence {display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;padding:8px 0;margin:10px 0 0}
 #profile #sample {color:var(--text);font-size:14px;margin:0}
 #impact .scroll {max-height:none;margin-block:16px}
 #impact caption {margin-top:0;font-weight:600;font-size:13px;color:var(--muted)}
@@ -289,7 +295,7 @@ dialog dd { font-size:18px }
 #settings .panel {margin-top:24px}
 #locks,#saveFailure:not([hidden]) {border-left:3px solid var(--red);padding-left:16px}
 #locked {display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.sites-panel,.retention,.exclusions {border-top:1px solid var(--line);padding:24px 0}
+.sites-panel,.retention,.exclusions,.recovery {border-top:1px solid var(--line);padding:28px 0}
 .records-panel .rank {flex-wrap:wrap;padding-block:10px;gap:8px}
 #settings h2 {line-height:1.4}
 #settings p {font-size:14px;line-height:1.7;text-wrap:pretty}
@@ -300,10 +306,10 @@ dialog dd { font-size:18px }
 #exclude-warning {display:block;color:var(--red);font-size:14px;font-weight:550;margin-top:6px}
 #usage {color:var(--text);font-weight:600}
 #settings .records-panel {margin:0}
-#settings #clear {margin-top:16px}
+#settings #clear {margin-top:6px}
 @media(min-width:801px) {
- .retention,.exclusions,.sites-panel {display:grid;grid-template-columns:26% minmax(0,1fr);column-gap:6%;align-items:start}
- .retention-copy,.exclusions > :not(h2),.sites-panel > :not(h2) {grid-column:2}
+ .retention,.exclusions,.sites-panel,.recovery {display:grid;grid-template-columns:26% minmax(0,1fr);column-gap:6%;align-items:start}
+ .retention-copy,.exclusions > :not(h2),.sites-panel > :not(h2),.recovery > :not(h2) {grid-column:2}
  #settings .retention-copy > p:first-child,.sites-panel #sites:has(>p:only-child) {margin-top:0}
  .sites-panel:has(.search:not([hidden])) {grid-template-columns:1fr minmax(290px,40%);align-items:center;column-gap:16px}
  .sites-panel .search {grid-area:1/2/3/3;margin:0}
@@ -324,7 +330,7 @@ dialog dd { font-size:18px }
 .actions select {width:100%;min-width:0}
 .site .actions label {grid-column:1/-1;cursor:pointer;font-size:14px;gap:8px;width:fit-content;min-height:30px}
 .site .actions label:has(:checked) {color:var(--accent);font-weight:600}
-.site .actions label:has(:disabled) {cursor:default}
+.site .actions label:has(:disabled) {cursor:default;color:var(--muted)}
 #settings h2 label {font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer}
 #settings .usage {display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .address-rules {display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:6px 20px;font-size:13px;color:var(--muted)}
@@ -332,7 +338,7 @@ dialog dd { font-size:18px }
 #excludeForm {align-items:center}
 #excludeForm input {width:100%}
 #settings .recovery p {margin:0 0 12px}
-#settings .recovery button {color:var(--accent)}
+#settings .recovery button {color:var(--accent);justify-self:start}
 #settings #clear {background:transparent;padding-inline:0}
 #settings #clear:hover {text-decoration:underline;text-underline-offset:4px}
 @media(max-width:420px){
@@ -364,3 +370,41 @@ dialog dd { font-size:18px }
 .site:has(input:checked) small,
 .site:has(input) .scope-note,
 .site:not(:has(input)) .rule-note { display:none }
+
+#profile .line button {background:#ffffff19;color:white}
+#profile .line button:hover {background:#ffffff30}
+#profile .line button:focus-visible {outline-color:var(--signal)}
+#impact .evidence h3 {font-size:13px;color:var(--muted)}
+#profile .decision small {font-size:13px}
+#ranking .rank:is(:hover,:focus-within) .inspect {color:var(--accent)}
+#ranking summary:hover {background:var(--soft);border-radius:8px}
+#settings .site strong {font-size:15px;font-weight:620}
+#settings .site:has([value=adaptive]:checked:not(:disabled)) .rule-note {color:var(--red)}
+#settings .usage {font-weight:500}
+#settings .usage + .privacy {margin-top:8px}
+#settings .exclusions .filters {margin-top:14px}
+#settings .exclusions #exclude-warning {font-size:13px}
+#settings .exclusions:has(#excludeHost:focus) #exclude-warning {font-weight:700}
+@media(min-width:801px){
+ #off {display:grid;grid-template-columns:1fr auto;gap:0 32px;padding-top:44px}
+ #off a {grid-area:1/2/4/3;margin:0}
+ #off p {grid-column:1}
+ .decision {display:grid;grid-template-columns:26% 1fr;gap:4px 20px;align-items:baseline}
+ #profile #decision {margin:0}
+ .decision small {grid-column:2}
+}
+@media(min-width:921px){
+ .trend {position:relative}
+ .trend::before {content:"";position:absolute;inset:0 auto 0 -5%;border-left:1px solid var(--line)}
+}
+@media(max-width:650px){
+ #off {padding-top:24px}
+ #language {max-width:37%}
+ .brand {font-size:16px;gap:7px}
+ #profile .line {margin-inline:-16px;padding:14px 16px}
+ .records-panel .retention .line {margin-bottom:10px}
+ #settings .sites-panel,#settings .retention,#settings .exclusions,#settings .recovery {padding-block:20px}
+ #settings .recovery h2 {margin-bottom:10px}
+ #ranking .rank {row-gap:6px}
+}
+@media(max-width:365px){.brand small {display:none}}
