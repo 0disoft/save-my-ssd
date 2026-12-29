@@ -19,6 +19,80 @@ test('generic origins are normalized without paths, wildcard access or special s
   }
 });
 
+test('Chrome DSH accepts only the latest approval per origin across overlapping prompts', async () => {
+  const { source } = await worker('chrome');
+  const origin = 'http://localhost:9123';
+  const other = 'http://localhost:9124';
+  const asset = '/assets/index-DhkunP1Z.js';
+  const pattern = 'http://localhost/*';
+  const popup = { id: 'test', url: 'extension://test/popup.html' };
+  const messages = [], prompts = [], writes = [], injections = [];
+  const data = new Map();
+  const event = { addListener() {} };
+  const browser = {
+    runtime: { id: 'test', getURL: path => 'extension://test' + path,
+      onStartup: event, onInstalled: event, onMessage: { addListener: fn => messages.push(fn) } },
+    tabs: { get: async id => ({ id, url: (id === 2 ? other : origin) + '/' }) },
+    storage: { local: {
+      get: async keys => Object.fromEntries([].concat(keys ?? [...data.keys()])
+        .filter(k => data.has(k)).map(k => [k, data.get(k)])),
+      set: async values => {
+        for (const [key, value] of Object.entries(values)) {
+          writes.push([key, value]);
+          data.set(key, value);
+        }
+      },
+      remove: async key => data.delete(key),
+    } },
+    permissions: { onRemoved: event,
+      request: ({ origins }) => {
+        assert.deepEqual([...origins], [pattern]);
+        const prompt = Promise.withResolvers();
+        prompts.push(prompt);
+        return prompt.promise;
+      },
+      contains: async ({ origins }) => origins[0] === pattern,
+    },
+    scripting: {
+      getRegisteredContentScripts: async () => [],
+      executeScript: async ({ target }) => {
+        injections.push(target.tabId);
+        return [{ result: true }];
+      },
+    },
+  };
+  runInNewContext(source, { browser, URL, crypto, setTimeout, performance });
+  const remember = (tabId, address) => new Promise(resolve => {
+    const msg = { type: 'dsh', origin: address, tabId, asset };
+    assert.ok(messages.some(fn => fn(msg, popup, resolve) === true));
+  });
+  const old = remember(1, origin);
+  const independent = remember(2, other);
+  const latest = remember(3, origin);
+  assert.equal(prompts.length, 3);
+  prompts[2].resolve(false);
+  assert.equal(await latest, false);
+  prompts[1].resolve(true);
+  assert.equal(await independent, true);
+  prompts[0].resolve(true);
+  assert.equal(await old, false);
+  assert.deepEqual(writes, [['dsh:' + other, asset]]);
+  assert.deepEqual([...new Set(injections)], [2]);
+  assert.equal(data.has('dsh:' + origin), false);
+
+  // An older reply must not consume the ticket of a still-pending successor.
+  const earlier = remember(4, origin);
+  const successor = remember(5, origin);
+  prompts[3].resolve(true);
+  assert.equal(await earlier, false);
+  prompts[4].resolve(true);
+  assert.equal(await successor, true);
+  assert.deepEqual([...new Set(injections)], [2, 5]);
+  assert.deepEqual(writes, [['dsh:' + other, asset], ['dsh:' + origin, asset]]);
+  assert.equal(data.get('dsh:' + origin), asset);
+  assert.equal(data.get('dsh:' + other), asset);
+});
+
 for (const engine of ['chrome', 'firefox']) {
   test(engine + ' DSH rolls back a stored approval on injection failure and permits a clean retry', async () => {
     const { source } = await worker(engine);
