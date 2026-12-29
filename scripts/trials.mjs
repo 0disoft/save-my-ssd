@@ -40,7 +40,11 @@ export function geckoTransitions(row,contract){
     ['background','reload','back','close'].every(key=>adjusted(row[key]) &&
       row[key].restored===row[key].trials) &&
     ['restore','send','account','tabs','conversation','ime','paste','offline'].every(key=>clean(row[key])) &&
-    (contract.storage!=='localStorage'||['syncRead','delete','clear'].every(key=>adjusted(row[key])));
+    (contract.storage==='indexedDB'
+      ? contract.completion==='transaction' && row.close.transactionCompletes===row.close.trials &&
+        row.close.reopenedMatches===row.close.trials && row.close.aborts===0
+      : contract.storage==='localStorage' && contract.completion==='return' &&
+        ['syncRead','delete','clear'].every(key=>adjusted(row[key])));
 }
 
 const browserVersion=value=>typeof value==='string' && /^\d+(?:\.\d+){1,4}$/.test(value);
@@ -70,12 +74,12 @@ export function gaps(binding) {
   }
   if(binding.policy?.browser==='firefox' && (!Array.isArray(rows)||!rows.length ||
      !rows.every(r=>geckoTransitions(r,binding.contract))))out.push('gecko-transitions');
-  if(binding.factory==='createGeckoGemini'){
+  if(binding.factory==='createGeckoGemini' || binding.factory==='createGeckoChat'){
     const review=binding.review;
     if(!geckoInstall(review?.install,review?.archive,pkg.version,rows))out.push('signed-install');
-    if(!geckoEvidence(binding))out.push('firefox-capture');
+    if(binding.factory==='createGeckoGemini' && !geckoEvidence(binding))out.push('firefox-capture');
   }
-  // A pending write was lost in the v1.76 stock Firefox close rehearsal.
+  // v1.103 reproduced a lost pending write under IndexedDB contention.
   // A later green run cannot clear this incident automatically.
   if(binding.factory==='createGeckoChat')out.push('gecko-close-unresolved');
   const strategy=binding.contract?.strategy;

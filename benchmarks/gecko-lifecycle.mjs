@@ -8,6 +8,12 @@ import {build} from 'rolldown';
 import {openFirefox} from '../tests/firefox.mjs';
 import {observePage} from '../.generated/observer.js';
 
+import {closeCases,closeProof} from './gecko-close.mjs';
+
+const contention=process.argv.includes('--contention');
+const study=contention || process.argv.includes('--close-study');
+const rounds=study?3:1;
+
 // Fresh readers inspect persisted data. A restored DOM or a timer count alone
 // is not evidence that a final transaction reached storage.
 async function records(){
@@ -18,6 +24,21 @@ async function records(){
     req.onerror=()=>reject(req.error);
   });
   return db;
+}
+// Hold a read/write transaction on the same store, without writing a value.
+// The editor can enqueue a put but cannot finish it until the reader releases.
+async function prepareContention(){
+  const db=await records();
+  window.hold=id=>{
+    const tx=db.transaction('records','readwrite');
+    const store=tx.objectStore('records');
+    const end=performance.now()+200;
+    window.receipt(id,'hold');
+    const next=()=>{if(performance.now()<end)store.get('unused').onsuccess=next};
+    tx.oncomplete=()=>window.receipt(id,'unlock');
+    tx.onabort=()=>window.receipt(id,'hold-abort');
+    next();
+  };
 }
 async function persisted(web){
   if(web)return localStorage.getItem('gemini_chat_drafts_1');
@@ -42,7 +63,7 @@ async function measure(t){
   const {run,origin,send,navigate,page,evaluate}=await openFirefox(t,true,undefined,executable);
   const {output}=await build({input:'adapters/firefox-runtime.ts',write:false,tsconfig:false,
     output:{format:'iife',name:'trial',minify:true}});
-  const inject=`async function(origin,web,marker,phase,id){
+  const inject=`async function(origin,web,marker,phase,id,wait,mode){
     if(location.origin!==origin||location.hostname!=='127.0.0.1')throw Error('Expected loopback');
     ${output[0].code}
     ${records}
@@ -50,13 +71,18 @@ async function measure(t){
     const box=document.querySelector('div');
     const db=web?null:await records();
     // The opener survives even when Gecko tears down the editor before oncomplete.
-    const record=event=>window.opener?.receipt(id,event,Date.now());
+    const record=event=>window.opener?.receipt(id,event);
+    if(window.opener){
+      for(const name of ['pagehide','beforeunload','blur'])
+        window.addEventListener(name,()=>record(name),true);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)record('hidden')},true);
+    }
     box.addEventListener('input',()=>{if(box.textContent==='ab')record('input')});
     const save=()=>{
       const text=marker+box.textContent;
       if(web)return localStorage.setItem('gemini_chat_drafts_1',text);
       const tx=db.transaction('records','readwrite');
-      tx.objectStore('records').put({'composer-prompt-drafts-v2':{text},
+      const request=tx.objectStore('records').put({'composer-prompt-drafts-v2':{text},
         'chatgpt-conversation-prompt-drafts-v2':{pad:'x'.repeat(80000)}},'codex.browser.persistedAtomState');
       const final=box.textContent==='ab';
       const signal=event=>{
@@ -71,24 +97,32 @@ async function measure(t){
         tx.oncomplete=()=>{signal('complete');resolve()};
         tx.onabort=()=>{signal('abort');reject(tx.error)};
       });
+      request.onsuccess=()=>signal('success');
+      request.onerror=()=>signal('error');
       signal('request');
       return done;
     };
-    function saveFixture(){save()}
+    function saveFixture(){
+      if(window.opener && box.textContent==='ab')record(mode==='native'?'native-run':statusOfTrial()[1]===0?'released':'still-pending');
+      save();
+    }
     const match=(_,fn)=>fn===saveFixture.toString();
     const native=setTimeout;
     let timer;
-    box.oninput=()=>{clearTimeout(timer);timer=setTimeout(saveFixture,web?300:250)};
+    box.oninput=()=>{clearTimeout(timer);timer=setTimeout(saveFixture,web?300:250);
+      if(window.opener && box.textContent==='ab')record(mode==='native'?'native-set':statusOfTrial()[1]===1?'scheduled':'not-pending');
+    };
     window.link=()=>({enable:true,route:location.href,
       timing:web?[300,600,900,3000,4096,2400,8,12,6000,'debounce']:undefined,
       create:web?trial.guarded(location.href,trial.webFixture(match)):trial.gecko(location.href,undefined,match)});
-    (${observePage})(location.host,'start',null,'http:',true,null,true,'link',true);
+    if(mode!=='native')(${observePage})(location.host,'start',null,'http:',true,null,true,'link',true);
     await save();await save();
     box.focus();
     if(phase==='pending-close')window.closePending=()=>native(()=>{
+      if(mode==='blocked'||mode==='native')window.opener.hold(id);
       record('close');
       window.close();
-    },80);
+    },wait);
     window.statusOfTrial=()=>{
       const pilot=window[Symbol.for('save-my-ssd.observer.v7')]?.(false).pilot;
       return [pilot?.state,pilot?.pending,pilot?.adjusted,setTimeout===native];
@@ -99,15 +133,18 @@ async function measure(t){
   const reader=(await send('browsingContext.getTree')).contexts.find(c=>c.context!==page).context;
   await navigate(reader,origin+'/reader');
   const common=['background','reload','back','close','tabs','settled-close'];
-  for(const web of [false,true])for(const action of [...common,...(web?
-    ['syncRead','delete','clear']:['pending-close','request-close','complete-close'])]){
+  if(contention)await evaluate(reader,'(async()=>{'+records+';await ('+prepareContention+')();return true})()');
+  const cases=contention?['control','blocked','native'].map(mode=>({action:'pending-close',wait:340,mode})):study?closeCases:[...common.map(action=>({action})),
+    ...['pending-close','request-close','complete-close'].map(action=>({action})),
+    ...[...common,'syncRead','delete','clear'].map(action=>({action,web:true}))];
+  for(let round=1;round<=rounds;round++)for(const {action,web=false,wait=80,mode} of cases){
     const id=crypto.randomUUID();
-    const boundary=['pending-close','request-close','complete-close'].includes(action);
-    t.diagnostic((web?'web':'idb')+' '+action);
+    const boundary=closeCases.some(c=>c.action===action);
+    t.diagnostic((web?'web':'idb')+' '+action+' '+(mode??(action==='pending-close'?wait:''))+' #'+round);
     const marker=id+'x'.repeat(4200);
     if(boundary){
-      await evaluate(reader,`window.events=[];window.receipt=(id,event,at)=>{
-        if(id===${JSON.stringify(id)})events.push({event,at});
+      await evaluate(reader,`window.events=[];window.receipt=(id,event)=>{
+        if(id===${JSON.stringify(id)})events.push({event,at:performance.now()});
       };!!window.open('/before','_blank')`).then(ok=>assert.ok(ok,'Missing editor opener'));
     }
     let tab=boundary?null:await run('browser.tabs.create({url:"'+origin+'/before",active:true}).then(t=>t.id)');
@@ -120,22 +157,28 @@ async function measure(t){
       assert.equal(await evaluate(context,'!!window.opener'),true);
     }
     assert.ok(await run('browser.scripting.executeScript({target:{tabId:'+tab+'},world:"MAIN",func:'+inject+
-      ',args:'+JSON.stringify([origin,web,marker,action,id])+'}).then(r=>r[0].result)'));
+      ',args:'+JSON.stringify([origin,web,marker,action,id,wait,mode])+'}).then(r=>r[0].result)'));
     const state=async()=>JSON.parse(await evaluate(context,'JSON.stringify(statusOfTrial())'));
-    for(let i=0;i<60&&(await state())[0]!=='active';i++)await delay(50);
-    assert.equal((await state())[0],'active');
+    if(mode!=='native'){
+      for(let i=0;i<60&&(await state())[0]!=='active';i++)await delay(50);
+      assert.equal((await state())[0],'active');
+    }
     for(const c of 'ab'){
       await send('input.performActions',{context,actions:[{type:'key',id:'typing',actions:[
         {type:'keyDown',value:c},{type:'keyUp',value:c}]}]});
       if(c==='a')await delay(web?360:100);
     }
-    const [,pending,adjusted]=await state();
-    assert.ok(pending===1 && adjusted>0,action+' requires an adjusted save in flight');
+    const [,pending,adjusted]=mode==='native'?[null,0,0]:await state();
+    if(mode!=='native')assert.ok(pending===1 && adjusted>0,action+' requires an adjusted save in flight');
     if(action==='settled-close'){
       for(let i=0;i<60 && !await evaluate(context,"window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed");i++)await delay(50);
       assert.equal(await evaluate(context,"window[Symbol.for('save-my-ssd.observer.v7')](false).pilot.confirmed"),true);
     }
     if(boundary){
+      if(action==='external-close'){
+        await evaluate(reader,'receipt('+JSON.stringify(id)+',"close");true');
+        await send('browsingContext.close',{context});
+      }
       if(action==='pending-close')await evaluate(context,'closePending();true');
       for(let i=0;i<100;i++){
         if(!(await send('browsingContext.getTree')).contexts.some(c=>c.context===context))break;
@@ -202,22 +245,17 @@ async function measure(t){
     const events=boundary?JSON.parse(await evaluate(reader,'JSON.stringify(events)')):[];
     const trace=events.map(({event,at})=>({event,ms:at-events[0].at}));
     const names=trace.map(e=>e.event);
-    const expectedTrace={
-      'pending-close':'input,close,request,complete',
-      'request-close':'input,request,close,complete',
-      'complete-close':'input,request,complete,close',
-    };
-    const proof=!boundary || names.join(',')===expectedTrace[action];
+    const proof=!boundary || closeProof(action,trace,mode);
     const failed=!firstMatch || reopenedMatch===false || !lateMatch || !proof || names.includes('abort');
-    rows.push({id,storage,action,pending,adjusted,trace,firstMatch,reopenedMatch,lateMatch,lateDelayMs,failed});
+    rows.push({id,storage,action,round,mode,wait:action==='pending-close'?wait:undefined,proof,pending,adjusted,trace,firstMatch,reopenedMatch,lateMatch,lateDelayMs,failed});
     if(failed)console.error('REJECT',storage,action,
-      !proof ? 'expected '+expectedTrace[action]+', received '+names.join(',') : 'last draft mismatch');
+      !proof ? 'incomplete trace '+names.join(',') : 'last draft mismatch');
     if(!action.endsWith('close'))await send('browsingContext.close',{context});
   }
   return rows;
 }
 
-const file='.output/'+base+'-gecko-lifecycle.json';
+const file='.output/'+base+(contention?'-gecko-contention.json':study?'-gecko-close.json':'-gecko-lifecycle.json');
 await rm(file,{force:true});
 let close,browserVersion;
 try{
@@ -230,7 +268,7 @@ try{
   assert.equal(hash(await readFile(zip)),archive);
   const report={engine:'firefox',browserVersion,archive,version:pkg.version,source:'fixture',eligible:false,rows};
   await writeFile(file,JSON.stringify(report,null,2)+'\n');
-  assert.equal(rows.length,18);
+  assert.equal(rows.length,contention?rounds*3:study?rounds*closeCases.length:18);
   for(const row of rows){
     assert.ok(!row.failed && row.lateDelayMs>=3000,row.storage+' '+row.action+' incomplete boundary');
     assert.ok(row.firstMatch,row.storage+' '+row.action+' lost the last edit');

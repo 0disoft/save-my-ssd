@@ -24,8 +24,9 @@ for(const candidate of geckoCatalog.bindings){
 
   test(policy.id+' requires exact independent transition receipts including late reads',()=>{
     const clean={trials:3,firstMatches:3,minLateDelayMs:3000,failures:0,adjustedTrials:3,restored:3,lateMatches:3,mismatches:0,pending:0,limited:0};
+    const close=policy.storage==='indexedDB'?{...clean,transactionCompletes:3,reopenedMatches:3,aborts:0}:clean;
     const row={engine:'firefox',browserVersion:'162',source:'live',install:'unmodified',
-      completion:contract.completion,background:clean,close:clean,reload:clean,back:clean,
+      completion:contract.completion,background:clean,close,reload:clean,back:clean,
       loggedIn:true,accounts:2,sendConsent:true,unsupportedAdjustments:0,
       restore:clean,send:clean,ime:clean,paste:clean,offline:clean,conversation:clean,
       account:clean,tabs:clean,syncRead:clean,delete:clean,clear:clean};
@@ -33,9 +34,15 @@ for(const candidate of geckoCatalog.bindings){
     for(const patch of [{engine:'chrome'},{source:'fixture'},{source:'guest'},{completion:null},
       {sendConsent:false},{accounts:1},{unsupportedAdjustments:1},{restore:undefined},
       {send:{...clean,minLateDelayMs:2999}},{ime:{...clean,failures:1}},{offline:{...clean,firstMatches:2}},
-      {background:{...clean,limited:1}},{back:{...clean,restored:2}},{close:{...clean,lateMatches:2}},
+      {background:{...clean,limited:1}},{back:{...clean,restored:2}},{close:{...close,lateMatches:2}},
       {reload:{...clean,adjustedTrials:0}},{account:{...clean,mismatches:1}},{tabs:{...clean,pending:1}}])
       assert.ok(!geckoTransitions({...row,...patch},contract));
+    if(policy.storage==='indexedDB'){
+      assert.ok(!geckoTransitions({...row,close:clean},contract));
+      for(const patch of [{transactionCompletes:2},{reopenedMatches:2},{aborts:1}])
+        assert.ok(!geckoTransitions({...row,close:{...close,...patch}},contract));
+      assert.ok(gaps(candidate).includes('signed-install'));
+    }
     if(policy.storage==='localStorage')for(const key of ['syncRead','delete','clear'])
       assert.ok(!geckoTransitions({...row,[key]:undefined},contract));
   });
