@@ -189,10 +189,20 @@ export function entry(items, preview = false) {
     if(items.some(b=>!b.policy.enabled))throw Error('Disabled route');
     plan(items);
   }
+  return render(items, preview, preview);
+}
+
+// Only the two repository-owned Chrome routes can be rendered for isolated measurement.
+export function measurementEntry(binding) {
+  if (binding !== pairedRoute && binding !== geminiCandidate) throw Error('Unknown measurement route');
+  return render([binding], false, true);
+}
+
+function render(items, preview, measuring) {
   const imports = ["import stage from '../core/runtime.ts'"];
   const routes = items.map(({ policy, runtime, factory, contract }, i) => {
     imports.push('import { ' + factory + ' as create' + i + " } from '../" + runtime + "'");
-    const timing=timingTuple(contract,preview,items[i]);
+    const timing=timingTuple(contract,measuring,items[i]);
     return '[' + JSON.stringify(policy.url) + ',' + JSON.stringify(grant(policy)) + ',create' + i + ',' + JSON.stringify(timing) + ']';
   });
   const template = items.some(i => i.policy.url === conversationUrl);

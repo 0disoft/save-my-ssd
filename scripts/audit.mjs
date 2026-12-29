@@ -10,6 +10,10 @@ import { labels } from './labels.mjs';
 import { auditManifest } from './manifest.mjs';
 import { base, hash, pkg, sources } from './sources.mjs';
 
+import { approvedChrome, matchApproved, rebuild } from './candidate-build.mjs';
+const approved = approvedChrome();
+if (approved.length) matchApproved(approved,readFileSync('.output/'+base+'-chrome.zip'),rebuild());
+
 const sums = [], sizes = {};
 const groups = packageGroups();
 function archive(kind, expected) {

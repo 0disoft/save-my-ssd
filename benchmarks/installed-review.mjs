@@ -13,12 +13,16 @@ import {accountTrial} from './installed-accounts.mjs';
 import {report,transitionProof} from '../scripts/trials.mjs';
 import {openPopup} from '../tests/chromium.mjs';
 import {setupDraftFixture} from '../tests/draft-fixture.mjs';
-import {unpackPreview} from './preview-package.mjs';
+import {frozen, candidateResult} from '../scripts/candidate.mjs';
+import {routeFor} from '../scripts/candidate-build.mjs';
+import {unpackExtension,unpackPreview} from './preview-package.mjs';
 import {approve,revoke} from './consent.mjs';
 import {installMeter} from './installed-meter.mjs';
 import {sample,pilot,editor} from './installed-sample.mjs';
 
 const [mode,site,option,value,...extra]=process.argv.slice(2);
+const candidate=mode==='--candidate' || mode==='--candidate-fixture';
+const live=mode==='--candidate' || mode==='--live';
 class ReviewStop extends Error {}
 const resume=option==='--resume';
 const only=option==='--only';
@@ -30,17 +34,20 @@ async function confirm(message, token='YES'){
       throw new ReviewStop('동의하지 않아 중단했습니다. 이번 시험 결과는 저장하지 않았습니다.');
   }finally{prompt.close()}
 }
-assert.ok(!option || (mode==='--live' && (resume && value || only && cadences.includes(value))),
+assert.ok(!option || (live && (resume && value || only && cadences.includes(value))),
   'Use --resume <report> [--accounts] or --only normal|rapid|mixed');
-const fixture=mode==='--fixture';
+const fixture=mode==='--fixture' || mode==='--candidate-fixture';
 const origins={chatgpt:'https://chatgpt.com',gemini:'https://gemini.google.com'};
-assert.ok((!extra.length||accounts) && (fixture?!site:mode==='--live' && Object.hasOwn(origins,site) && process.stdin.isTTY),
-  'Use --fixture or --live chatgpt|gemini in a terminal');
-const groups=previewGroups.filter(g=>fixture||g.origin===origins[site]);
-assert.equal(groups.length,fixture?2:1);
-const output='.output/'+base+'-review-'+(fixture?'fixture':'live-'+site)+'.json';
+assert.ok((!extra.length||accounts) && (fixture?(candidate?Object.hasOwn(origins,site):!site):live && Object.hasOwn(origins,site) && process.stdin.isTTY),
+  'Use --fixture, --candidate or --live chatgpt|gemini in a terminal');
+const groups=candidate ? [{origin:origins[site],items:[routeFor(site)]}] : previewGroups.filter(g=>fixture||g.origin===origins[site]);
+assert.equal(groups.length,fixture&&!candidate?2:1);
+const output='.output/'+base+'-review-'+(candidate?(fixture?'candidate-fixture-':'candidate-')+site:fixture?'fixture':'live-'+site)+'.json';
 if(fixture)await rm(output,{force:true});
-const previous=resume?indexEvidence(JSON.parse(await readFile(value,'utf8')),groups.flatMap(g=>g.items)):null;
+const priorFile=resume?JSON.parse(await readFile(value,'utf8')):null;
+const previous=!resume?null:candidate
+  ? new Map([[grant(routeFor(site).policy),candidateResult(site,priorFile)]])
+  : indexEvidence(priorFile,groups.flatMap(g=>g.items));
 const destination=resume?output.replace('.json','-continued-'+Date.now()+'.json'):only?output.replace('.json','-'+value+'.json'):output;
 
 function identify(rules,assets,chat){
@@ -66,7 +73,7 @@ async function trial({origin,items:[binding]},progress){
   const dir=join(root,'extension'),profile=join(root,'profile');
   let close,options,signature;
   try{
-    const {archive,version,verify}=await unpackPreview(dir);
+    const {archive,version,verify}=candidate ? await unpackExtension(dir,frozen(site).bytes) : await unpackPreview(dir);
     const prior=previous?.get(grant(binding.policy));
     if(accounts && !prior)throw new ReviewStop('세 입력 패턴을 통과한 같은 서비스의 원본 설치 시험이 필요합니다.');
     function select(buildSignature,browserVersion){
@@ -137,6 +144,8 @@ async function trial({origin,items:[binding]},progress){
     assert.equal(await pilot(page),undefined);
     progress('사이트 접근 허용과 자동 조정 승인');
     await approve(action,options,origin,fixture);
+    if(candidate)assert.deepEqual(await options.evaluate(origin=>chrome.storage.local.get('auto:'+origin)
+      .then(data=>data['auto:'+origin]?.grants),origin),[grant(binding.policy)],'Fresh stable grant required');
     const meter={origin,chat,callers:chat&&!fixture?binding.signatures.find(r=>signatureId(r)===signature).callers:[]};
     if(accounts)await ctx.addInitScript(installMeter,meter);
     else await page.addInitScript(installMeter,meter);
@@ -231,7 +240,7 @@ async function trial({origin,items:[binding]},progress){
 }
 const results=[];
 for(const group of groups){
-  let phase='시험판 ZIP 확인';
+  let phase=candidate?'비공개 후보 ZIP 확인':'시험판 ZIP 확인';
   try{results.push(await trial(group,label=>{phase=label}))}
   catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error(site+' · '+phase+' 단계에서 중단했습니다. 새 결과는 저장하지 않았습니다. 시험 탭과 초안 상태를 확인하세요.')}
 }

@@ -1,5 +1,5 @@
 import {hash,pkg} from './sources.mjs';
-import {grant} from '../core/catalog.ts';
+import {grant,pairedRoute,geminiCandidate} from '../core/catalog.ts';
 import {fingerprint} from './policies.mjs';
 import {buildId,inventoryFor} from './build-selection.mjs';
 import {previewPins} from './build-pins.mjs';
@@ -27,9 +27,12 @@ export function assess(binding,result,archive){
   const anchor=mixed??normal??rapid;
   const signature=anchor?.signature;
   const build=buildId(runtime,signature);
-  const pinned=inventoryFor(binding,runtime,previewPins).some(b=>b.status==='preview' && b.signature===signature);
+  const candidate=binding===pairedRoute || binding===geminiCandidate;
+  const pinned=candidate ? binding.signatures.some(rule=>hash(JSON.stringify(rule))===signature)
+    : inventoryFor(binding,runtime,previewPins).some(b=>b.status==='preview' && b.signature===signature);
   const missing=[];
-  if(binding.channel!=='preview'||result.approval!==grant(policy)||!pinned)missing.push('preview-build');
+  if((!candidate && binding.channel!=='preview')||result.approval!==grant(policy)||!pinned)
+    missing.push(candidate?'candidate-build':'preview-build');
   const delay=contract.nativeDelayMs;
   const lanes=contract.strategy==='paired-throttle'?2:1;
   const ids=new Set();

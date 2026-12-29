@@ -1,5 +1,5 @@
 import { grant, passiveRoutes } from '../core/catalog.ts';
-import { entry } from './policies.mjs';
+import { entry, measurementEntry } from './policies.mjs';
 import {buildData} from './build-selection.mjs';
 import {compact} from './compact.mjs';
 import { build } from 'rolldown';
@@ -44,7 +44,17 @@ await mkdir('.generated', { recursive: true });
 const trialBuild=process.env.SMS_DRAFT_PREVIEW==='1';
 const prefix=trialBuild?'preview-':'';
 const {previewGroups,packageGroups}=await import('./preview-catalog.mjs');
+const privateSite = process.argv[2] === '--private-candidate' ? process.argv[3] : undefined;
+const measuring = privateSite && (await import('./candidate-build.mjs')).privateRoute(privateSite);
 const groups = trialBuild ? previewGroups : packageGroups();
+if (measuring) {
+  if (trialBuild) throw Error('Incompatible build channels');
+  const origin = new URL(measuring.policy.url).origin;
+  const index = groups.findIndex(g => g.browser === 'chrome' && g.origin === origin);
+  const group = {browser:'chrome', origin, items:[measuring]};
+  if (index < 0) groups.push(group);
+  else groups[index] = group;
+}
 if(trialBuild&&!groups.length)throw Error('No eligible preview builds. Run review:policies.');
 const all=groups.flatMap(g=>g.items);
 const common = await bundle('core/engine.ts', 'common');
@@ -80,7 +90,8 @@ const bundles=trialBuild ? [{browser:'chrome',items:all,
   origins:groups.map(g=>g.origin)}] : groups.map(g=>({...g,origins:[g.origin]}));
 for (const [i, group] of bundles.entries()) {
   const src = './.generated/'+prefix+'policy-' + i + '.ts';
-  await writeFile(src,entry(group.items,trialBuild || group.items.every(i=>i.policy.experimental)));
+  await writeFile(src, measuring && group.items[0] === measuring ? measurementEntry(measuring)
+    : entry(group.items,trialBuild || group.items.every(i=>i.policy.experimental)));
   const adapter = await bundle(src, 'adapter',{items:group.items});
   const name = 'stage' + i;
   const origins = JSON.stringify(group.origins);

@@ -192,3 +192,88 @@ test('preview matrix cannot reuse one pair series for two different site builds'
     assert.ok(rows().every(row=>!row.allSignaturesReady && row.reasons.includes('cross-build-proof')));
   }
 });
+
+import { candidateResult, handoff } from '../scripts/candidate.mjs';
+import { matchApproved } from '../scripts/candidate-build.mjs';
+import { hash } from '../scripts/sources.mjs';
+
+test('candidate handoff separates the preview and each measured stable signature from approval',()=>{
+  for (const [site,route] of [['chatgpt',pairedRoute],['gemini',geminiCandidate]]) {
+    const preview=previewCatalog.bindings.find(b=>b.factory===route.factory);
+    const bundles=b=>dossier(b).review.builds.map(({normal,rapid,transitions,...mixed})=>
+      ({approval:grant(b.policy),normal,rapid,transitions,mixed}));
+    const pre=bundles(preview), data=bundles(route);
+    const previewZip='b'.repeat(64),zip='a'.repeat(64);
+    // Independent synthetic runs with distinct timestamps and distinct ZIPs.
+    for(const row of pre) {
+      row.transitions.archive=previewZip;
+      for(const run of [row.normal,row.rapid,row.mixed]){
+        run.archive=run.lifecycle.archive=previewZip;
+        for(const pair of run.pairs)for(const s of [pair.control,pair.active])s.startedAt+=50000;
+      }
+    }
+    const check=rows=>handoff(site,previewZip,zip,pre,rows);
+    assert.equal(check([]).remeasure.length,route.signatures.length);
+    const ok=check(data);
+    assert.ok(ok.preview.allSignaturesReady && ok.candidate.measured);
+    assert.equal(ok.state,'awaiting-review');
+    assert.ok(ok.issues.includes('policy-proof') && ok.issues.includes('build-review'));
+    assert.equal(ok.remeasure.length,0);
+    assert.equal(ok.draft.review.archive,zip);
+    assert.ok(ok.draft.review.builds.every(row=>!row.status && !row.loggedIn));
+    assert.equal(reviewedBuilds({...route,review:ok.draft.review}),false);
+    assert.throws(()=>plan([{...route,review:ok.draft.review}]));
+    const reviewed=dossier(route).review;
+    reviewed.builds=reviewed.builds.map((row,i)=>({...row,...structuredClone(ok.draft.review.builds[i])}));
+    const compare=()=>handoff(site,previewZip,zip,pre,data,reviewed);
+    assert.deepEqual(compare().issues,['policy-proof']);
+    reviewed.builds[0].normal.pairs[0].active.cpuMs++;
+    assert.ok(compare().issues.includes('review-measurements'));
+    assert.notEqual(ok.preview.fingerprint,ok.candidate.fingerprint);
+    assert.notEqual(ok.preview.approval,ok.candidate.approval);
+    assert.throws(()=>handoff(site,zip,zip,pre,data));
+    assert.throws(()=>check([...data,data[0]]),/Duplicate/);
+    const load=r=>candidateResult(site,{results:[r],digest:hash(JSON.stringify([r]))});
+    assert.throws(()=>load(pre[0]),/grant/);
+    assert.equal(load(data[0]),data[0]);
+    const bad=structuredClone(data[0]);
+    bad.normal.source='fixture';
+    assert.throws(()=>load(bad),/Live/);
+    for(const mutate of [
+      row=>row.normal.signature=data[1].mixed.signature,
+      row=>row.normal.version='1.98.0',
+      row=>row.rapid.archive=previewZip,
+      row=>row.mixed.source='fixture',
+      row=>row.transitions.sendConsent=false,
+      row=>row.transitions.browserVersion='169.0',
+      row=>delete row.transitions,
+    ]){
+      const copy=structuredClone(data);
+      mutate(copy[0]);
+      const result=check(copy);
+      assert.ok(!result.candidate.measured);
+      assert.equal(result.draft,null);
+      assert.deepEqual(result.remeasure.map(r=>r.signature),[data[0].mixed.signature]);
+    }
+    const copy=structuredClone(data);
+    copy[1].normal.pairs=structuredClone(copy[0].normal.pairs);
+    assert.equal(check(copy).remeasure.length,2);
+    const shared=structuredClone(data);
+    shared[0].normal.pairs=structuredClone(pre[0].normal.pairs);
+    assert.equal(check(shared).candidate.measured,false);
+    data[0].mixed.body='private-text';
+    data[0].transitions.accountId='private-id';
+    assert.doesNotMatch(JSON.stringify(check(data)),/private-text|private-id/);
+  }
+});
+
+test('approved package must match the measured archive and independent rebuild',()=>{
+  const binding=dossier();
+  const bytes=Buffer.from('measured'), sha256=hash(bytes);
+  binding.review.archive=sha256;
+  matchApproved([binding],bytes,{sha256});
+  assert.throws(()=>matchApproved([binding],Buffer.from('other'),{sha256}),/Approved ZIP/);
+  assert.throws(()=>matchApproved([binding],bytes,{sha256:'b'.repeat(64)}),/rebuild/);
+  binding.review.version='1.98.0';
+  assert.throws(()=>matchApproved([binding],bytes,{sha256}),/version/);
+});
