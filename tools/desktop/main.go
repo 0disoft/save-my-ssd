@@ -200,6 +200,46 @@ func setupChrome(root string, c config, r release, auto bool) error {
 	fmt.Println("Chrome worker active", expected)
 	return nil
 }
+
+func (c *config) prepareBrowsers(home, root string, isolated bool) error {
+	if err := prepareRuntime(root); err != nil {
+		return err
+	}
+	var err error
+	if !exists(c.Firefox) {
+		c.Firefox, err = findFirefox(root)
+		if err != nil {
+			return err
+		}
+	}
+	if c.Profile == "" {
+		c.Profile = firefoxProfile(home, root, isolated || filepath.Dir(c.Firefox) == filepath.Join(root, "firefox"))
+	}
+	if c.Regular {
+		c.Chrome, err = findRegular()
+	} else if !exists(c.Chrome) || !busy(c.Chrome, chromePathsFor(root).userData) {
+		c.Chrome, err = testingChrome(root)
+	}
+	return err
+}
+
+func installUpdater(root, exe string, isolated bool) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if self != exe {
+		data, err := os.ReadFile(self)
+		if err != nil {
+			return err
+		}
+		if err = replaceFile(exe, data, 0700); err != nil {
+			return err
+		}
+	}
+	return integrate(root, exe, isolated, false)
+}
+
 func run() error {
 	printVersion := flag.Bool("version", false, "print the desktop release tag and exit")
 	iso := flag.Bool("isolated", false, "use separate Firefox and testing profiles")
@@ -278,24 +318,7 @@ func run() error {
 			return err
 		}
 	}
-	if err = prepareRuntime(root); err != nil {
-		return err
-	}
-	if !exists(c.Firefox) {
-		c.Firefox, err = findFirefox(root)
-		if err != nil {
-			return err
-		}
-	}
-	if c.Profile == "" {
-		c.Profile = firefoxProfile(home, root, *iso || filepath.Dir(c.Firefox) == filepath.Join(root, "firefox"))
-	}
-	if c.Regular {
-		c.Chrome, err = findRegular()
-	} else if !exists(c.Chrome) || !busy(c.Chrome, chromePathsFor(root).userData) {
-		c.Chrome, err = testingChrome(root)
-	}
-	if err != nil {
+	if err = c.prepareBrowsers(home, root, *iso); err != nil {
 		return err
 	}
 	fmt.Println("Firefox profile:", c.Profile)
@@ -311,20 +334,7 @@ func run() error {
 	if *auto {
 		return nil
 	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if self != exe {
-		data, err := os.ReadFile(self)
-		if err != nil {
-			return err
-		}
-		if err = replaceFile(exe, data, 0700); err != nil {
-			return err
-		}
-	}
-	if err = integrate(root, exe, *iso, false); err != nil {
+	if err = installUpdater(root, exe, *iso); err != nil {
 		return err
 	}
 	fmt.Println("Automatic updates enabled (30 min)")
