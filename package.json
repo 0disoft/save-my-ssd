@@ -3,7 +3,7 @@
   "private": true,
   "license": "GPL-3.0-only",
   "repository": "github:0disoft/save-my-ssd",
-  "version": "1.97.0",
+  "version": "1.98.0",
   "type": "module",
   "scripts": {
     "check": "node scripts/engine.mjs && wxt prepare && tsc --noEmit",
@@ -17,6 +17,7 @@
     "matrix:dsh": "node benchmarks/dsh.mjs --matrix",
     "verify:dsh": "npm run check && npm run build && npm run audit:packages && npm run build:dsh && node benchmarks/dsh.mjs --release",
     "review:dsh:candidate": "node benchmarks/dsh-candidate.mjs",
+    "bench:dsh:emoji": "node benchmarks/dsh.mjs --emoji",
     "bench:dsh": "node benchmarks/dsh.mjs",
     "bench:dsh:trial": "node benchmarks/dsh.mjs --trial",
     "review:fixture": "node benchmarks/installed-review.mjs --fixture",

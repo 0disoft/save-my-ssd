@@ -167,6 +167,24 @@ test("Chromium enables the exact alpha asset on a loopback origin", async (t) =>
   );
 });
 
+test("Chromium merges one trusted emoji but saves a compound input immediately", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://localhost:7015/", route =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }));
+    await page.goto("http://localhost:7015/");
+    await page.evaluate(fixture);
+  });
+  await evaluatePopup(waitFor("off"));
+  await evaluatePopup(click + ";" + waitFor("on"));
+  await page.locator("div").focus();
+  await page.keyboard.insertText("😀");
+  assert.equal(await page.evaluate(() => writes), 1);
+  await page.keyboard.insertText("👨‍💻");
+  assert.deepEqual(await page.evaluate(() => [
+    writes, JSON.parse(localStorage.getItem(key)).draft.text.slice(5000),
+  ]), [2, "😀👨‍💻"]);
+});
+
 test("DSH captures trusted input when an earlier window listener saves", async (t) => {
   const { evaluatePopup, page } = await openPopup(t, async (page) => {
     await page.route("http://localhost:7015/", route =>

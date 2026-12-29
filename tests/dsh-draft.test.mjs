@@ -42,6 +42,39 @@ function fixture(initial = state(seed)) {
   return { engine, db, io, writes, jobs, errors, append };
 }
 
+test("single supplementary inserts preserve the original deadline and exact snapshot", () => {
+  const { engine, append, jobs, writes } = fixture();
+  append(1, 0);
+  append(2, 1980);
+  const value = state(seed + "aa🚀");
+  engine.save(key, value, true, "🚀");
+  assert.equal(jobs.at(-1).ms, 20);
+  assert.equal(writes.length, 0);
+  jobs.at(-1).fn();
+  assert.deepEqual(writes, [[key, value]]);
+  for (const length of [4094, 4095]) {
+    const base = seed.slice(0, length);
+    const f = fixture(state(base));
+    f.engine.save(key, state(base + "😀"), true, "😀");
+    assert.equal(f.engine.short, length === 4094);
+    assert.equal(f.engine.pending, length === 4095);
+  }
+});
+
+test("DSH requires a trusted single scalar and identical prefix and suffix", () => {
+  for (const [data, suffix = data, plain = true, prefix = seed] of [
+    ["👨‍💻"], ["👍🏽"], ["🇰🇷"], ["❤️"], ["ab"], ["\ud800"], ["\udc00"], ["\ud800x"],
+    ["😀", "🚀"], ["😀", "🚀😀"], ["😀", "😀", true, "z" + seed.slice(1)],
+    ["😀", "😀", false], [undefined, "😀"], [null, "😀"],
+  ]) {
+    const { engine, writes } = fixture();
+    const value = state(prefix + suffix);
+    engine.save(key, value, plain, data);
+    assert.equal(engine.pending, false);
+    assert.deepEqual(writes, [[key, value]]);
+  }
+});
+
 test("DSH adapts to normal, rapid and mixed input, bounds continuous delay and rejects expired callbacks", () => {
   const { append, writes, jobs, engine } = fixture();
   assert.equal(append(1, 0).ms, 600);

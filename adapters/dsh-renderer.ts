@@ -111,7 +111,7 @@ export async function renderer(
       e instanceof InputEvent &&
       !e.isComposing &&
       e.inputType === "insertText" &&
-      e.data?.length === 1 &&
+      engine.single(e.data) &&
       e.target instanceof HTMLElement &&
       e.target.matches(selector + "[data-phase=plain]")
     ) {

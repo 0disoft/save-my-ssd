@@ -85,6 +85,10 @@ export function createDshDraft(io: DraftIO) {
     key = next;
   }
 
+  function single(value: string | null): value is string {
+    return value !== null && value.length <= 2 && /^[^\uD800-\uDFFF]$/u.test(value);
+  }
+
   function save(target: string, value: string, plainInput: boolean, inserted?: string | null) {
     if (!key || target !== key || disabled) {
       if (target !== key) flush();
@@ -103,10 +107,13 @@ export function createDshDraft(io: DraftIO) {
           return io.write(target, value);
         }
       }
+      // Legacy replay has no event data and may only infer a single UTF-16 unit.
+      const suffix = inserted === undefined ? text.slice(-1) : inserted;
       if (
         previous !== null &&
-        text.length === previous.length + 1 &&
-        (inserted === undefined || text.at(-1) === inserted) &&
+        single(suffix) &&
+        text.length === previous.length + suffix.length &&
+        text.endsWith(suffix) &&
         text.startsWith(previous)
       ) {
         const now = io.now();
@@ -144,6 +151,7 @@ export function createDshDraft(io: DraftIO) {
   }
 
   return {
+    single,
     bind,
     check,
     save,

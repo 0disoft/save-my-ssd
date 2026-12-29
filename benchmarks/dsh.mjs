@@ -14,6 +14,7 @@ import { unpackExtension } from "./preview-package.mjs";
 import { base, hash, pkg } from "../scripts/sources.mjs";
 const requestedInstall = process.argv.includes("--installed");
 const release = process.argv.includes("--release");
+const emoji = process.argv[2] === "--emoji";
 const trial = process.argv.includes("--trial");
 import { host, desktopReady } from "./dsh-host.mjs";
 const editor = "[data-composer-input=true]";
@@ -305,7 +306,7 @@ async function startStub() {
   });
 }
 // Track only the disposable profile. No keys, payloads or URLs in the report.
-function installMeter(factory) {
+function installMeter(factory, emojiProbe = false) {
   const prefix = "dsh.conversation.";
   const native = Storage.prototype.setItem;
   const read = Storage.prototype.getItem.bind(localStorage);
@@ -326,6 +327,7 @@ function installMeter(factory) {
       idbCalls: 0,
       inputs: 0,
       compositions: 0,
+      ...(emojiProbe ? { trustedPairs: 0 } : {}),
       sameTaskWrites: 0,
       writes: 0,
       valueBytes: 0,
@@ -353,6 +355,8 @@ function installMeter(factory) {
     "input",
     (e) => {
       if (e.target.closest?.("[data-composer-input=true]")) {
+        if (emojiProbe && e.isTrusted && !e.isComposing && e.inputType === "insertText" &&
+            e.data?.length === 2 && e.data.codePointAt(0) > 0xffff) row.trustedPairs++;
         plainInput =
           e.isTrusted &&
           !e.isComposing &&
@@ -512,7 +516,7 @@ async function measure(page, kind, stub, root, enable) {
   await page.keyboard.press("Escape");
   await box.focus();
   await page.evaluate(
-    trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
+    emoji ? "(" + installMeter + ")(undefined, true)" : trial ? "(" + installMeter + ")(" + createDshDraft + ")" : installMeter,
   );
   await enable?.();
   const cdp = await page.context().newCDPSession(page);
@@ -575,6 +579,35 @@ async function measure(page, kind, stub, root, enable) {
     else await page.keyboard.press("Backspace");
     await sleep(180);
   }
+  async function seedDraft(text) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await replace(text);
+      const seed = await page.evaluate(value => smsMeter.snapshot(value), text);
+      if (seed.editorMatch && seed.storedMatch) return;
+    }
+    throw Error("seed mismatch " + text.length);
+  }
+  if (emoji) {
+    const seed = "x".repeat(10240);
+    const suffix = "a😀b🚀c😀d🚀e😀f🚀";
+    for (const [mode, gaps] of Object.entries(cadence)) {
+      if (rows.length) {
+        await page.evaluate("(" + installMeter + ")(undefined, true)");
+        await enable?.();
+      }
+      await seedDraft(seed);
+      const row = await collect(mode, seed + suffix, () =>
+        typeAtDeadlines(suffix, gaps, value => page.keyboard.type(value)));
+      assert.equal(row.inputs, 12);
+      assert.equal(row.trustedPairs, 6);
+      assert.ok(row.writes > 0 && row.valueBytes > seed.length);
+      await page.reload();
+      await page.waitForFunction(([selector, text]) =>
+        document.querySelector(selector)?.textContent === text, [editor, seed + suffix]);
+      row.restored = true;
+    }
+    return rows;
+  }
   const marker = "abcdefghijkl";
   const longDrafts = [];
   await collect("new", "sms", () => page.keyboard.type("sms", { delay: 80 }));
@@ -606,15 +639,7 @@ async function measure(page, kind, stub, root, enable) {
   for (const size of [1024, 10240, 102400, 1048576]) {
     const base = "x".repeat(size);
     for (const [name, gaps] of Object.entries(cadence)) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        await replace(base);
-        const seed = await page.evaluate(
-          (text) => smsMeter.snapshot(text),
-          base,
-        );
-        if (seed.editorMatch && seed.storedMatch) break;
-        if (attempt === 2) throw Error("seed mismatch " + size);
-      }
+      await seedDraft(base);
       const row = await collect(name + "-" + size, base + marker, async () => {
         await typeAtDeadlines(marker, gaps, value => page.keyboard.type(value));
       });
@@ -769,7 +794,7 @@ const kinds = matrix
   ? []
   : args.filter(
       (arg) =>
-        !["--trial", "--installed", "--release", "--firefox", "--resume"].includes(arg),
+        !["--trial", "--installed", "--release", "--firefox", "--resume", "--emoji"].includes(arg),
     );
 if (requestedInstall) assert.ok(!trial && kinds.length === 1);
 if (!kinds.length) {
@@ -781,7 +806,37 @@ assert.ok(kinds.length && kinds.every((k) => ["web", "desktop"].includes(k)));
 mkdirSync(".output", { recursive: true });
 const stub = await startStub();
 try {
-  if (args[0] === "--resume") {
+  if (emoji) {
+    if (args.length > 1) assert.deepEqual(args, ["--emoji", ...kinds]);
+    const { aggregate } = await import("./dsh-release.mjs");
+    for (const kind of kinds) {
+      const runs = [];
+      for (let i = 0; i < 3; i++) {
+        const control = await run(kind, stub, false);
+        const active = await run(kind, stub, true);
+        assert.equal(control.version, active.version);
+        assert.equal(control.engine, active.engine);
+        if (runs.length) assert.equal(active.archive, runs[0].archive);
+        const patterns = {};
+        for (const [index, row] of active.rows.entries()) {
+          const baseline = control.rows[index];
+          assert.equal(row.name, baseline.name);
+          assert.equal(baseline.writes, 12);
+          assert.ok(row.restored && baseline.restored);
+          assert.ok(row.valueBytes < baseline.valueBytes, "No emoji savings: " + row.name);
+          patterns[row.name] = {
+            before: baseline.valueBytes, after: row.valueBytes, writes: row.writes,
+            trustedPairs: row.trustedPairs, storedMatch: row.storedMatch,
+            editorMatch: row.editorMatch, restored: row.restored,
+          };
+        }
+        runs.push({ version: active.version, engine: active.engine, archive: active.archive, patterns });
+      }
+      const result = aggregate(kind, runs);
+      writeFileSync(".output/" + base + "-emoji-" + kind + ".json", JSON.stringify(result, null, 2));
+      console.log(kind, result.median);
+    }
+  } else if (args[0] === "--resume") {
     console.log("web lifecycle verified", await run("web", stub));
   } else if (matrix) {
     const { repeat } = await import("./dsh-release.mjs");
