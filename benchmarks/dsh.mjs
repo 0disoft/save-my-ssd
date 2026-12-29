@@ -11,7 +11,8 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { createDshDraft } from "../optimizers/dsh-draft.ts";
 import { unpackExtension } from "./preview-package.mjs";
-import { base, hash, pkg } from "../scripts/sources.mjs";
+import { base, hash } from "../scripts/sources.mjs";
+import { archives, archiveKinds } from "./dsh-artifacts.mjs";
 const requestedInstall = process.argv.includes("--installed");
 const release = process.argv.includes("--release");
 const emoji = process.argv[2] === "--emoji";
@@ -48,9 +49,7 @@ async function run(kind, stub, installed = requestedInstall) {
       } finally {
         await init.close();
       }
-      const tarball = resolve(
-        ".output/0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
-      );
+      const tarball = resolve(".output", archives.desktop);
       archive = hash(readFileSync(tarball));
       execFileSync(
         exe,
@@ -124,10 +123,10 @@ async function run(kind, stub, installed = requestedInstall) {
       }
       if (kind === "firefox") {
         const { checkFirefox } = await import("./dsh-firefox.mjs");
-        const archive = hash(readFileSync(".output/" + base + "-firefox.zip"));
+        const archive = hash(readFileSync(".output/" + archives.firefox));
         const result = await checkFirefox(url, installMeter, asset);
         assert.equal(
-          hash(readFileSync(".output/" + base + "-firefox.zip")),
+          hash(readFileSync(".output/" + archives.firefox)),
           archive,
         );
         return { version, archive, ...result };
@@ -136,7 +135,7 @@ async function run(kind, stub, installed = requestedInstall) {
         const path = join(root, "extension");
         unpacked = await unpackExtension(
           path,
-          readFileSync(".output/" + base + "-chrome.zip"),
+          readFileSync(".output/" + archives.web),
         );
         archive = unpacked.archive;
         browser = await chromium.launchPersistentContext(profile, {
@@ -780,7 +779,7 @@ if (
   args.includes("--matrix") &&
   (!matrix ||
     args.length !== 2 ||
-    !["web", "desktop", "firefox"].includes(args[1]))
+    !archiveKinds.includes(args[1]))
 )
   throw Error(
     "Use --matrix web, --matrix desktop or --matrix firefox without additional flags.",

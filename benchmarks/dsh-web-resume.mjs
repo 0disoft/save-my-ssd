@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
-import { base } from "../scripts/sources.mjs";
+import { archives } from "./dsh-artifacts.mjs";
 import { unpackExtension } from "./preview-package.mjs";
 import { openAction, openPopup } from "../tests/chromium.mjs";
 
@@ -10,7 +10,7 @@ import { openAction, openPopup } from "../tests/chromium.mjs";
 // Chromium profile loopback access to avoid automating a native prompt.
 export async function verifyWebResume(url, root, profile, asset) {
   const dir = join(root, "resume-extension");
-  await unpackExtension(dir, readFileSync(".output/" + base + "-chrome.zip"));
+  await unpackExtension(dir, readFileSync(".output/" + archives.web));
   const path = join(dir, "manifest.json");
   const manifest = JSON.parse(readFileSync(path));
   manifest.host_permissions = ["http://127.0.0.1/*"];

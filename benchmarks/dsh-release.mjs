@@ -1,4 +1,5 @@
 import { matrix, validateMatrix } from "./dsh-matrix.mjs";
+import { archives as names, archiveKinds } from "./dsh-artifacts.mjs";
 import assert from "node:assert/strict";
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import {
@@ -154,11 +155,6 @@ function measurePair(kind, control, active, digest) {
   };
 }
 
-const names = {
-  web: base + "-chrome.zip",
-  firefox: base + "-firefox.zip",
-  desktop: "0disoft-dsh-save-my-ssd-" + pkg.version + ".tgz",
-};
 const target = join(".output", "dsh-release", base);
 export function aggregate(kind, runs) {
   assert.equal(runs.length, 3);
@@ -193,7 +189,7 @@ function filesForRun() {
 // The same three archives must accompany each result, including secondary OS runs.
 export function candidateId(files) {
   assert.deepEqual(Object.keys(files).sort(), Object.keys(names).sort());
-  return hash(["web", "firefox", "desktop"].map(kind => {
+  return hash(archiveKinds.map(kind => {
     assert.match(files[kind].sha256, /^[a-f0-9]{64}$/);
     return files[kind].sha256;
   }).join(":"));
@@ -313,7 +309,7 @@ export async function verifyDsh(run) {
   rmSync(join(target, "report.json"), { force: true });
   rmSync(join(target, base + "-dsh.json"), { force: true });
   const files = filesForRun();
-  for (const kind of Object.keys(names)) await repeat(kind, run, files);
+  for (const kind of archiveKinds) await repeat(kind, run, files);
   stageMeasured();
 }
 function measuredRecord(files, platform, kind, selected) {
@@ -386,7 +382,7 @@ export function stageMeasured(primary = process.platform) {
   rmSync(join(target, base + "-dsh.json"), { force: true });
   for (const platform of ["win32", "linux"]) {
     const results = {};
-    for (const kind of Object.keys(names)) {
+    for (const kind of archiveKinds) {
       const dir = folder(files, platform, kind);
       if (!existsSync(dir)) continue;
       const selected = JSON.parse(readFileSync(join(dir, "current.json")));
@@ -400,7 +396,7 @@ export function stageMeasured(primary = process.platform) {
     if (Object.keys(results).length) environments[platform] = results;
   }
   assert.ok(
-    Object.keys(names).every((k) => environments[primary]?.[k]),
+    archiveKinds.every((k) => environments[primary]?.[k]),
     "Missing primary measurements",
   );
   let fields = { schema: 2 };

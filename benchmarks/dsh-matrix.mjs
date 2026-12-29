@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import policies from "../.github/firefox/dsh-matrix.json" with { type: "json" };
 import { dshBuilds } from "../adapters/dsh-builds.ts";
 import { pkg } from "../scripts/sources.mjs";
+import { archiveKinds } from "./dsh-artifacts.mjs";
 
 export function validateMatrix(policy) {
   const { supported, primary, required, targets } = policy;
@@ -11,7 +12,7 @@ export function validateMatrix(policy) {
   assert.equal(new Set(required).size, required.length, "Duplicate DSH version");
   assert.deepEqual(Object.keys(targets).sort(), ["linux", "win32"]);
   for (const kinds of Object.values(targets)) {
-    assert.ok(kinds.length && kinds.every(k => ["web", "desktop", "firefox"].includes(k)));
+    assert.ok(kinds.length && kinds.every(k => archiveKinds.includes(k)));
     assert.equal(new Set(kinds).size, kinds.length, "Duplicate DSH target");
   }
   return policy;
