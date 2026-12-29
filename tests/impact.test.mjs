@@ -292,6 +292,8 @@ test('adaptive decisions use only matched independent days and their own policy 
   for (const [writes,limit] of [[12,1000],[16,1000],[17,500],[19,500],[20,0],[21,0]]) {
     const rows = [pair(3,writes),pair(3,writes),pair(4,writes)];
     assert.equal(assess(rows).limit,limit);
+    assert.equal(assess(rows).basis,limit===1000?'met':limit===500?'weak':'stop');
+    assert.equal(assess(rows.slice(1)).basis,'sparse');
     assert.equal(compare(rows).matched,0);
     assert.equal(assess(rows.slice(1)).limit,1000);
     assert.equal(comparePolicy(rows,draftPolicy,'new',false,true).limit,1000);
@@ -367,4 +369,17 @@ test('assigned arm includes noninterventions, keeping the intervention series se
   const result=comparePolicy([row,row,row],draftPolicy,'',false,true);
   assert.equal(result.control,true);
   assert.equal(result.result.adjusted,.625);
+});
+
+test('uncertain results keep legacy ceilings but narrow benefit policies',()=>{
+  for (const policy of [draftPolicy, {...draftPolicy, benefit:30, ceiling:900}]) {
+    let row;
+    for(let i=0;i<4;i++){
+      row = include(row,monitor,normal,policy);
+      row = include(row,{...pilot,lightSessions:1},{...extra,missing:1},policy);
+    }
+    const result = comparePolicy([row,row,row],policy,'',false,true);
+    assert.equal(result.basis,'uncertain');
+    assert.equal(result.limit,policy.benefit?500:1000);
+  }
 });

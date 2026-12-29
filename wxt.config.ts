@@ -15,7 +15,7 @@ const internal = [
   'patterns','measured','above','share','buckets','peers','ranking','choices',
   'disableChoices','ceiling','benefit','reviewed','experimental','scope','cache',
   'rows','item','accepted','reports','invalidate','limitFor','selected','pattern',
-  'update','select','cycle','done','build',
+  'update','select','cycle','done','build','limit','days','basis',
 ];
 const aliases = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 if (internal.length > aliases.length || new Set(internal).size !== internal.length)

@@ -10,12 +10,13 @@ import {inventory,frameProbe} from '../benchmarks/assets.mjs';
 import {previewGroups} from '../scripts/preview-catalog.mjs';
 
 const [chat,gemini]=previewCatalog.bindings;
-const today='2026-12-21';
+const today='2026-12-29';
 
 test('runtime and individual build identities are independent of list order and additions',()=>{
   for(const binding of [chat,gemini]){
     const runtime=fingerprint(binding);
     const before=inventoryFor(binding,runtime,previewPins,today);
+    assert.ok(inventoryFor(binding,runtime,previewPins,'2026-12-28').every(r=>r.status==='invalid'));
     assert.deepEqual(before.filter(r=>r.status==='preview').map(r=>r.signature),
       previewGroups.flatMap(g=>g.items).filter(i=>i.factory===binding.factory).flatMap(i=>i.signatures.map(signatureId)));
     const next={...binding,signatures:[{...binding.signatures[0],scheduler:'changed'},...binding.signatures.toReversed()]};

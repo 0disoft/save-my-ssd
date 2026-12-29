@@ -164,6 +164,11 @@
       <h2 id="address"></h2>
       <form method="dialog"><button class="secondary" data-en="Close">닫기</button></form>
     </div>
+    <div class="decision">
+      <h3 data-en="Adaptive timing · If enabled">자동 최적화 사용 시</h3>
+      <p id="decision" role="status"></p>
+      <small data-en="Based on recent history through today, independent of the comparison below. The current tab can use a shorter interval or site timing.">오늘 기준으로 판단합니다. 아래 조회 기간과 무관하며, 실제 탭에서는 간격이 더 짧거나 사이트 기본값을 쓸 수 있습니다.</small>
+    </div>
     <div class="compare-tools">
       <label for="cohort" data-en="Compare with default timing">기본 간격과 비교</label>
       <select id="cohort" aria-label="비교할 저장 방식" data-label="Timing to compare">
@@ -288,6 +293,12 @@
     <span id="text-updated" data-ko="적용했습니다." data-en="Updated."></span>
     <span id="text-hostError" data-ko="호스트와 저장 권한을 확인하세요." data-en="Check hostname and storage access."></span>
     <span id="text-delete-history" data-ko="기록 삭제" data-en="Delete history"></span>
+    <span id="text-limit-warning" data-ko="조정 중단 · 최근 {0}일 중 {1}에 초안 저장 실패율이 높아졌습니다." data-en="Timing stopped · Draft failure rate rose on {1} within the last {0} days."></span>
+    <span id="text-limit-sparse" data-ko="상한 {2}ms 유지 · 최근 {0}일 중 비교 가능 {1}일. 신뢰할 표본이 부족합니다." data-en="Ceiling unchanged at {2} ms · {1} matched days in the last {0}. Insufficient coverage."></span>
+    <span id="text-limit-uncertain" data-ko="상한 {2}ms · 최근 {0}일 중 비교 가능 {1}일. 저장 결과나 크기가 불확실합니다." data-en="Ceiling {2} ms · {1} matched days in the last {0}. Write results or sizes are uncertain."></span>
+    <span id="text-limit-met" data-ko="상한 {2}ms 유지 · 최근 {0}일 중 비교 가능 {1}일. 전체 감소 기준을 충족했습니다." data-en="Ceiling unchanged at {2} ms · {1} matched days in the last {0}. Overall reduction met the threshold."></span>
+    <span id="text-limit-stop" data-ko="조정 중단 · 최근 {0}일 중 비교 가능 {1}일. 전체와 과반의 비교일에서 저장 횟수 감소가 5% 미만입니다." data-en="Timing stopped · {1} matched days in the last {0}. Writes per input fell by less than 5% overall and on most matched days."></span>
+    <span id="text-limit-weak" data-ko="상한 {2}ms로 제한 · 최근 {0}일 중 비교 가능 {1}일. 전체 감소 기준에 못 미쳤습니다." data-en="Limited to {2} ms · {1} matched days in the last {0}. Overall reduction fell short."></span>
     <span id="text-warning" data-ko="부작용 징후 · 초안 저장 실패율 상승" data-en="Possible side effect · higher draft failure rate"></span>
     <span id="text-insufficient" data-ko="자료 부족 · 비교 표본과 종료 기록을 확인하세요" data-en="Insufficient coverage or incomplete observations"></span>
     <span id="text-effective" data-ko="효과 확인 · 입력당 저장 20% 이상 감소" data-en="Observed improvement · at least 20% fewer writes per input"></span>

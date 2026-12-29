@@ -3,9 +3,10 @@ import { activity } from '../../core/activity';
 import { renderQuality } from './quality';
 import { readDaily, sessionId } from '../../core/daily';
 import { available, cyclePrefix, cycleKey, grant } from '../../core/registry';
+import { decision } from '../../core/history-limits';
 import { cohort, compare } from '../../core/impact';
 import { entry, HistoryIndex, type Entry, type Sort } from '../../core/ranking';
-import { consent, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, retentionWindow, retentionDays } from '../../core/history-schema';
+import { consent, dayKeys, dailyPrefix, day, excludePrefix, originPrefix, legacyPrefix, retentionWindow, retentionDays } from '../../core/history-schema';
 import { size } from '../../core/size';
 import { language, labelText } from '../../ui/i18n';
 
@@ -172,7 +173,8 @@ export function renderHistory() {
   }
   id('refine').classList.toggle('filtered', !!filter.value || until.value !== today);
   const end = until.value && until.validity.valid ? new Date(until.value + 'T12:00:00') : new Date();
-  const days = Array.from({ length: Number(period.value) }, (_, i) => day(i + 1 - Number(period.value), end))
+  const length = Number(period.value);
+  const days = Array.from({ length }, (_, i) => day(i + 1 - length, end))
     .filter(d => d >= oldest);
   const mode = sort.value as Sort;
   const daily = (id('daily') as HTMLDetailsElement).open;
@@ -247,12 +249,18 @@ function showImpact(host: string) {
   choice.onchange = renderHistory;
   const policy = applicable[choice.selectedIndex];
   id('impact').hidden = !policy;
+  setText('decision', '');
   if (!policy) return;
   const selected = index.cache.get(host)!.rows;
   const cache = reports.get(selected) ?? new Map<string, ReturnType<typeof compare>>();
   reports.set(selected, cache);
   const value = settings[cycleKey(grant(policy))];
   const cycle = sessionId(value) ? value : '';
+  const mapping = settings[originPrefix + host];
+  if (active && sessionId(mapping)) {
+    const [limit, reason, span, sample] = decision(dayKeys(mapping), settings, policy, cycle);
+    setText('decision', labelText('limit-' + reason, span, sample, limit));
+  }
   const mode = id('cohort') as HTMLSelectElement;
   mode.onchange = renderHistory;
   const key = cohort(policy, cycle) + mode.selectedIndex;

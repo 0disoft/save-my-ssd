@@ -1,4 +1,4 @@
-import { validOutcome, validTarget, type Insight } from './impact.ts';
+import { counter, validOutcome, validTarget, type Insight } from './impact.ts';
 const openLimit = 16;
 const closedLimit = 32;
 
@@ -22,7 +22,6 @@ export type Daily = Legacy & {
   closed: string[];
 };
 
-const counter = (n: number) => Number.isSafeInteger(n) && n >= 0;
 export const sessionId = (id: unknown): id is string =>
   typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
 
@@ -67,15 +66,17 @@ export function readDaily(value: unknown): Daily | null {
   if ((r.version !== 2 && r.version !== 3) || Object.keys(r).length !== (r.insight ? 12 : 11) || !counter(r.legacySessions) || !counter(r.partial) ||
       r.legacySessions > r.sessions || !Array.isArray(r.closed) || r.closed.length > closedLimit || !r.closed.every(sessionId) ||
       !r.open || typeof r.open !== 'object' || Array.isArray(r.open)) return null;
-  if (r.insight && (!r.insight.groups || typeof r.insight.groups !== 'object' ||
-      ![r.insight.sessions, r.insight.idle, r.insight.detailedCalls, r.insight.repeats].every(counter) ||
-      r.insight.sessions > r.sessions || r.insight.repeats > r.insight.detailedCalls ||
-      r.insight.idle > r.calls || r.insight.detailedCalls > r.calls)) return null;
-  if (!validMap(r.insight?.targets, validTarget) || !validMap(r.insight?.outcomes, validOutcome)) return null;
+  const insight = r.insight;
+  if (insight && (!insight.groups || typeof insight.groups !== 'object' ||
+      ![insight.sessions, insight.idle, insight.detailedCalls, insight.repeats].every(counter) ||
+      insight.sessions > r.sessions || insight.repeats > insight.detailedCalls ||
+      insight.idle > r.calls || insight.detailedCalls > r.calls)) return null;
+  if (!validMap(insight?.targets, validTarget) || !validMap(insight?.outcomes, validOutcome)) return null;
   if (r.version === 3 && r.legacySessions) return null;
   const measured = r.sessions - r.legacySessions;
   if (measured ? !validTotals(r.detail, measured, r.version) || base.some(k => r.detail![k] > r[k]) : r.detail !== null) return null;
-  if (Object.keys(r.open).length > openLimit || Object.keys(r.open).length + r.partial > measured ||
+  const open = Object.keys(r.open).length;
+  if (open > openLimit || open + r.partial > measured ||
       Object.entries(r.open).some(([id, row]) => !sessionId(id) || !validTotals(row, 1, r.version))) return null;
   return r;
 }

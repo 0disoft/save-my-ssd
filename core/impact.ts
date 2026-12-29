@@ -17,6 +17,8 @@ export type Insight = {
 };
 export type Extra = { inputs: number; idle: number; writes: number } & Partial<Target>;
 
+export const counter = (n: number) => Number.isSafeInteger(n) && n >= 0;
+
 export function validExtra(value: unknown, t: Totals, web=false): value is Extra {
   const calls=web?t.localStorage:t.indexedDB;
   if (!value || typeof value !== 'object') return false;
@@ -25,7 +27,7 @@ export function validExtra(value: unknown, t: Totals, web=false): value is Extra
   const detailed = requests !== undefined;
   const fields = detailed ? [inputs, idle, writes, requests, failed, targetBytes, missing] : [inputs, idle, writes];
   const pending = requests - writes - failed;
-  return Object.keys(value).length === fields.length && fields.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 3e12)
+  return Object.keys(value).length === fields.length && fields.every(n => counter(n) && n <= 3e12)
     && idle <= t.calls && writes <= calls && (!detailed || requests <= calls &&
       writes <= t.completed && failed <= t.failures && pending >= 0 && pending <= t.calls - t.completed - t.failures &&
       missing <= Math.min(writes, t.completedUnknown) && targetBytes <= (web?t.localCompletedBytes:t.dbCompletedBytes) &&
@@ -36,15 +38,17 @@ function sum<T extends Record<string, number>>(a: T | undefined, b: T): T {
   return Object.fromEntries(Object.keys(b).map(k => [k, (a?.[k] ?? 0) + b[k]!])) as T;
 }
 
+function validCounts(o: Outcome, size: number) {
+  return o && Object.keys(o).length === size && [o.calls,o.failed,o.pending,o.segments,o.paused].every(counter)
+    && o.segments > 0 && o.segments >= o.paused;
+}
+
 export function validOutcome(o: Outcome) {
-  return o && Object.keys(o).length === 5 && [o.calls, o.failed, o.pending, o.segments, o.paused].every(n => Number.isSafeInteger(n) && n >= 0)
-    && o.calls >= o.segments && o.segments > 0 && o.segments >= o.paused && o.failed + o.pending <= o.calls;
+  return validCounts(o,5) && o.calls >= o.segments && o.failed + o.pending <= o.calls;
 }
 
 export function validTarget(o: TargetOutcome) {
-  return o && Object.keys(o).length === 9 &&
-    [o.calls, o.failed, o.pending, o.segments, o.paused, o.bytes, o.missing, o.other, o.incomplete]
-      .every(n => Number.isSafeInteger(n) && n >= 0) && o.segments > 0 && o.paused <= o.segments &&
+  return validCounts(o,9) && [o.bytes,o.missing,o.other,o.incomplete].every(counter) &&
     o.incomplete <= o.segments && o.failed + o.pending + o.missing <= o.calls;
 }
 
@@ -120,10 +124,6 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
   let beforeWrites = 0, afterWrites = 0;
   const daily: number[] = [];
   for (const row of rows) {
-    for (const i of [0, 1]) {
-      const o = row.targets?.[slots[i]!];
-      if (o && validTarget(o)) outcomes[i] = sum(outcomes[i], o);
-    }
     if (regression(row, cohort(policy, cycle))) warnings++;
     const start = matched;
     const before = monitor, after = adjusted;
@@ -132,7 +132,7 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
       const a = control ? pair?.control : pair?.monitor, b = control ? pair?.assigned : adaptive ? pair?.adaptive : pair?.adjusted;
       if (!a || !b || ![a, b].every(item => item.inputs && item.sessions && item.ms && item.writes &&
         [item.ms, item.inputs, item.writes, item.sessions, item.unknown, item.bytes]
-          .every(n => Number.isSafeInteger(n) && n >= 0))) continue;
+          .every(counter))) continue;
       const weight = Math.min(a.sessions, b.sessions);
       matched += weight;
       // Count represented sessions in matched strata. Holdouts are intentionally 1:4.
@@ -146,13 +146,17 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
       beforeWrites += a.writes;
       afterWrites += b.writes;
     }
-    if (matched > start) {
+    const weight = matched - start;
+    for (const i of [0, 1]) {
+      const o = row.targets?.[slots[i]!];
+      if (o && validTarget(o)) {
+        outcomes[i] = sum(outcomes[i], o);
+        if (o.segments < weight) incomplete = true;
+      } else if (weight) incomplete = true;
+    }
+    if (weight) {
       days++;
-      peak = Math.max(peak, matched - start);
-      for (const i of [0, 1]) {
-        const o = row.targets?.[slots[i]!];
-        if (!o || !validTarget(o) || o.segments < matched - start) incomplete = true;
-      }
+      peak = Math.max(peak, weight);
       const change = (adjusted - after) / (monitor - before) - 1;
       daily.push(change);
       if (change < -1e-12) lower++;
@@ -165,17 +169,21 @@ function evaluate(rows:Insight[], policy:OptimizationPolicy, cycle:string, incom
   // Count and byte reductions are independent. Grant revisions separate
   // transaction samples from synchronous returns and older cohorts.
   const required = serviceEffects && policy.benefit;
-  const effective = adjusted <= monitor * (required ? 1-required/100 : .8) + 1e-12 &&
-    (!required || beforeBytes>0 && afterBytes<=beforeBytes*(1-required/100)+1e-9);
+  const target = required ? 1-required/100 : .8;
+  const effective = adjusted <= monitor * target + 1e-12 &&
+    (!required || beforeBytes>0 && afterBytes<=beforeBytes*target+1e-9);
   const verdict = warnings ? 'warning' : sparse ? 'insufficient' :
     uncertain || consistent * 2 <= matched || lower * 2 <= days || !effective
       ? 'unclear' : 'effective';
   // Only narrow the approved ceiling. Require agreement across days to stop.
-  const limit = warnings ? 0 : sparse ? policy.ceiling ?? 1000 :
-    serviceEffects && required && uncertain ? 500 :
-    uncertain || effective ? policy.ceiling ?? 1000 :
-    adjusted > monitor * .95 + 1e-12 && daily.filter(n => n > -.05 + 1e-12).length * 2 > days ? 0 : 500;
-  return { reliable: !sparse && !uncertain, control, limit, daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
+  const full = policy.ceiling ?? 1000;
+  const [basis,limit] = warnings ? ['warning',0] as const :
+    sparse ? ['sparse',full] as const :
+    uncertain ? ['uncertain',required ? 500 : full] as const :
+    effective ? ['met',full] as const :
+    adjusted > monitor * .95 + 1e-12 && daily.filter(n => n > -.05 + 1e-12).length * 2 > days
+      ? ['stop',0] as const : ['weak',500] as const;
+  return { basis, reliable: !sparse && !uncertain, control, limit, daily, coverage, peak, consistent, matched, days, lower, outcomes, verdict, warnings, result: matched < 3 || !monitor ? null : { monitor: monitor / matched, adjusted: adjusted / matched,
     beforeWrites, afterWrites,
     perMinute: unknown ? null : [beforeBytes / matched, afterBytes / matched] as const,
     difference: (adjusted / monitor - 1) * 100 } };

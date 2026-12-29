@@ -57,12 +57,19 @@ for (const browser of ['chrome','firefox']) {
   const catalog=routes.flatMap(g=>g.items.map(({policy,contract})=>({
     ...policy,benefit:contract.benefit,ceiling:contract.allowedDelaysMs[1]===1000?undefined:contract.allowedDelaysMs[1],
   })));
+  // Preview v3 grants already contain the reviewed route fields. Decode only
+  // these build-time constants, never grants from user storage.
+  const compactCatalog = trialBuild && catalog.length && catalog.every(p =>
+    p.enabled && !p.experimental && grant(p).startsWith('v3:'));
   const origins=new Set(routes.map(g=>g.origin));
   for(const route of passiveRoutes) if(route.browser===browser)origins.add(route.origin);
   await writeFile('.generated/'+prefix+browser+'-origins.json',JSON.stringify([...origins]));
   await writeFile('.generated/' + prefix + browser + '-catalog.js', 'export const hasExperiment = '+catalog.some(p=>p.experimental)+';export const serviceEffects = '+catalog.some(p=>p.benefit)+';export const grant = p => p.approval;export const policies = ' +
+    (compactCatalog ? JSON.stringify(catalog.map(p=>[grant(p),p.reviewed,p.benefit,p.ceiling])) +
+      '.map(([approval,reviewed,benefit,ceiling])=>{const [,browser,url,,revision,scope,action,storage,risk]=JSON.parse(approval.slice(3));' +
+      'return {scope,action,browser,url,enabled:true,revision,reviewed,benefit,ceiling,storage,risk,approval}})' :
     JSON.stringify(catalog.map(p => ({scope:p.scope,action:p.action,browser:p.browser,url:p.url,enabled:p.enabled,revision:p.revision,
-      reviewed:p.reviewed,benefit:p.benefit,ceiling:p.ceiling,storage:p.storage,risk:p.risk,experimental:p.experimental,approval:grant(p)}))) +
+      reviewed:p.reviewed,benefit:p.benefit,ceiling:p.ceiling,storage:p.storage,risk:p.risk,experimental:p.experimental,approval:grant(p)})))) +
     (routes.some(g=>g.items.some(i=>i.contract.route==='gemini-locale')) ?
       (catalog.some(p=>p.scope==='conversation') ? ";export {routeKey} from '../adapters/routes.ts'" :
         ";export {geminiRoute as routeKey} from '../adapters/preview-route.ts'") : catalog.some(p => p.scope === 'conversation')

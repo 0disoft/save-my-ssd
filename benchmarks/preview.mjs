@@ -430,6 +430,33 @@ test('preview worker, popup and options share the same site and completed daily 
   assert.equal(row.detail.completed,1);
   assert.equal(row.detail.localStorage,1);
   assert.equal(row.insight.detailedCalls,1);
+
+  const decision = options.locator('#decision');
+  assert.match(await decision.innerText(), /900ms.*최근 7일.*비교 가능 0일/);
+  const {day,dailyKey,originPrefix,consent} = await import('../core/history-schema.ts');
+  const {grant,cycleKey} = await import('../core/registry.ts');
+  const policy = previewGroups.find(g=>g.origin===origin).items[0].policy;
+  const stored = await options.evaluate(()=>chrome.storage.local.get(null));
+  const id = stored[originPrefix+origin], cycle = cycleKey(grant(policy));
+  const identity = grant(policy)+'@'+(stored[cycle]??'');
+  const date = day(-8);
+  const segment = {calls:20,failed:0,pending:0,segments:1,paused:0,bytes:1,missing:0,other:0,incomplete:0};
+  row.insight.targets = {[identity+'/4']:segment,[identity+'/3']:{...segment,failed:2}};
+  await options.bringToFront();
+  await options.evaluate(data=>chrome.storage.local.set(data),{[dailyKey(date,id)]:row});
+  await options.waitForFunction(date=>document.querySelector('#decision').textContent.includes(date),date);
+  assert.match(await decision.innerText(),/조정 중단.*최근 30일.*실패율/);
+  assert.match(await options.locator('#verdict').innerText(),/자료 부족/);
+  await options.keyboard.press('Escape');
+  await options.locator('#period').selectOption('30');
+  await options.locator('#ranking .inspect').click();
+  assert.match(await options.locator('#verdict').innerText(),/실패율 상승/);
+  assert.match(await decision.innerText(),/조정 중단/);
+  await options.evaluate(key=>chrome.storage.local.set({[key]:crypto.randomUUID()}),cycle);
+  await options.waitForFunction(()=>document.querySelector('#decision').textContent.includes('900ms'));
+  await options.evaluate(key=>chrome.storage.local.remove(key),consent);
+  await decision.waitFor({state:'hidden'});
+  assert.equal(await decision.textContent(),'');
 });
 
 test('Draft Preview exposes only trial grants for both new chat routes',async()=>{

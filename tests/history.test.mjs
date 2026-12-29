@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { decision,limitCache } from '../core/history-limits.ts';
+import { dayKeys,originPrefix } from '../core/history-schema.ts';
 import { regression } from '../core/impact.ts';
 import { draftPolicy } from '../adapters/chatgpt.ts';
 import { grant, cycleKey } from '../core/registry.ts';
@@ -652,10 +654,53 @@ test('recent benefit limits expire separately from failure evidence and persiste
   data[block]='mismatch';
   assert.equal(await adaptiveLimit(origin,draftPolicy),0);
   assert.equal(await adaptiveLimit(origin,policy),2100);
+  const keys=dayKeys(data[originPrefix+origin]);
+  assert.deepEqual(decision(keys,data,draftPolicy,''),[0,'stop',30,3]);
+  assert.deepEqual(decision(keys,data,policy,''),[2100,'sparse',7,0]);
   assert.equal(data[block],'mismatch');
   const failed={...totals,lightSessions:1,pilotSessions:1,adjusted:1,completed:26,failures:2};
   assert.ok(await saveSummary(origin+'/',data[consent]+'//',failed,crypto.randomUUID(),day(-8),
     true,false,{...extra,failed:2,writes:18},'chrome',undefined,grant(policy)+'@'));
   assert.equal(await adaptiveLimit(origin,policy),0);
+  assert.deepEqual(decision(keys,data,policy,''),[0,'warning',30,day(-8)]);
+  assert.deepEqual(decision(keys,data,policy,crypto.randomUUID()),[2100,'sparse',7,0]);
   assert.equal(data[block],'mismatch');
+});
+
+test('adaptive explanation uses the same seven days and invalidates without writing',async t=>{
+  const data={};
+  fixture(t,data);
+  await setHistory('enable');
+  const origin='https://chatgpt.com', policy={...draftPolicy,benefit:25,ceiling:2100};
+  const totals={...current,indexedDB:20,calls:28,completed:28,durationMs:20000,failures:0,
+    repeats:0,candidateBytes:0,unknown:0,completedUnknown:0};
+  for(const offset of [-7,-6,-1,0]) for(let i=0;i<4;i++) for(const active of [0,1]){
+    const writes=active?17:20;
+    assert.ok(await saveSummary(origin+'/',data[consent]+'//',
+      {...totals,lightSessions:active,pilotSessions:active,adjusted:active},
+      crypto.randomUUID(),day(offset),true,false,
+      {inputs:20,idle:0,writes,requests:writes,failed:0,targetBytes:10,missing:0},
+      'chrome',undefined,grant(policy)+'@'));
+  }
+  const keys=dayKeys(data[originPrefix+origin]);
+  const cache=limitCache();
+  const local=browser.storage.local;
+  local.set=local.remove=()=>assert.fail('decision wrote storage');
+  const check=async(expected,cycle='')=>{
+    assert.deepEqual(decision(keys,data,policy,cycle),expected);
+    assert.equal(await cache.limitFor(origin,policy),expected[0]);
+  };
+  await check([500,'weak',7,3]);
+  const key=keys[6], complete=data[key];
+  data[key]={...complete,partial:1};
+  assert.equal(await cache.limitFor(origin,policy),500);
+  cache.invalidate({[key]:{}});
+  await check([2100,'sparse',7,2]);
+  data[key]=complete;
+  cache.invalidate({[key]:{}});
+  await check([500,'weak',7,3]);
+  const cycle=cycleKey(grant(policy));
+  data[cycle]=crypto.randomUUID();
+  cache.invalidate({[cycle]:{}});
+  await check([2100,'sparse',7,0],data[cycle]);
 });

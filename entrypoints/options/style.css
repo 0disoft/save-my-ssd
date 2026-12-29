@@ -229,6 +229,11 @@ dialog dd { font-size:18px }
 .compare-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0}
 .compare-tools select {min-width:0;background:var(--soft);border:0}
 .compare-tools label {margin-right:auto}
+.decision {margin:16px 0;padding-block:14px;border-block:1px solid var(--line)}
+.decision:has(#decision:empty) {display:none}
+.decision h3 {margin:0;font-size:14px}
+#profile #decision {margin:6px 0;color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.decision small {display:block;color:var(--muted);line-height:1.55}
 #impact {padding-bottom:18px;border-bottom:1px solid var(--line)}
 #impact > summary {flex-wrap:wrap;color:var(--text);gap:6px 12px;font-size:18px}
 #impact > summary::after {margin-left:auto}

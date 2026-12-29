@@ -606,6 +606,8 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
     return row;
   }
   const dates = [0, 1, 2, 3].map(offset => dailyKey(day(-offset, now), originId));
+  const decision = options.locator('#decision');
+  assert.match(await decision.innerText(),/1000ms.*최근 30일|1,?000 ms.*last 30/);
   const summary = options.locator('#impact > summary');
   await summary.click();
   await options.evaluate(rows => chrome.storage.local.set(rows),
@@ -618,7 +620,9 @@ test('Chrome compares only completed matching ChatGPT input sessions', { timeout
   assert.equal(await options.locator('#rates').isVisible(), false);
 
   await summary.click();
+  const basis = await decision.innerText();
   await options.locator('#cohort').selectOption({index:1});
+  assert.equal(await decision.innerText(),basis);
   assert.equal(await options.locator('#effect').textContent(), '');
   assert.equal(await options.locator('#rates').isVisible(), false);
   await options.locator('#cohort').selectOption({index:0});

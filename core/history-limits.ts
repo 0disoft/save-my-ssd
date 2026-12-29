@@ -2,7 +2,7 @@ import { serviceEffects } from './catalog.ts';
 import { compare, regression, cohort } from './impact.ts';
 import { cycleKey, grant, type OptimizationPolicy } from './registry.ts';
 import { readDaily, sessionId } from './daily.ts';
-import { consent, day, dayKeys, originPrefix } from './history-schema.ts';
+import { consent, dailyPrefix, dateLength, day, dayKeys, originPrefix } from './history-schema.ts';
 
 // Only consult this origin's finalized days after history consent. The worker
 // tracks only the keys read by each decision. No extra writes.
@@ -14,18 +14,28 @@ export async function adaptiveLimit(origin: string, policy: OptimizationPolicy, 
   if (!sessionId(id)) return policy.ceiling ?? 1000;
   const names=dayKeys(id);
   keys.push(...names);
-  const days = await local.get(names);
-  const rows = [], cycleId=sessionId(version) ? version : '';
+  return decision(names,await local.get(names),policy,sessionId(version) ? version : '')[0];
+}
+
+// Both the worker and the report use newest-first retention keys, regardless
+// of the report filter. Regression uses the entire safety window.
+export function decision(
+  names: string[], days: Record<string, unknown>, policy: OptimizationPolicy, cycleId: string,
+): readonly [limit: number, basis: ReturnType<typeof compare>['basis'], span: number, matchedDaysOrWarningDate: number | string] {
+  const span = serviceEffects && policy.benefit ? 7 : names.length;
+  const rows = [];
   let age = 0;
   for (const key of names) {
-    const expired = serviceEffects && policy.benefit && age++ >= 7;
+    const expired = age++ >= span;
     const row = readDaily(days[key]);
     if (row?.version !== 3 || !row.insight) continue;
     // Only final receipts feed regression, even when other sessions are unfinished.
-    if (regression(row.insight, cohort(policy, cycleId))) return 0;
+    if (regression(row.insight, cohort(policy, cycleId)))
+      return [0, 'warning', names.length, key.slice(dailyPrefix.length,dailyPrefix.length+dateLength)] as const;
     if (!expired && !row.partial && !Object.keys(row.open).length) rows.push(row.insight);
   }
-  return compare(rows, policy, cycleId, false, true).limit;
+  const result = compare(rows, policy, cycleId, false, true);
+  return [result.limit, result.basis, span, result.days] as const;
 }
 
 export function limitCache(read=adaptiveLimit) {
