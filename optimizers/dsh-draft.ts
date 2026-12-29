@@ -7,6 +7,8 @@ type DraftIO = {
   onFailure: (reason: "conflict" | "storage", error?: unknown) => void;
 };
 
+export const isDshConversation = (key: string) => /^dsh\.conversation\..+$/.test(key);
+
 // One instance per bound conversation. Only the host can attest to a plain input.
 export function createDshDraft(io: DraftIO) {
   let key = "";
@@ -78,7 +80,7 @@ export function createDshDraft(io: DraftIO) {
   }
 
   function bind(next: string) {
-    if (!/^dsh\.conversation\..+$/.test(next))
+    if (!isDshConversation(next))
       throw Error("Invalid DSH conversation");
     if (next === key) return;
     flush();

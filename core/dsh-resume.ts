@@ -1,4 +1,4 @@
-import { approvedAsset, dshKey, localPattern } from "./dsh-access";
+import { approvedAsset, composerSelector, dshKey, localPattern } from "./dsh-access";
 
 async function records() {
   const { local } = browser.storage;
@@ -23,15 +23,13 @@ function resume(origin: string, asset: string) {
   if (location.origin === origin && window === top && init)
     return init(origin, "resume", asset);
 }
-function matches(origin: string, asset: string) {
+function matches(origin: string, asset: string, selector: string) {
   return (
     window === top &&
     location.origin === origin &&
     location.pathname === "/" &&
     Array.from(document.scripts).some((s) => s.src === origin + asset) &&
-    document.querySelectorAll(
-      "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]",
-    ).length === 1
+    document.querySelectorAll(selector).length === 1
   );
 }
 function watch(key: string, asset: string) {
@@ -152,7 +150,7 @@ export function dshResume(
               const [frame] = await browser.scripting.executeScript({
                 target: { tabId: msg.tabId },
                 func: matches,
-                args: [origin, asset],
+                args: [origin, asset, composerSelector],
               });
               if (!frame?.result) return false;
               await local.set({ [key]: asset });

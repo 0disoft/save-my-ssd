@@ -1,4 +1,5 @@
 import { renderer } from "./dsh-renderer";
+import { isDshLoopback } from "../core/dsh-access";
 
 // Bundled as a self-contained MAIN-world function. The result is only a state code.
 export default function control(
@@ -9,8 +10,7 @@ export default function control(
   if (
     window !== top ||
     location.origin !== origin ||
-    location.protocol !== "http:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)
+    !isDshLoopback(location)
   )
     return;
   const host = window as Window & { __smsDshReason?: string };

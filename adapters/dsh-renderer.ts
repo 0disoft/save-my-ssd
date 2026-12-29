@@ -1,5 +1,6 @@
 import { dshBuilds } from "./dsh-builds";
-import { createDshDraft } from "../optimizers/dsh-draft";
+import { composerSelector } from "../core/dsh-access";
+import { createDshDraft, isDshConversation } from "../optimizers/dsh-draft";
 
 export async function renderer(
   origin: string,
@@ -10,8 +11,6 @@ export async function renderer(
   const host = window as Window & {
     __smsDshWeb1?: (stop: boolean, info?: boolean) => string;
   };
-  const selector =
-    "[data-composer-input=true][contenteditable=true][data-lexical-editor=true][role=textbox]";
   const assets = Object.values(dshBuilds).map((path) => origin + path);
   const known = () => {
     const scripts = Array.from(document.scripts).filter((s) =>
@@ -24,7 +23,7 @@ export async function renderer(
     );
   };
   const supported = () =>
-    known() && document.querySelectorAll(selector).length === 1;
+    known() && document.querySelectorAll(composerSelector).length === 1;
   if (command === "build")
     return supported()
       ? assets
@@ -113,7 +112,7 @@ export async function renderer(
       e.inputType === "insertText" &&
       engine.single(e.data) &&
       e.target instanceof HTMLElement &&
-      e.target.matches(selector + "[data-phase=plain]")
+      e.target.matches(composerSelector + "[data-phase=plain]")
     ) {
       input = e;
       setTimeout(() => {
@@ -127,7 +126,7 @@ export async function renderer(
     if (
       this !== localStorage ||
       typeof key !== "string" ||
-      !/^dsh\.conversation\..+$/.test(key) ||
+      !isDshConversation(key) ||
       typeof value !== "string" ||
       failed
     )
