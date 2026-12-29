@@ -1,17 +1,13 @@
-import { approvedAsset, composerSelector, dshKey, localPattern } from "./dsh-access";
+import { approvedAsset, composerSelector, dshKey, dshOrigins, isDshKey, localPattern } from "./dsh-access";
 
-async function records() {
+async function storedOrigins() {
   const { local } = browser.storage;
-  const keys = local.getKeys
-    ? (await local.getKeys()).filter((k) => k.startsWith("dsh:"))
-    : null;
-  return Object.keys(await local.get(keys)).filter(
-    (k) => k.startsWith("dsh:") && URL.canParse(k.slice(4)),
-  );
+  const keys = local.getKeys ? (await local.getKeys()).filter(isDshKey) : null;
+  return dshOrigins(Object.keys(await local.get(keys)));
 }
 export async function usesDsh(pattern: string) {
-  return (await records()).some(
-    (key) => localPattern(new URL(key.slice(4))) === pattern,
+  return (await storedOrigins()).some(
+    (origin) => localPattern(new URL(origin)) === pattern,
   );
 }
 function resume(origin: string, asset: string) {
@@ -116,8 +112,7 @@ export function dshResume(
   permissions.onRemoved.addListener(({ origins }) => {
     if (origins)
       void enqueue(async () => {
-        for (const key of await records()) {
-          const origin = key.slice(4);
+        for (const origin of await storedOrigins()) {
           const pattern = localPattern(new URL(origin));
           if (
             pattern &&
