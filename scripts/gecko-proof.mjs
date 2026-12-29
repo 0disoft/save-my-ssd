@@ -12,6 +12,11 @@ export const geckoRule=rule=>!!rule && rule.assetBase==='https://gemini.gstatic.
   !chrome.has(signatureId({assetBase:rule.assetBase,scheduler:rule.scheduler,update:rule.update,
     draft:rule.draft,callers:rule.callers,callback:rule.callback}));
 
+// A changed editor must never be cleared automatically or reported as a clean capture.
+export function captureStatus(status,removed){
+  return status==='needs-independent-review' && removed!==true ? 'cleanup-unconfirmed' : status;
+}
+
 // A capture identifies a reviewed rule. It is never executable input or an approval.
 export function capturedSignature(report,expected) {
   const row=report?.signatures?.[0];

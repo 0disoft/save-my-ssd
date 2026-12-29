@@ -56,7 +56,7 @@ export function geckoInstall(report,archive,version,builds=[]){
     Array.isArray(builds) && builds.every(row=>row?.browserVersion===report.browserVersion) &&
     report.version===version && report.archive===archive && digest(archive) &&
     digest(report.installed) && digest(report.prior) && report.installed!==archive &&
-    report.prior!==report.installed && typeof report.previous==='string' &&
+    report.prior!==archive && report.prior!==report.installed && typeof report.previous==='string' &&
     /^\d+\.\d+\.\d+$/.test(report.previous) && report.previous.localeCompare(version,'en',{numeric:true})<0 &&
     ['fresh','upgrade'].every(name=>['permission','statistics','revoke'].every(k=>report[name]?.[k]===true));
 }
@@ -332,7 +332,7 @@ export function releaseReadiness(review,delay,strategy,engine='chrome',channel='
         return s.pending===0 && s.firstMatch===true && s.lateMatch===true &&
           count(s.firstCommits) && s.firstCommits>0 && s.firstCommits<=s.commits &&
           s.lateCommits===s.commits && count(s.lateDelayMs) && s.lateDelayMs>=3000 &&
-          (engine!=='chrome' || lanes!==1 || s.firstCommits===s.lateCommits) &&
+          (lanes!==1 || s.firstCommits===s.lateCommits) &&
           (r!==normal || s.starts.slice(1).every((t,i)=>t-s.starts[i]>delay));
       })));
   });

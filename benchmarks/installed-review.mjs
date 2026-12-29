@@ -34,12 +34,12 @@ async function confirm(message, token='YES'){
       throw new ReviewStop('동의하지 않아 중단했습니다. 이번 시험 결과는 저장하지 않았습니다.');
   }finally{prompt.close()}
 }
-assert.ok(!option || (live && (resume && value || only && cadences.includes(value))),
+assert.ok((!option && !value) || (live && (resume && value || only && cadences.includes(value))),
   'Use --resume <report> [--accounts] or --only normal|rapid|mixed');
 const fixture=mode==='--fixture' || mode==='--candidate-fixture';
 const origins={chatgpt:'https://chatgpt.com',gemini:'https://gemini.google.com'};
 assert.ok((!extra.length||accounts) && (fixture?(candidate?Object.hasOwn(origins,site):!site):live && Object.hasOwn(origins,site) && process.stdin.isTTY),
-  'Use --fixture, --candidate or --live chatgpt|gemini in a terminal');
+  'Use --fixture or --candidate-fixture chatgpt|gemini for local tests. For account tests, run --candidate or --live with chatgpt|gemini in an interactive terminal.');
 const groups=candidate ? [{origin:origins[site],items:[routeFor(site)]}] : previewGroups.filter(g=>fixture||g.origin===origins[site]);
 assert.equal(groups.length,fixture&&!candidate?2:1);
 const output='.output/'+base+'-review-'+(candidate?(fixture?'candidate-fixture-':'candidate-')+site:fixture?'fixture':'live-'+site)+'.json';
@@ -217,7 +217,10 @@ async function trial({origin,items:[binding]},progress){
               assert.equal(row.firstCommits,row.lateCommits);
             }
             if(!chat && name==='rapid'){
-              assert.equal(row.commits,1);
+              const actual=row.starts.slice(1).map((at,i)=>at-row.starts[i]);
+              assert.ok(actual.every(ms=>ms>0 && ms<binding.contract.nativeDelayMs),
+                'Gemini rapid fixture missed the native deadline. Actual input gaps (ms): '+actual.join(', '));
+              assert.equal(row.commits,1,'Gemini rapid fixture must save once. Actual input gaps (ms): '+actual.join(', '));
               assert.equal(row.adjusted,0);
             }
             if(!chat || !active)assert.equal(row.adjusted,0);
@@ -260,9 +263,15 @@ async function trial({origin,items:[binding]},progress){
 }
 const results=[];
 for(const group of groups){
-  let phase=candidate?'비공개 후보 ZIP 확인':'시험판 ZIP 확인';
+  const setup=candidate?'비공개 후보 ZIP 확인':'시험판 ZIP 확인';
+  let phase=setup;
   try{results.push(await trial(group,label=>{phase=label}))}
-  catch(e){if(fixture || e instanceof ReviewStop)throw e;throw Error(site+' · '+phase+' 단계에서 중단했습니다. 새 결과는 저장하지 않았습니다. 시험 탭과 초안 상태를 확인하세요.')}
+  catch(e){
+    if(fixture || e instanceof ReviewStop)throw e;
+    if(phase===setup)throw new ReviewStop(site+' · '+setup+' 실패. '+
+      (candidate?'npm run freeze:candidate -- '+site:'npm run build:preview')+' 실행 후 같은 ZIP의 측정 파일인지 확인하세요.');
+    throw new ReviewStop(site+' · '+phase+' 단계에서 중단했습니다. 새 결과는 저장하지 않았습니다. 시험 탭과 초안 상태를 확인하세요.');
+  }
 }
 const payload=JSON.stringify({results,digest:hash(JSON.stringify(results))},null,2)+'\n';
 let file=destination;

@@ -13,7 +13,7 @@ import { signatureId, buildId } from '../scripts/build-selection.mjs';
 import { geminiRoute } from '../adapters/preview-route.ts';
 import { installMeter } from './installed-meter.mjs';
 import { frozen } from '../scripts/candidate.mjs';
-import { geckoRule } from '../scripts/gecko-proof.mjs';
+import { captureStatus, geckoRule } from '../scripts/gecko-proof.mjs';
 import { geckoProbe } from './gecko-guest.mjs';
 
 const args=process.argv.slice(2);
@@ -102,10 +102,25 @@ async function collect(){
   }
 }
 try{
-  report.status=await collect().catch(()=> 'interrupted');
+  const outcome=await collect().catch(()=> 'interrupted');
+  report.status=captureStatus(outcome,report.removed);
   assert.equal(candidate?frozen('firefox-gemini').meta.archive:archive('firefox'),zip);
   const path='.output/'+base+'-gecko-build-'+report.source+'-'+Date.now()+'.json';
   await writeFile(path,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   console.log(path,report.status);
-  if(report.status==='interrupted')process.exitCode=1;
+  if(report.status==='interrupted' || (interactive && report.status!=='needs-independent-review')){
+    const reason={
+      cancelled:'동의하지 않아 입력을 시작하지 않았습니다.',
+      unavailable:'Gemini 새 채팅의 입력창을 찾지 못했습니다.',
+      'not-blank':'입력창이 비어 있지 않아 중단했습니다.',
+      'editor-changed':'입력창이나 대화가 바뀌어 중단했습니다.',
+      'cleanup-unconfirmed':'시험 초안 삭제를 확인할 수 없습니다.',
+      'unverified-rule':'독립된 Firefox 호출 규칙을 확인할 수 없습니다.',
+      'unresolved-build':'호출 규칙을 하나로 특정하지 못했습니다.',
+      insufficient:'저장 완료 횟수 또는 첫 조회와 지연 조회의 일치 조건을 충족하지 못했습니다.',
+    }[report.status] ?? 'Firefox 측정이 중단됐습니다.';
+    console.error(reason,report.accountConfirmed && report.removed!==true ?
+      '시험 계정에 임시 초안이 남아 있는지 확인하세요.' : '');
+    process.exitCode=1;
+  }
 }finally{await close?.()}

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { geminiRules } from '../adapters/build-data.ts';
 import { firefoxGemini, routeFor } from '../scripts/candidate-build.mjs';
-import { geckoRule, geckoEvidence } from '../scripts/gecko-proof.mjs';
+import { captureStatus, geckoRule, geckoEvidence } from '../scripts/gecko-proof.mjs';
 import { inspectGecko } from '../scripts/gecko-gemini.mjs';
 import { fingerprint } from '../scripts/policies.mjs';
 import { buildId, signatureId } from '../scripts/build-selection.mjs';
@@ -28,6 +28,10 @@ const binding={...firefoxGemini,signatures:[rule],review};
 
 test('Firefox requires independent, attended, stable captures for each reviewed rule',()=>{
   assert.ok(geckoEvidence(binding));
+  assert.equal(captureStatus(capture.status,true),capture.status);
+  for(const removed of [false,undefined])
+    assert.equal(captureStatus(capture.status,removed),'cleanup-unconfirmed');
+  assert.equal(captureStatus('editor-changed',undefined),'editor-changed');
   for(const delta of [{source:'guest'},{accountConfirmed:false},{removed:false},{lateCommits:5},
     {lateDelayMs:2999},{browserVersion:'162.0.1'},{archive:install.prior},{fingerprint:install.prior},
     {signatures:[{signature,build,rule:{...rule,update:'X:11:2'}}]}])

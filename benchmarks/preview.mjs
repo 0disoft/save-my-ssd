@@ -17,6 +17,12 @@ for (const {origin,items} of previewGroups) test('opt-in preview registration at
   const path=join(dir,'manifest.json');
   assert.match(await readFile(join(dir,'popup.html'),'utf8'),/2\.1초/);
   assert.match(await readFile(join(dir,'options.html'),'utf8'),/2\.1초/);
+  for(const file of ['popup.html','options.html']){
+    const html=await readFile(join(dir,file),'utf8');
+    assert.match(html,/ChatGPT 최대 2\.1초 · Gemini 최대 900ms/);
+    assert.match(html,/ChatGPT up to 2\.1 s · Gemini up to 900 ms/);
+    assert.doesNotMatch(html,/__DRAFT_LIMIT_/);
+  }
   const manifest=JSON.parse(await readFile(path,'utf8'));
   assert.match(manifest.name,/Preview/);
   assert.equal(manifest.host_permissions,undefined);

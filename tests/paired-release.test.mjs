@@ -172,6 +172,7 @@ test('Gecko Gemini passes only with its own transition evidence and every cadenc
   assert.equal(releaseReadiness(review,300,'debounce','chrome'),false);
   const last=review.builds.at(-1);
   for(const mutate of [
+    r=>r.normal.pairs[0].active.firstCommits--, r=>r.pairs[0].control.firstCommits--,
     r=>r.rapid.engine='chrome', r=>r.rapid.pairs[0].active.adjusted=1,
     r=>r.normal.pairs[1].active.cpuMs++, r=>r.pairs[3].active.promptBytes++,
     r=>r.close.adjustedTrials--, r=>r.syncRead.minLateDelayMs=2999,
@@ -204,7 +205,18 @@ test('preview matrix cannot reuse one pair series for two different site builds'
       .filter(row=>row.policy===binding.policy.id);
     assert.equal(rows().length,4);
     assert.ok(rows().every(row=>row.allSignaturesReady));
+    const before=structuredClone(bundles[1]);
+    for(const key of ['normal','rapid','mixed','transitions'])bundles[1][key].browserVersion='161.0';
+    assert.ok(rows().every(r=>r.promotion==='blocked' && r.next.includes('accounts') &&
+      r.reasons.includes('browser-version-mismatch')));
+    bundles[1]=before;
     bundles[1].normal.pairs=structuredClone(bundles[0].normal.pairs);
+    const retry=rows().filter(r=>r.next.length);
+    assert.deepEqual(retry.map(r=>r.signature),bundles.slice(0,2).map(r=>r.normal.signature));
+    for(const r of retry){
+      assert.ok(r.promotion==='blocked' && r.reasons.includes('reused-sample'));
+      assert.deepEqual(r.next,['normal','rapid','mixed','accounts']);
+    }
     assert.ok(rows().every(row=>!row.allSignaturesReady && row.reasons.includes('cross-build-proof')));
   }
 });
@@ -230,7 +242,22 @@ test('candidate handoff separates the preview and each measured stable signature
     }
     const check=rows=>handoff(site,previewZip,zip,pre,rows);
     assert.equal(check([]).remeasure.length,route.signatures.length);
+    const wrong=structuredClone(pre);
+    wrong[0].transitions.sendConsent=false;
+    const blocked=handoff(site,previewZip,zip,wrong,data);
+    assert.equal(blocked.draft,null);
+    assert.deepEqual(blocked.previewRemeasure.map(t=>t.signature),[pre[0].normal.signature]);
+    assert.deepEqual(blocked.previewRemeasure[0].next,['normal','rapid','mixed','accounts']);
+    const different=structuredClone(data);
+    for(const row of different)for(const key of ['normal','rapid','mixed','transitions'])
+      row[key].browserVersion='161.0';
+    const mismatch=check(different);
+    assert.equal(mismatch.draft,null);
+    assert.ok(mismatch.issues.includes('browser-version-mismatch'));
+    assert.equal(mismatch.remeasure.length,data.length);
+    assert.ok(mismatch.remeasure.every(t=>t.reasons.includes('browser-version-mismatch')));
     const ok=check(data);
+    assert.deepEqual(ok.previewRemeasure,[]);
     assert.ok(ok.preview.allSignaturesReady && ok.candidate.measured);
     assert.equal(ok.state,'awaiting-review');
     assert.ok(ok.issues.includes('policy-proof') && ok.issues.includes('build-review'));

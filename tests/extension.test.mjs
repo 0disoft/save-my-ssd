@@ -9,6 +9,17 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+test('packaged consent notices use the site limits from the stable catalog',async()=>{
+  for(const file of ['popup.html','options.html']){
+    const html=await readFile(resolve('.output/chrome-mv3',file),'utf8');
+    assert.match(html,/ChatGPT 최대 1초 · Gemini 최대 900ms/);
+    assert.match(html,/ChatGPT up to 1 s · Gemini up to 900 ms/);
+    assert.doesNotMatch(html,/__DRAFT_LIMIT_/);
+    const firefox=await readFile(resolve('.output/firefox-mv3',file),'utf8');
+    assert.doesNotMatch(firefox,/__DRAFT_LIMIT_|ChatGPT 최대|Gemini 최대/);
+  }
+});
+
 test('Chromium toolbar checks storage APIs without touching the chat', { timeout: 15000 }, async t => {
   const { evaluatePopup, page, ctx } = await openPopup(t, async page => {
     await page.route('**/*', route => route.fulfill({ contentType:'text/html',

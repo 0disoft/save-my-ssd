@@ -354,7 +354,9 @@ export function scanMeasurements(files, policy = matrix) {
           assert.ok(!existsSync(join(dir, version + ".pending")), "unfinished DSH run");
           const path = join(dir, version);
           const records = existsSync(path) ? readdirSync(path).filter(f => f.endsWith(".json")) : [];
-          assert.equal(records.length, 1, "Missing or ambiguous DSH engine");
+          assert.equal(records.length, 1, records.length === 0
+            ? "No DSH measurement for this candidate"
+            : "ambiguous DSH engine: expected one report, found " + records.length);
           const engine = records[0].slice(0, -5);
           const pointer = JSON.parse(readFileSync(join(dir, "current.json")));
           assert.ok(!pointer.status && required.includes(pointer.version), "Invalid current DSH run");
@@ -404,7 +406,7 @@ export function stageMeasured(primary = process.platform) {
   let fields = { schema: 2 };
   if (releaseBuilds.includes(version)) {
     const scan = scanMeasurements(files);
-    assert.equal(scan.missing.length, 0, JSON.stringify(scan.missing));
+    assert.equal(scan.missing.length, 0, "Missing or ambiguous DSH measurements: " + JSON.stringify(scan.missing));
     fields = scan.fields;
     for (const [system, row] of Object.entries(scan.environments))
       Object.assign(environments[system], row);

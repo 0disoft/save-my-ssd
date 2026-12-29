@@ -261,9 +261,11 @@ test("only a complete run stages all three measured archives and a success repor
     const original = readFileSync(join(path, "160.json"));
     writeFileSync(join(path, "161.json"), original);
     assert.match(scan().missing[0].reason, /ambiguous/);
+    assert.match(scan().missing[0].reason, /found 2/);
     rmSync(join(path, "160.json"));
     assert.match(scan().missing[0].reason, /engine mismatch/);
     rmSync(join(path, "161.json"));
+    assert.match(scan().missing[0].reason, /No DSH measurement for this candidate/);
     assert.deepEqual(scan().missing.map(({ version, platform, kind }) => [version, platform, kind]),
       [[third, "linux", "web"]]);
     writeFileSync(join(path, "160.json"), JSON.stringify({ ...JSON.parse(original), candidate: "b".repeat(64) }));

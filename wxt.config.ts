@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { labels, compileLabels } from './scripts/labels.mjs';
 import { compact } from './scripts/compact.mjs';
@@ -123,11 +124,23 @@ export default defineConfig({
         }
       } },
     }, {
-      name:'preview-timing-notice',
-      transformIndexHtml(html) {
-        if(!preview)return html;
-        return html.replaceAll('최대 1초','최대 2.1초').replaceAll('간격이 1초로','간격이 최대 2.1초로')
-          .replaceAll('one second','2.1 seconds').replaceAll('to 1 s','to 2.1 s').replaceAll('500–1,000 ms','500–2,100 ms');
+      name: 'draft-timing-notice',
+      async transformIndexHtml(html) {
+        if (!html.includes('__DRAFT_LIMIT_KO__')) return html;
+        const { policies } = await import(pathToFileURL(generated + browser + '-catalog.js').href);
+        const limits = new Map<string, number>();
+        for (const policy of policies) {
+          if (policy.scope !== 'new-chat' || policy.action !== 'delay-draft') continue;
+          const site = policy.url === 'https://chatgpt.com/' ? 'ChatGPT' :
+            policy.url === 'https://gemini.google.com/app' ? 'Gemini' : null;
+          if (!site) throw Error('Missing timing notice for ' + policy.url);
+          limits.set(site, policy.ceiling ?? 1000);
+        }
+        const notice = (ko: boolean) => [...limits].map(([site, ms]) =>
+          site + (ko ? ' 최대 ' : ' up to ') + (ms < 1000 ? ms + (ko ? 'ms' : ' ms') :
+            ms / 1000 + (ko ? '초' : ' s'))).join(' · ');
+        return html.replaceAll('__DRAFT_LIMIT_KO__', notice(true) || '진단 전용')
+          .replaceAll('__DRAFT_LIMIT_EN__', notice(false) || 'Monitoring only');
       },
     }, {
       name: 'static-labels',

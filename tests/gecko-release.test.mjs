@@ -67,7 +67,7 @@ test('Firefox signing proof cannot be borrowed from a rehearsal or an unsigned Z
   assert.ok(!valid({browserVersion:undefined}));
   assert.ok(geckoInstall(row,row.archive,row.version,[{browserVersion:'162.0.2'}]));
   assert.ok(!geckoInstall(row,row.archive,row.version,[{browserVersion:'162.0.2'},{browserVersion:'161.0'}]));
-  for(const patch of [{rehearsal:true},{signed:false},{archive:row.prior},{installed:row.archive},
+  for(const patch of [{rehearsal:true},{signed:false},{archive:row.prior},{installed:row.archive},{prior:row.archive},
     {version:'1.92.0'},{previous:row.version},{fresh:{...good,revoke:false}},{upgrade:{...good,statistics:false}}])
     assert.ok(!valid(patch));
 });

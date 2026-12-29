@@ -10,7 +10,7 @@ import {
   geminiCandidate,
   geckoCatalog,
 } from "../core/catalog.ts";
-import { indexEvidence, nextTrials, installedPlan } from "./evidence.mjs";
+import { cadences, indexEvidence, nextTrials, installedPlan } from "./evidence.mjs";
 import { base, hash, pkg } from "./sources.mjs";
 import { previewPins } from "./build-pins.mjs";
 import { inventoryFor } from "./build-selection.mjs";
@@ -189,7 +189,7 @@ export function evidenceTable(
           const full = installedPlan(binding, same, zip, b.signature, same && anchor(same)?.browserVersion);
           promotion = full.expired ? "expired" : full.blocked ? "blocked" :
             full.runs.length ? "missing" : "awaiting-review";
-          next = full.runs;
+          next = full.blocked || full.expired ? [...cadences, "accounts"] : full.runs;
           reasons.push(...(full.blocked ?? []));
           reasons.push(...(check.expired ?? []), ...(check.blocked ?? []));
           state = check.expired
@@ -229,10 +229,30 @@ export function evidenceTable(
         archive:zip, version:pkg.version, fingerprint:runtime,
         builds:bundles.map(({mixed,normal,rapid,transitions})=>({...mixed,normal,rapid,transitions})),
       },binding.contract.nativeDelayMs,binding.contract.strategy,'chrome','preview');
+      const owners = new Map(), reused = new Set();
+      for (const bundle of bundles) {
+        const id = anchor(bundle)?.signature;
+        if (!evaluated.some(r => r.signature === id && r.promotion === "awaiting-review")) continue;
+        for (const name of cadences) for (const pair of bundle[name].pairs) {
+          for (const { startedAt } of [pair.control, pair.active]) {
+            if (owners.has(startedAt)) {
+              reused.add(owners.get(startedAt));
+              reused.add(id);
+            }
+            owners.set(startedAt, id);
+          }
+        }
+      }
       for (const row of evaluated) {
-        if (complete && !ready) row.reasons.push("cross-build-proof");
         row.allSignaturesReady = ready;
+        if (complete && !ready) row.reasons.push("cross-build-proof");
         if (versions.size>1) row.reasons.push("browser-version-mismatch");
+        if (reused.has(row.signature)) row.reasons.push("reused-sample");
+        if (row.promotion === "awaiting-review" && (versions.size>1 ||
+            reused.has(row.signature) || (complete && !ready && !reused.size))) {
+          row.promotion = "blocked";
+          row.next = [...cadences, "accounts"];
+        }
       }
     }
     return evaluated;

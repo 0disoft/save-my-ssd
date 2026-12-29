@@ -86,7 +86,9 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 
 [정책 변경 확인과 어댑터 추가](benchmarks/onboarding.md)를 참고하세요. 선택 검증 이력과 무관하게 배포용 전체 검증을 실행합니다.
 
-## v1.76 Firefox 검증
+## Firefox 설치 및 종료 검증
+
+[현재 패키지 검수 기록](benchmarks/release-v1.103.md)에서 실측과 모의 검증, 미승인 항목을 구분합니다.
 
 [Firefox Gemini 후보 검증 절차](benchmarks/firefox-v1.102.md)를 따릅니다. 실계정과 현재 서명본 자료가 없으면 진단 전용으로 유지합니다.
 
@@ -148,7 +150,7 @@ Firefox 정책은 각 경로마다 review.engine이 firefox이고 background, re
 1. `npm run build`, `npm run build:preview` 후 `review:matrix`에서 사이트별 Preview 서명과 남은 시험을 확인합니다. 사이트는 `chatgpt` 또는 `gemini`입니다. 아래 명령은 한 번에 한 사이트만 바꿉니다. 두 사이트를 따로 시험한 ZIP을 합쳐 게시할 수 없습니다.
 2. `npm run freeze:candidate -- chatgpt`는 별도 임시 소스에서 해당 사이트의 정식 경로와 승인 키로 Chrome ZIP을 만듭니다. `.output/private/` 아래 후보는 시험 전용입니다. 검토일·버전·실행 파일 변경으로 ZIP이나 지문이 달라지면 다시 동결하고 재시험합니다. 기존 결과를 새 해시로 고치지 마세요.
 3. `npm run review:candidate -- chatgpt`로 새 프로필에서 로그인하고 사이트 접근과 자동 조정을 새로 승인합니다. `--only normal` 또는 `--resume <후보 보고서>`도 가능합니다. 세 패턴을 통과하면 같은 명령에 `--resume <후보 보고서> --accounts`를 붙여 위 두 계정 절차를 진행합니다. 전송은 별도의 SEND 확인이 필요합니다. 동결본과 재빌드가 다르면 설치하지 않습니다.
-4. `npm run review:handoff -- chatgpt --preview <시험판 보고서> --candidate <후보 보고서>`에서 두 옵션을 서명별로 반복합니다. 이어하기 결과는 최종 파일 하나만 사용합니다. preview와 candidate의 ZIP·지문·승인 키·브라우저 버전·전환 결과를 비교하고 remeasure의 next 순서대로 후보를 재시험합니다. 서명 누락 외에 버전·브라우저 불일치, 미동의 전송, 모의 자료, 표본 시각 중복도 확인합니다.
+4. `npm run review:handoff -- chatgpt --preview <시험판 보고서> --candidate <후보 보고서>`에서 두 옵션을 서명별로 반복합니다. 이어하기 결과는 최종 파일 하나만 사용합니다. preview와 candidate의 ZIP·지문·승인 키·브라우저 버전·전환 결과를 비교합니다. previewRemeasure는 시험판, remeasure는 정식 후보의 재측정 목록입니다. 각 서명의 next 순서대로 새로 측정합니다. 두 ZIP의 브라우저 세부 버전도 같아야 합니다. 시각이 중복된 서명은 양쪽 모두 다시 측정합니다. 서명 누락 외에 버전·브라우저 불일치, 미동의 전송, 모의 자료, 표본 시각 중복도 확인합니다.
 5. 양쪽 모든 서명이 통과하면 `--draft <새 파일>`로 승인 전 자료를 저장합니다. 시험값에서 본문·계정 정보는 내보내지 않습니다. 초안에는 승인 상태나 순효과 등 사람이 확인할 항목이 없습니다. 별도 검토자가 `scripts/policies.mjs`의 reviewedBuilds와 plan이 요구하는 빌드별 판단·일자·근거를 검토하고, 승인본 results의 JSON 직렬화 SHA-256을 digest로 기록합니다. 같은 명령의 `--dossier <승인본>`으로 측정값과 정책 문서까지 대조합니다. reviewed 이외에는 종료 코드 1이며 어떤 명령도 자동 승격하지 않습니다.
 6. 정식 반영은 승인 자료를 소스의 selectRelease에 명시하고 기존 plan을 통과해야 합니다. 해당 정책이 선택되면 build와 audit:packages가 ZIP을 동일한 순서·시각으로 정규화한 결과를 승인 해시 및 독립 정식 재빌드와 대조합니다. 불일치 시 게시하지 말고 원인을 확인합니다. 배포에는 기존 verify에서 검증한 파일만 사용합니다.
 

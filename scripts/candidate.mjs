@@ -114,12 +114,15 @@ export function handoff(site,previewZip,zip,previews=[],measurements=[],review) 
       evidence:result && transitions && !task.runs.length && !reasons.length ? hash(JSON.stringify(result)) : null};
   });
   const versions=new Set(builds.map(r=>r.browserVersion));
+  const previewVersion=ready ? anchor(previews[0]).browserVersion : null;
+  const versionMismatch=ready && targets.some(t=>t.browserVersion && t.browserVersion!==previewVersion);
   for (const row of targets) {
     if (repeated.has(row.signature)) row.reasons.push('reused-sample');
-    if (versions.size>1 && row.browserVersion) row.reasons.push('browser-version-mismatch');
+    if (row.browserVersion && (previewVersion ? row.browserVersion!==previewVersion : versions.size>1))
+      row.reasons.push('browser-version-mismatch');
     if (row.reasons.length) row.next=[...cadences,'accounts'];
   }
-  const measured=!repeated.size && builds.length===targets.length &&
+  const measured=!versionMismatch && !repeated.size && builds.length===targets.length &&
     releaseReadiness({...candidate,builds},binding.contract.nativeDelayMs,binding.contract.strategy);
   if (!measured && targets.every(t=>!t.next.length)) for (const t of targets) {
     t.reasons.push('cross-build-proof');
@@ -130,6 +133,7 @@ export function handoff(site,previewZip,zip,previews=[],measurements=[],review) 
     version:pkg.version,archive:zip,fingerprint:candidate.fingerprint,builds:builds.map(draftBuild),
   }} : null;
   if (!ready) issues.push('preview-incomplete');
+  if (versionMismatch) issues.push('browser-version-mismatch');
   if (!measured) issues.push('candidate-incomplete');
   const target={...binding,review};
   if (!review || !reviewedBuilds(target)) issues.push('build-review');
@@ -148,7 +152,8 @@ export function handoff(site,previewZip,zip,previews=[],measurements=[],review) 
     transitions:row.promotion==='awaiting-review',
   }))},candidate:{...candidate,measured,targets},
     files:{added:files.filter(f=>!prior.includes(f)),removed:prior.filter(f=>!files.includes(f))},
-    draft,remeasure:targets.filter(t=>t.next.length),issues:[...new Set(issues)],
+    draft,previewRemeasure:rows.filter(r=>r.next.length).map(({signature,reasons,next})=>({signature,reasons,next})),
+    remeasure:targets.filter(t=>t.next.length),issues:[...new Set(issues)],
     state:issues.length ? measured && ready ? 'awaiting-review' : 'blocked' : 'reviewed'};
 }
 

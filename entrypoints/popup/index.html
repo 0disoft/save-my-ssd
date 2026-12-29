@@ -128,7 +128,7 @@
     <section class="session" aria-labelledby="tab-title">
       <h2 class="scope" id="tab-title"><span data-en="This tab">현재 탭</span><span data-en="Storage monitoring on this tab">현재 탭 저장 관측</span></h2>
       <label id="experiment" hidden><input type="checkbox" id="optimize" aria-describedby="trial-risk"> <b data-en="Try draft timing once on this tab">초안 저장 간격 조정 실험</b>
-        <span id="trial-risk" data-en="Extends matched draft timers up to 1 s. Use one tab. A crash could lose recent edits.">새 채팅 한 탭에서만 사용하세요. 저장이 최대 1초 늦어져 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
+        <span id="trial-risk" data-en="Use one tab. __DRAFT_LIMIT_EN__. A crash could lose recent edits.">새 채팅 한 탭에서만 사용하세요. __DRAFT_LIMIT_KO__. 강제 종료 시 최근 입력을 잃을 수 있습니다.</span>
         <span id="review"></span>
       </label>
       <div class="controls">
@@ -151,7 +151,7 @@
       <div id="timing-actions">
         <h2 class="scope" id="site-title" data-en="Future visits">다음 방문부터</h2>
         <button id="quick" aria-describedby="quick-note" type="button" hidden data-en="Allow adaptive timing for new chats">새 채팅 자동 조정 허용</button>
-        <p id="quick-note" data-en="Up to 1 s between saves. A crash may lose recent edits.">저장이 최대 1초 늦어져 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
+        <p id="quick-note" data-en="__DRAFT_LIMIT_EN__. A crash may lose recent edits.">__DRAFT_LIMIT_KO__. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
         <button hidden id="revoke" data-en="Turn off timing for this site">이 사이트 자동 조정 끄기</button>
         <p role="status" id="policy-feedback"></p>
       </div>
@@ -172,7 +172,7 @@
         <p id="monitor-hint" data-en="Light skips repeat analysis and object traversal. Detailed includes both.">경량은 반복 분석과 객체 내부 탐색을 생략합니다. 상세에서는 둘 다 사용합니다.</p>
         <div id="grants"></div>
         <button hidden id="mismatch" data-en="Draft mismatch · Lock timing">초안 불일치 · 조정 잠금</button>
-        <p id="risk" hidden data-en="Draft saves may be delayed to one second. A crash could lose recent edits.">초안 저장을 최대 1초 간격으로 예약합니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
+        <p id="risk" hidden data-en="__DRAFT_LIMIT_EN__. A crash could lose recent edits.">초안 저장 간격은 __DRAFT_LIMIT_KO__입니다. 강제 종료 시 최근 입력을 잃을 수 있습니다.</p>
         <p data-en="Applies on the next visit. Browser permission may cover all ports on this host.">다음 방문부터 실행합니다. 브라우저 권한은 이 호스트의 모든 포트를 포함할 수 있습니다.</p>
       </details>
     </section>
