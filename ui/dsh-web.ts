@@ -43,6 +43,17 @@ export default async function init() {
     });
     return frame?.result;
   }
+  function renderState(reason: string, detail = reason) {
+    const item = Array.from(
+      panel.querySelectorAll<HTMLElement>("[data-code]"),
+    ).find((el) => el.dataset.code === reason);
+    const state = item?.dataset.mode;
+    if (!state) throw Error();
+    panel.dataset.state = state;
+    message(detail);
+    button.onclick = () => void update(state === "off" ? "start" : "stop");
+    return state;
+  }
   async function update(command: "start" | "stop" | "info") {
     button.disabled = remember.disabled = true;
     try {
@@ -61,6 +72,12 @@ export default async function init() {
         warning.hidden = false;
       }
       let saved = Boolean(approval);
+      const state = renderState(
+        reason,
+        saved && asset && asset !== approval && reason === "off" ? "changed" : reason,
+      );
+      panel.hidden = false;
+      button.hidden = state === "unsupported";
       remember.hidden = !warning.hidden || (!saved && !approvedAsset(asset));
       remember.dataset.saved = String(!!saved);
       remember.title = origin;
@@ -92,9 +109,7 @@ export default async function init() {
             saved = false;
             remember.dataset.saved = "false";
             remember.hidden = !approvedAsset(asset);
-            panel.dataset.state = stopped === "off" ? "off" : "failed";
-            message(stopped);
-            button.onclick = () => void update(stopped === "off" ? "start" : "stop");
+            renderState(stopped);
           } else await update("info");
         } catch {
           const recorded = await update("info");
@@ -105,20 +120,6 @@ export default async function init() {
           button.disabled = remember.disabled = false;
         }
       };
-      const item = Array.from(
-        panel.querySelectorAll<HTMLElement>("[data-code]"),
-      ).find((el) => el.dataset.code === reason);
-      const state = item?.dataset.mode;
-      if (!state) throw Error();
-      panel.hidden = false;
-      panel.dataset.state = state;
-      button.hidden = state === "unsupported";
-      message(
-        saved && asset && asset !== approval && reason === "off"
-          ? "changed"
-          : reason,
-      );
-      button.onclick = () => void update(state === "off" ? "start" : "stop");
       button.disabled = remember.disabled = false;
       return warning.hidden ? saved : undefined;
     } catch {
