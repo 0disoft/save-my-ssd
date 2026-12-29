@@ -108,6 +108,49 @@ test("installed Chromium DSH control is opt-in and scoped to an exact local docu
   );
 });
 
+test("DSH tab control survives failed future-visit lookups", async (t) => {
+  const { evaluatePopup, page } = await openPopup(t, async (page) => {
+    await page.route("http://localhost:7012/", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    );
+    await page.goto("http://localhost:7012/");
+    await page.evaluate(fixture);
+  });
+  const initial = await evaluatePopup(waitFor("off"));
+  assert.doesNotMatch(initial, /다음 방문 설정을 확인할 수 없습니다/);
+  assert.match(initial, /이 주소에서 기억/);
+  const result = await evaluatePopup(`
+    const api = globalThis.browser ?? chrome;
+    const get = api.storage.local.get.bind(api.storage.local);
+    globalThis.restoreGet = () => { api.storage.local.get = get; };
+    api.storage.local.get = async key => {
+      if (key === "dsh:http://localhost:7012") throw Error("read failed");
+      return get(key);
+    };
+    ${click};
+    ${waitFor("on")};
+  `);
+  const hooked = () => page.evaluate(() => Storage.prototype.setItem !== original);
+  assert.equal(await hooked(), true);
+  assert.match(result, /최적화 켜짐/);
+  assert.match(result, /다음 방문 설정을 확인할 수 없습니다/);
+  assert.doesNotMatch(result, /이 주소에서 기억/);
+  const stopped = await evaluatePopup(`
+    const api = globalThis.browser ?? chrome;
+    const execute = api.scripting.executeScript.bind(api.scripting);
+    globalThis.restoreGet();
+    api.scripting.executeScript = async options => {
+      if (options.args?.[1] === "build") throw Error("build unavailable");
+      return execute(options);
+    };
+    ${click};
+    ${waitFor("off")};
+  `);
+  assert.equal(await hooked(), false);
+  assert.match(stopped, /이 탭 초안 최적화/);
+  assert.match(stopped, /다음 방문 설정을 확인할 수 없습니다/);
+});
+
 test("Firefox ZIP enables DSH on loopback and restores native methods on stop", async (t) => {
   const { send, page, evaluate, navigate, origin, options, run } =
     await openFirefox(t);

@@ -51,10 +51,17 @@ export default async function init() {
         panel.hidden = true;
         return;
       }
-      const approval = (await api.storage.local.get(key))[key];
+      const warning = panel.querySelector<HTMLElement>(".lookup-error")!;
+      let approval: unknown, asset: string | undefined;
+      try {
+        approval = (await api.storage.local.get(key))[key];
+        asset = await run("build");
+        warning.hidden = true;
+      } catch {
+        warning.hidden = false;
+      }
       let saved = Boolean(approval);
-      const asset = await run("build");
-      remember.hidden = !saved && !approvedAsset(asset);
+      remember.hidden = !warning.hidden || (!saved && !approvedAsset(asset));
       remember.dataset.saved = String(!!saved);
       remember.title = origin;
       remember.onclick = async () => {
