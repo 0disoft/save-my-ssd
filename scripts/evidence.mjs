@@ -88,7 +88,7 @@ export function copyRun(row){
   const pick=(obj,fields)=>Object.fromEntries(fields.split(' ').map(k=>[k,obj[k]]));
   const sample=s=>pick(s,'inputs commits adjusted callers drained firstTimers lateTimers firstObserved lateObserved firstFinal lateFinal promptBytes failures mismatches cpuMs processBytes profileGrowth inputP95Ms starts driftMs firstMatch lateMatch firstCommits lateCommits pending lateDelayMs startedAt');
   return {
-    ...pick(row,'archive version fingerprint build source signature engine scope lanes execution install schema browserVersion before after failureDelta nativeTrials decision cpuMedianDeltaMs'),
+    ...pick(row,'archive version fingerprint build source signature engine scope lanes execution install schema browserVersion before after failureDelta nativeTrials decision savingsPercent cpuMedianDeltaMs'),
     idle:pick(row.idle,'trials adjusted'),
     lifecycle:pick(row.lifecycle,'archive version fingerprint build source consent activation revoke restore'),
     pairs:row.pairs.map(p=>({...pick(p,'id gaps first outcome'),control:sample(p.control),active:sample(p.active)}))
@@ -105,8 +105,12 @@ export function installedPlan(binding,result,archive,signature,browserVersion){
     for(const name of cadences) if(result?.[name] &&
       !(name==='rapid'?drainedRapid:drainedPair)(result[name]))blocked.push(name+'-lanes');
   }
+  if(binding.contract.strategy==='debounce' && binding.policy.browser==='chrome'){
+    for(const name of cadences) if(result?.[name]?.pairs.some(p=>[p.control,p.active].some(s=>
+      s.firstCommits!==s.lateCommits)))blocked.push(name+'-late-write');
+  }
   if(result?.transitions && (plan.runs.length ||
-    !transitionProof(result.transitions,result.mixed,binding.policy.url)))blocked.push('account-transitions');
+    !transitionProof(result.transitions,result.mixed,binding.policy.url,binding.channel)))blocked.push('account-transitions');
   if(blocked.length)return {runs:[],blocked};
   return {runs:result?.transitions?[]:[...plan.runs,'accounts']};
 }

@@ -110,6 +110,11 @@ export function installMeter({origin,chat,callers=[]}){
   }
   window.smsTrial={
     start(value){marker=value},
+    readOwnerNow(expected){
+      if(chat || !owner)return false;
+      const values=texts(localStorage.getItem(owner));
+      return values.length>0 && values.every(value=>value===expected);
+    },
     async restored(prefix,expected){
       marker=prefix;
       const values=[];

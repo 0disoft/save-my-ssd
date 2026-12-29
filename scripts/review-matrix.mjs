@@ -226,7 +226,7 @@ export function evidenceTable(
       const ready = complete && releaseReadiness({
         archive:zip, version:pkg.version, fingerprint:runtime,
         builds:bundles.map(({mixed,normal,rapid,transitions})=>({...mixed,normal,rapid,transitions})),
-      },binding.contract.nativeDelayMs,binding.contract.strategy);
+      },binding.contract.nativeDelayMs,binding.contract.strategy,'chrome','preview');
       for (const row of evaluated) {
         if (complete && !ready) row.reasons.push("cross-build-proof");
         row.allSignaturesReady = ready;

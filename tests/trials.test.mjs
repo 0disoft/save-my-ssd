@@ -74,6 +74,7 @@ test('one native save is useful non-intervention evidence, never a reduction',()
   const result=report(samples,live);
   assert.equal(result.nativeTrials,5);
   assert.equal(result.decision,'native-sufficient');
+  assert.equal(result.savingsPercent,0);
   assert.ok(!paired(result));
   assert.ok(!verifiedCost({...result,decision:'pass'}));
   samples[2].adaptive.mismatches=1;
@@ -109,7 +110,7 @@ test('Gemini requires separate native and mixed pairs with two exact reads on th
   const check=r=>debounceGaps(r,review,300);
   assert.deepEqual(check(row),[]);
   assert.deepEqual(check(null),['mixed-saves','rapid-native']);
-  for(const change of [r=>r.rapid.before++,r=>r.rapid.after++,r=>r.rapid.nativeTrials--,
+  for(const change of [r=>r.rapid.savingsPercent=75,r=>r.rapid.pairs[0].outcome='pass',r=>r.rapid.before++,r=>r.rapid.after++,r=>r.rapid.nativeTrials--,
     r=>r.rapid.failureDelta++,r=>r.rapid.build='x',r=>r.rapid.lifecycle.build='x',r=>r.rapid.pairs[0].active.adjusted=1,
     r=>r.rapid.pairs[0].control.lateMatch=false,r=>r.rapid.pairs[0].control.inputs=5,
     r=>r.pairs[2].active.firstMatch=false,r=>r.pairs[0].active.starts[2]=10,

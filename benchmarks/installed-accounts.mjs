@@ -3,8 +3,19 @@ import {randomUUID} from 'node:crypto';
 import {editor,pilot} from './installed-sample.mjs';
 import {previewRoute} from '../adapters/preview-route.ts';
 
+export function probeGeminiRead(expected){
+  const state=()=>window[Symbol.for('save-my-ssd.observer.v7')](false).pilot;
+  const before=state();
+  if(before.pending!==1 || before.state!=='active')return 0;
+  localStorage.getItem('sms-unrelated-read');
+  if(state().pending!==1 || !window.smsTrial.readOwnerNow(expected))return 0;
+  const after=state();
+  return after.pending===0 && after.state==='paused' && after.reason==='lifecycle' &&
+    after.writes===before.writes+1 ? before.adjusted : 0;
+}
+
 // This flow owns a disposable profile. Only counts and equality flags leave it.
-export async function accountTrial({page,options,selector,url,chat,confirm,visit,checkBuild}) {
+export async function accountTrial({page,options,selector,url,chat,candidate=false,confirm,visit,checkBuild}) {
   const ctx=page.context(), cases={};
   let idleTrials=0;
   const prefixA='smscheck'+randomUUID();
@@ -63,6 +74,29 @@ export async function accountTrial({page,options,selector,url,chat,confirm,visit
   await visit(page);
   await ready(page,'');
   await warm();
+  if(candidate && !chat){
+    // Exercise a read after the native deadline while the candidate still holds a save.
+    for(let i=0;i<6;i++){
+      await page.waitForTimeout(380);
+      await exact(page,text);
+      await page.keyboard.insertText('y');
+      text+='y';
+      if((await pilot(page)).pending===1)break;
+    }
+    await page.waitForTimeout(330);
+    const adjusted=await page.evaluate(probeGeminiRead,text);
+    const flushed=await pilot(page);
+    await verify(['syncRead'],adjusted,async()=>{
+      await exact(page,text);
+      await stored(page,text);
+      const current=await pilot(page);
+      assert.equal(current.pending,0);
+      assert.equal(current.writes,flushed.writes);
+    });
+    await visit(page,text);
+    await ready(page,text);
+    await warm(page,true);
+  }
   const ime=await ctx.newCDPSession(page);
   try {
     for(const value of ['ㅎ','하','한'])

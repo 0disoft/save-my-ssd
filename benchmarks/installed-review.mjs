@@ -163,7 +163,7 @@ async function trial({origin,items:[binding]},progress){
     let accountResult;
     if(accounts){
       progress('두 계정 전환과 초안 복원');
-      accountResult=await accountTrial({page,options,selector,url,chat,confirm,visit,checkBuild});
+      accountResult=await accountTrial({page,options,selector,url,chat,candidate,confirm,visit,checkBuild});
       await finish(async()=>({match:await page.locator(selector).evaluate(el=>el.textContent==='')}));
     }
     for(const [name,gaps] of Object.entries({normal:[380,380,380],rapid:[150,150,150],mixed:[380,380,150,150,323]})){
@@ -216,7 +216,10 @@ async function trial({origin,items:[binding]},progress){
               assert.equal(row.lateFinal,2);
               assert.equal(row.firstCommits,row.lateCommits);
             }
-            if(!chat && name==='rapid')assert.equal(row.commits,1);
+            if(!chat && name==='rapid'){
+              assert.equal(row.commits,1);
+              assert.equal(row.adjusted,0);
+            }
             if(!chat || !active)assert.equal(row.adjusted,0);
             else if(name==='rapid')assert.ok(row.adjusted>0);
           }
@@ -247,7 +250,7 @@ async function trial({origin,items:[binding]},progress){
       const transitions={...identity,route:url,engine,scope,signature,browserVersion:ctx.browser().version(),
         schema:1,install:'unmodified',accounts:2,sendConsent:true,unsupportedAdjustments:0,
         idle:accountResult.idle,lifecycle:{consent:true,activation:true,revoke:true,restore:true},...accountResult.cases};
-      assert.ok(transitionProof(transitions,result.mixed,url));
+      assert.ok(transitionProof(transitions,result.mixed,url,binding.channel));
       result.transitions=transitions;
     }
     return result;

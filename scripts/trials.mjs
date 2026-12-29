@@ -172,7 +172,7 @@ export function report(samples, run) {
     pairs.some(p=>p.outcome!=='adjusted')?'reject':
     sum('active','cpuMs')>cpu && sum('active','cpuMs')<=cpu*1.02?'repeat':
     paired(result)?'pass':'reject';
-  return {...result,nativeTrials,decision,
+  return {...result,nativeTrials,decision,...(decision==='native-sufficient'?{savingsPercent:0}:{}),
     cpuMedianDeltaMs:pairs.every(p=>count(p.control.cpuMs)&&count(p.active.cpuMs))?deltas[Math.floor(deltas.length/2)]:null};
 }
 
@@ -236,7 +236,9 @@ export function cadenceGaps(row,review,delay,strategy){
     !rapid.browserVersion||rapid.browserVersion!==row.browserVersion||!checked(rapid,ms=>ms.every(n=>n<delay))||
     rapid.failureDelta!==0 || rapid.nativeTrials!==rapid.pairs.length ||
     rapid.before!==rapid.pairs.length || rapid.after!==rapid.pairs.length ||
-    !rapid.pairs.every(p=>classify(p)==='native-sufficient'))
+    rapid.savingsPercent!==0 ||
+    rapid.pairs.reduce((delta,p)=>delta+p.active.cpuMs-p.control.cpuMs,0)>0 ||
+    !rapid.pairs.every(p=>p.outcome==='native-sufficient' && classify(p)==='native-sufficient'))
     missing.push('rapid-native');
   return missing;
 }
@@ -258,14 +260,16 @@ export function promptTotals(row){
 
 export const transitions = ['ime','paste','delete','offline','tabs','conversation','account','send','close','reload'];
 
-export function transitionProof(t, row, route) {
+export function transitionProof(t, row, route, channel='stable') {
+  const required=channel==='stable' && route==='https://gemini.google.com/app'
+    ? [...transitions,'syncRead'] : transitions;
   return !!t && t.schema===1 && t.route===route && t.engine==='chrome' && t.scope==='new-chat' &&
     t.source==='live' && t.install==='unmodified' && t.accounts===2 && t.sendConsent===true &&
     t.unsupportedAdjustments===0 && t.idle?.adjusted===0 && count(t.idle.trials) && t.idle.trials>=2 &&
     ['engine','scope','archive','version','fingerprint','signature','build','browserVersion'].every(k=>
       !!row[k] && t[k]===row[k]) &&
     ['consent','activation','revoke','restore'].every(k=>t.lifecycle?.[k]===true) &&
-    transitions.every(k=>t[k]?.trials===1 && t[k].mismatches===0 && t[k].pending===0 &&
+    required.every(k=>t[k]?.trials===1 && t[k].mismatches===0 && t[k].pending===0 &&
       t[k].firstMatch===true && t[k].lateMatch===true && count(t[k].lateDelayMs) &&
       t[k].lateDelayMs>=3000 && count(t[k].adjusted) && t[k].adjusted>0);
 }
@@ -291,7 +295,7 @@ export function pairedReadiness(review,delay){
   return releaseReadiness(review,delay,'paired-throttle');
 }
 
-export function releaseReadiness(review,delay,strategy,engine='chrome'){
+export function releaseReadiness(review,delay,strategy,engine='chrome',channel='stable'){
   const lanes=strategy==='debounce'?1:2;
   const ids=new Set();
   return !!review?.builds?.length && review.builds.every(row=>{
@@ -303,7 +307,7 @@ export function releaseReadiness(review,delay,strategy,engine='chrome'){
     if(engine==='firefox'){
       if(strategy!=='debounce' || row.route!==route || row.scope!=='new-chat' ||
         !geckoTransitions(row,{storage:'localStorage',completion:'return'}))return false;
-    }else if(!transitionProof(row.transitions,row,route) || (lanes===2 &&
+    }else if(!transitionProof(row.transitions,row,route,channel) || (lanes===2 &&
       (!drainedRapid(row.rapid) || !drainedPair(normal) || !drainedPair(row))))return false;
     if(!promptTotals(row)?.targetMet || !verifiedCost(normal) || !installedTrial(normal,review) ||
       normal.browserVersion!==row.browserVersion || normal.lifecycle.build!==row.build ||
@@ -316,6 +320,7 @@ export function releaseReadiness(review,delay,strategy,engine='chrome'){
         return s.pending===0 && s.firstMatch===true && s.lateMatch===true &&
           count(s.firstCommits) && s.firstCommits>0 && s.firstCommits<=s.commits &&
           s.lateCommits===s.commits && count(s.lateDelayMs) && s.lateDelayMs>=3000 &&
+          (engine!=='chrome' || lanes!==1 || s.firstCommits===s.lateCommits) &&
           (r!==normal || s.starts.slice(1).every((t,i)=>t-s.starts[i]>delay));
       })));
   });

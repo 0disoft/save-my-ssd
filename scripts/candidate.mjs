@@ -57,7 +57,7 @@ function draftBuild({normal,rapid,transitions:t,...mixed}) {
         'signature','browserVersion','schema','install','accounts','sendConsent','unsupportedAdjustments']),
       idle:pick(t.idle,['trials','adjusted']),
       lifecycle:pick(t.lifecycle,['consent','activation','revoke','restore']),
-      ...Object.fromEntries(transitions.map(k=>[k,pick(t[k],['trials','mismatches','pending',
+      ...Object.fromEntries((t.route==='https://gemini.google.com/app'?[...transitions,'syncRead']:transitions).map(k=>[k,pick(t[k],['trials','mismatches','pending',
         'firstMatch','lateMatch','lateDelayMs','adjusted'])])),
     },
   };

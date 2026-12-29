@@ -103,6 +103,7 @@ const gemini = {
 const geminiPolicy = {...draftPolicy,url:'https://gemini.google.com/app',storage:'localStorage',risk:'synchronous'} as const;
 export const geminiService: Service = {
   ...gemini,
+  resolve:()=>({factory:'createLiveGemini',runtime:'adapters/stable-gemini.ts'}),
   routes:[{...geminiPolicy,id:'gemini-draft',revision:'2',channel:'stable',
     reviewed:'2026-12-19',evidence:'benchmarks/gemini-v1.74.md'}],
 };
