@@ -331,7 +331,7 @@ GitHub의 Dependabot alerts와 Dependabot security updates를 켜 둡니다. `.g
 
 ### 보안 패치 자동 배포
 
-1. `.github/workflows/security-patch.yml`은 main에 반영된 보안 수정 커밋을 확인합니다. 최신 정식 릴리스에 포함되지 않은 경우 패치 번호, 잠금 파일, 안내 문서와 변경 이력을 갱신합니다. Windows에서 읽기 전용으로 `npm audit`와 `npm run verify`를 실행합니다.
+1. `.github/workflows/security-patch.yml`은 main에 반영된 보안 수정 커밋을 확인합니다. 최신 정식 릴리스에 포함되지 않은 경우 패치 번호, 잠금 파일, 안내 문서와 변경 이력을 갱신합니다. Ubuntu 24.04에서 읽기 전용으로 `npm audit`와 `npm run verify`를 실행합니다.
 2. 별도 게시 작업에서 ZIP 4개의 SHA-256과 소스의 버전 파일을 대조합니다. main과 태그를 원자적으로 푸시하고 초안에 올린 파일 6개의 해시까지 일치하면 정식 게시합니다. main이 먼저 바뀌어 푸시가 거절되면 최신 main에서 재실행합니다.
 3. GitHub 기본 토큰으로 게시하면 release 이벤트가 후속 작업을 실행하지 않으므로 `firefox-sign.yml`을 직접 호출합니다. Mozilla 승인 대기는 기존 시간별 점검이 이어받습니다. 최종 성공은 공개 저장소의 Publish downloads와 최신 자산을 확인합니다.
 4. 실패 시 Actions → Security patch release에서 main을 선택하고 `fix_sha`에 **기존 보안 수정의 전체 병합 SHA**를 넣습니다. 이미 게시된 수정이면 버전을 올리지 않고 서명·배포 확인만 재요청합니다. 태그 푸시 직후 중단됐다면 해당 패치 커밋이 main 끝에 있을 때 같은 버전으로 재개합니다. 미게시 패치가 남아 있으면 먼저 그 릴리스를 완료하세요.

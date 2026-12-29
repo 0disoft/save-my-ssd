@@ -120,7 +120,7 @@ def submit(version, unsigned, sources):
         upload = amo(f"upload/{upload['uuid']}/")
     require(upload["processed"] and upload["valid"] and upload["channel"] == "unlisted"
             and upload["version"] == version, "AMO validation failed or timed out")
-    notes = ("Use Windows x64 with Node.js v26.15.1 and npm 12.2.3. Extract the source ZIP "
+    notes = ("Use Ubuntu 24.04 x64 with Node.js v26.15.1 and npm 12.2.3. Extract the source ZIP "
              "and run npm ci --no-audit --no-fund, npm run check, npm run build, "
              f"npm run audit:packages. Compare .output/save-my-ssd-{version}-firefox.zip "
              f"with {digest(unsigned)}. See RELEASE.md and PRIVACY.md.")

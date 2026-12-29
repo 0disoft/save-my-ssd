@@ -21,7 +21,7 @@ env:
 jobs:
   verify:
     if: github.repository == '0disoft/save-my-ssd' && github.ref == 'refs/heads/main'
-    runs-on: windows-2025
+    runs-on: ubuntu-24.04
     timeout-minutes: 70
     outputs:
       version: ${{ steps.plan.outputs.version }}
@@ -32,7 +32,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: plan
-        run: python -I .github/security_patch.py prepare
+        run: python3 -I .github/security_patch.py prepare
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -44,12 +44,9 @@ jobs:
         if: steps.plan.outputs.mode != 'covered'
         run: |
           npm install --global npm@12.2.3
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm audit
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:TEMP = $env:RUNNER_TEMP
-          $env:TMP = $env:RUNNER_TEMP
-          npm run verify
+          npm exec --yes --package="playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" -- playwright install-deps chromium firefox
+          xvfb-run -a npm run verify
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: steps.plan.outputs.mode != 'covered'
         with:
