@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 type scheduleAction string
@@ -55,4 +56,21 @@ func checkSchedule(root, exe string, isolated, enable bool) error {
 		fmt.Println("Automatic schedule repair enabled. Use -disable-repair to opt out.")
 	}
 	return schedule(root, exe, isolated, checkUpdates)
+}
+
+// A Windows resume can start missed tasks together regardless of trigger times.
+// Use separate locks for scheduling and updating, released by the OS on exit.
+func waitForPeer(root, action string, timeout time.Duration) (*os.File, error) {
+	path := filepath.Join(filepath.Dir(root), "public-"+action+".lock")
+	deadline := time.Now().Add(timeout)
+	for {
+		f, err := lockFile(path)
+		if !errors.Is(err, errInstallBusy) {
+			return f, err
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("waiting for peer %s: %w", action, err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }

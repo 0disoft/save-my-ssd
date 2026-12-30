@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 const suffix = ".exe"
@@ -72,25 +73,51 @@ func integrate(root, exe string, iso, remove bool) error {
 	return schedule(root, exe, iso, action)
 }
 
+const peerGapScript = ` # Signed distance to the nearest occurrence across the half-hour boundary.
+ function Get-PeerGap([DateTimeOffset]$at) {
+  if(!$peerClock){return 900}
+  $delta=$at.ToUnixTimeSeconds()-([DateTimeOffset]$peerClock.StartBoundary).ToUnixTimeSeconds()
+  return (($delta % 1800 + 2700) % 1800) - 900
+ }
+`
+
 func schedule(root, exe string, iso bool, action scheduleAction) error {
+	// The two roots have independent install locks. Serialize the peer lookup
+	// and registration so simultaneous repairs cannot both see an empty slot.
+	guard, err := waitForPeer(root, "schedule", time.Minute)
+	if err != nil {
+		return err
+	}
+	defer guard.Close()
 	name := "SaveMySSD-Public"
 	if iso {
 		name += "-Isolated"
 	}
 	return powershell(`$name=$env:SMS_NAME
+ $isolated=$name.EndsWith('-Isolated')
+ $peerName=if($isolated){'SaveMySSD-Public'}else{'SaveMySSD-Public-Isolated'}
  $mode=$env:SMS_MODE
  $argsText=($env:SMS_FLAGS+' -update').Trim()
  $delay=30
  if($mode -in 'enable','disable'){
   $name+='-ScheduleCheck'
+  $peerName+='-ScheduleCheck'
   $argsText=($env:SMS_FLAGS+' -repair-schedule').Trim()
  }
  if($mode -in 'enable','check'){$delay=1}
- if($mode -in 'check','enable','disable'){
-  $task=Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $name
+ $tasks=Get-ScheduledTask -TaskPath '\'
+ $peer=$tasks | Where-Object { $_.TaskName -eq $peerName -and $_.Settings.Enabled }
+ $peerClock=$peer.Triggers | Where-Object { $_.Enabled -and $_.Repetition.Interval -eq 'PT30M' } | Select-Object -First 1
+`+peerGapScript+` if($mode -in 'check','enable','disable'){
+  $task=$tasks | Where-Object TaskName -eq $name
   if($task){
    if($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $env:SMS_BIN -or $task.Actions[0].Arguments.Trim() -ne $argsText){throw 'Unexpected task action'}
-   if($mode -eq 'check' -and $task.Settings.Enabled -and $task.Triggers.Count -eq 2 -and !($task.Triggers | Where-Object { !$_.Enabled })){return}
+   if($mode -eq 'check' -and $task.Settings.Enabled -and $task.Triggers.Count -eq 2){
+    $clock=$task.Triggers | Where-Object { $_.Enabled -and $_.Repetition.Interval -eq 'PT30M' }
+    $login=$task.Triggers | Where-Object { $_.Enabled -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }
+    if($clock -and $login -and (!$isolated -or $login.Delay -eq 'PT3M') -and
+       [Math]::Abs((Get-PeerGap $clock.StartBoundary)) -ge 180){return}
+   }
   }elseif($mode -eq 'disable'){return}
  }
  if($mode -in 'install','remove'){
@@ -116,9 +143,13 @@ func schedule(root, exe string, iso bool, action scheduleAction) error {
  }else{
   $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
   $action=New-ScheduledTaskAction -Execute $env:SMS_BIN -Argument $argsText -WorkingDirectory $env:SMS_ROOT
-  $clock=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($delay) -RepetitionInterval (New-TimeSpan -Minutes 30)
+  $at=(Get-Date).AddMinutes($delay)
+  $gap=Get-PeerGap $at
+  if([Math]::Abs($gap) -lt 180){$at=$at.AddSeconds(180-$gap)}
+  $clock=New-ScheduledTaskTrigger -Once -At $at -RepetitionInterval (New-TimeSpan -Minutes 30)
   $login=New-ScheduledTaskTrigger -AtLogOn -User $user
-  if($mode -eq 'enable'){$login.Delay='PT2M'}
+  if($mode -eq 'enable'){$login.Delay=if($isolated){'PT5M'}else{'PT2M'}}
+  elseif($isolated){$login.Delay='PT3M'}
   $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
   $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
   Register-ScheduledTask -TaskName $name -Action $action -Trigger @($clock,$login) -Settings $settings -Principal $principal -Force | Out-Null

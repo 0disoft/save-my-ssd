@@ -283,6 +283,14 @@ func run() error {
 		return err
 	}
 	exe := filepath.Join(root, "save-my-ssd"+suffix)
+	// Queue scheduled work before taking the per-install lock, including missed checks after resume.
+	if (*auto || *repair) && runtime.GOOS == "windows" {
+		guard, err := waitForPeer(root, "update", 10*time.Minute)
+		if err != nil {
+			return err
+		}
+		defer guard.Close()
+	}
 	if *unschedule || *open == "" {
 		lock, err := acquireInstallLock(root)
 		if err != nil {
