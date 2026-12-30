@@ -1,5 +1,9 @@
 # 변경 이력
 
+## 1.103.4
+
+- Windows 일반 Chrome의 기존 PowerShell 설치 경로를 공개 설치기가 인식합니다. 기존 확장 ID와 Firefox 기본 프로필을 유지하면서 GitHub CLI 로그인 없이 업데이트할 수 있습니다.
+
 ## 1.103.3
 
 - Windows 일반 Chrome·Firefox용 업데이트 작업이 삭제되거나 비활성화되면 자동으로 복구할 수 있습니다. 기존 PowerShell 설치본에서 [예약 자동 복구](tools/setup/README.md#예약-자동-복구-선택)를 한 번 켜면 로그인 시와 30분마다 점검합니다.
