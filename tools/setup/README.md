@@ -49,5 +49,22 @@ Get-ScheduledTaskInfo SaveMySSD-Updates
 Get-Content "$env:LOCALAPPDATA\SaveMySSD\DesktopUpdater\updates.log" -Tail 10
 ```
 
-수동 검사는 `Start-ScheduledTask SaveMySSD-Updates`, 자동 업데이트 중지는 `Disable-ScheduledTask SaveMySSD-Updates`로 실행합니다.
+수동 검사는 `Start-ScheduledTask SaveMySSD-Updates`, 아래 예약 자동 복구를 사용하지 않는 경우 자동 업데이트 중지는 `Disable-ScheduledTask SaveMySSD-Updates`로 실행합니다.
 확장을 삭제하려면 먼저 예약 작업을 중지하고 브라우저의 확장 관리 화면에서 제거하세요.
+
+### 예약 자동 복구 (선택)
+
+기존 일반 Chrome과 Firefox용 예약을 보호하려면 저장소 루트에서 아래 명령을 한 번 실행합니다. 설치된 `Updater`와 `DesktopUpdater`를 지원합니다.
+
+```powershell
+powershell.exe -NoProfile -File .\tools\setup\RepairSchedule.ps1 -Enable
+```
+
+`SaveMySSD-Updates-ScheduleCheck`가 로그인 시와 30분마다 예약을 확인합니다. 활성화 직후에도 확인하고 첫 예약 점검은 약 1분 후 실행합니다. 업데이트 예약이 삭제되거나 비활성화되면 복구하고 약 1분 뒤 첫 업데이트를 실행합니다. 정상 예약의 다음 실행 시간은 유지합니다. 복구 이력은 `%LOCALAPPDATA%\SaveMySSD\schedule-check.log`에 남습니다. 점검 작업 자체가 사라지면 활성화 명령을 다시 실행하세요.
+
+복구만 끄려면 첫 줄을, 자동 업데이트까지 중단하려면 두 줄 모두 실행하세요.
+
+```powershell
+& "$env:LOCALAPPDATA\SaveMySSD\RepairSchedule.ps1" -Disable
+Disable-ScheduledTask -TaskName SaveMySSD-Updates
+```
