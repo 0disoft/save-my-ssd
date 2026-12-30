@@ -145,6 +145,15 @@ func setupChrome(root string, c config, r release, auto bool) error {
 		prefs = regularProfile()
 	}
 	id, active := registeredChrome(prefs, folder)
+	if c.Regular && runtime.GOOS == "windows" && id == "" {
+		legacy, legacyID, worker, err := legacyChrome(root, prefs)
+		if err != nil {
+			return err
+		}
+		if legacyID != "" {
+			folder, id, active = legacy, legacyID, worker
+		}
+	}
 	expected := r.Tag[1:]
 	var disk manifest
 	data, _ := os.ReadFile(filepath.Join(folder, "manifest.json"))
@@ -175,7 +184,7 @@ func setupChrome(root string, c config, r release, auto bool) error {
 		if err = unpack(file, tmp); err != nil {
 			return err
 		}
-		old := folder + ".previous"
+		old := paths.folder + ".previous"
 		if exists(folder) {
 			if err = os.RemoveAll(old); err != nil {
 				return err

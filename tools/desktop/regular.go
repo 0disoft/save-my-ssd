@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -62,4 +63,27 @@ func activateRegular(bin, prefs, folder, id, expected string, auto bool) error {
 		}
 	}
 	return fmt.Errorf("Chrome activation not confirmed")
+}
+
+// Unpacked Chrome IDs depend on the registered path. Keep the PowerShell
+// location for an existing registration, never for a fresh or isolated install.
+func legacyChrome(root, prefs string) (string, string, string, error) {
+	if filepath.Base(root) != "Public" {
+		return "", "", "", nil
+	}
+	folder := filepath.Join(filepath.Dir(root), "Chrome")
+	id, worker := registeredChrome(prefs, folder)
+	if id == "" {
+		return "", "", "", nil
+	}
+	info, err := os.Lstat(folder)
+	if err != nil || !info.IsDir() {
+		return "", "", "", fmt.Errorf("check legacy Chrome directory: %s", folder)
+	}
+	var disk manifest
+	data, err := os.ReadFile(filepath.Join(folder, "manifest.json"))
+	if err != nil || json.Unmarshal(data, &disk) != nil || disk.Name != "Save My SSD" || !stable.MatchString("v"+disk.Version) {
+		return "", "", "", fmt.Errorf("unexpected legacy Chrome manifest: %s", folder)
+	}
+	return folder, id, worker, nil
 }
