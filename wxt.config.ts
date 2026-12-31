@@ -55,8 +55,16 @@ export default defineConfig({
       paths.push('journal.js', 'receiver.js', 'chunks/dsh-web.js');
     },
     async 'build:publicAssets'(wxt, files) {
-      for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8')))
-        if (browser===wxt.config.browser) files.push({relativeDest,contents});
+      for (const {browser,relativeDest,contents} of JSON.parse(readFileSync(generated+'assets.json','utf8'))) {
+        if (browser !== wxt.config.browser) continue;
+        // Preview combines both adapters. Shorten local names added by compact()
+        // without compressing away the executeScript completion value.
+        if (preview) {
+          const result = minifySync(relativeDest, contents, { module: false, compress: false });
+          if (result.errors.length) throw result.errors[0];
+          files.push({ relativeDest, contents: result.code });
+        } else files.push({ relativeDest, contents });
+      }
       for (const file of ['LICENSE', 'NOTICE.txt']) {
         files.push({relativeDest: file === 'LICENSE' ? 'LICENSE.txt' : file, contents:readFileSync(file,'utf8')});
       }
@@ -181,6 +189,9 @@ export default defineConfig({
       name: 'share-property-strings',
       apply: 'build',
       enforce: 'post',
+      outputOptions(options) {
+        if (preview) return { ...options, chunkFileNames: 'chunks/[hash].js' };
+      },
       renderChunk: { order: 'post', handler: compactChunk },
     }],
   }),
