@@ -43,7 +43,8 @@ export default function observe(host: string, command: Command, approval?: strin
     indexedDB: counts(), localStorage: counts(), sessionStorage: counts(),
     committed: 0, aborted: 0,
   };
-  const now = () => Math.floor(performance.now());
+  const clock = performance;
+  const now = () => Math.floor(clock.now());
   const started = now();
   const gate = !__NO_POLICY__ && adaptive && automatic && light && policy.enable ? pressure(now, limit, policy.timing) : undefined;
   // The control uses identical size sampling, but never takes a timer lock.

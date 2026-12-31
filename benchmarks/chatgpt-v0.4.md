@@ -57,4 +57,6 @@ v1.64에서 편집 세대와 트랜잭션 완료 판정을 변경해 코드 해�
 2026-12-18 불규칙 입력 시험에서는 시험판의 두 타이머 대기와 Gemini 재입력 조건을 바꿨습니다. 정식판의 단일 타이머 정책, 승인 범위 및 검토일은 유지하며 아래 공통 소스 지문을 갱신했습니다. [시험판 실측](irregular-v1.70.md)은 정식판의 실계정 재승인 근거로 사용하지 않습니다.
 
     draft-pilot/2/new-chat/delay-draft f5203f20ad0ea8d30caa31a1f91f7a8f6d7b4a26f2b09d1c38796bb2ab95c915 adapters/chatgpt-runtime.ts createDraftRuntime 0785838039f3329da2fcef0ea08495ba26ed87dce2a1d0123d33be0767d491ff optimizers/scheduler.ts 66ab727fc00ed136301c0fd622fd54b14c284379eb26e7662a76999f9a5eda85
-    runtime-v1 ec4e7ce0c9f323ec25a7ba0f041e47618c1cbb5a376a9855ceceb033af370707
+2026-12-31에는 관측 시작 시 performance 객체를 한 번 참조하고 각 쓰기에서 기존과 같이 now()를 호출하도록 변경했습니다. 1.103.6의 기존 지문은 `ec4e7ce0c9f323ec25a7ba0f041e47618c1cbb5a376a9855ceceb033af370707`입니다. 생성된 observePage와 observe에서 지역 참조를 원래 식으로 펼친 결과 변경 전 파일과 바이트 단위로 일치했습니다. 기존 시험판 ChatGPT 4개와 Gemini 4개 서명의 순서와 승인 범위를 유지하고 실행기 지문만 갱신했습니다. 새 실계정 승인이나 실측을 뜻하지 않습니다.
+
+    runtime-v1 c14468f171b9a89ded842d437c263cf4ace067dcda5e698fc12602bb1f76fa69
