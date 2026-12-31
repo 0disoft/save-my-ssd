@@ -271,11 +271,14 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await control.locator('#query').fill('fixture');
     assert.ok(await originalRow.evaluate(row => row === document.querySelector('.site')));
     await control.locator('#sites .pause').click();
+    await control.locator('#notice').filter({ hasText: '자동 실행을 일시 중지했습니다' }).waitFor();
     await control.getByText('재개', { exact: true }).waitFor();
     await page.waitForFunction(() => !window[Symbol.for('save-my-ssd.observer.v7')], null, { timeout: 4000 });
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0);
     await control.locator('#sites .pause').click();
     await control.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 1);
+    // The registration list can change before the worker acknowledges resume.
+    await control.locator('#notice').filter({ hasText: '다음 방문부터 재개합니다' }).waitFor();
     // This persistent context is a fresh test-only profile. The next document
     // must wake a new worker and honor the persisted mode without onStartup.
     // Chromium can retain a worker target across stops. Check the extension's
@@ -307,6 +310,22 @@ test('Chromium registers, scopes and removes automatic observation', { timeout: 
     await page.waitForFunction(() => !!window[Symbol.for('save-my-ssd.observer.v7')], null,
       { polling: 50, timeout: 10000 });
     assert.equal((await waitState('running')).versionId, versionId);
+    // Interrupt the next cold start before the worker can reply. The same
+    // document must recover without another navigation or a popup action.
+    await cdp.send('ServiceWorker.stopWorker', { versionId });
+    assert.equal((await waitState('stopped')).versionId, versionId);
+    const interrupted = new Promise((resolve, reject) => {
+      function interrupt({ versions }) {
+        if (!versions.some(v => v.versionId === versionId && v.runningStatus === 'running')) return;
+        cdp.off('ServiceWorker.workerVersionUpdated', interrupt);
+        cdp.send('ServiceWorker.stopWorker', { versionId }).then(resolve, reject);
+      }
+      cdp.on('ServiceWorker.workerVersionUpdated', interrupt);
+    });
+    await Promise.all([page.reload(), interrupted, waitState('running')]);
+    assert.equal((await waitState('stopped')).versionId, versionId);
+    await page.waitForFunction(() => window[Symbol.for('save-my-ssd.observer.v7')]?.(false).automatic,
+      null, { polling: 50, timeout: 10000 });
     await cdp.detach();
     await control.locator('#enabled').check();
     await control.locator('#history').waitFor();

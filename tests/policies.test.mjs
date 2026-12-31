@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { setImmediate as tick } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { fields } from '../core/daily.ts';
 import { day, consent, dailyPrefix, saveError } from '../core/history.ts';
@@ -6,6 +8,48 @@ import { worker } from '../scripts/worker.mjs';
 import { runInNewContext } from 'node:vm';
 import { webSite } from '../adapters/generic.ts';
 import { keyFor, modeFor, registration } from '../core/policies.ts';
+
+test('packaged auto-start retries a disconnected worker once and respects cancellation', async () => {
+  const source = await readFile('.output/chrome-mv3/content-scripts/auto.js', 'utf8');
+  for (const scenario of ['recover', 'empty', 'offline', 'denied', 'pause', 'remove', 'pagehide', 'save-my-ssd:no-restart']) {
+    const location = new URL('https://fixture.example/');
+    const window = new EventTarget();
+    const timers = [];
+    let calls = 0, stops = 0, changed;
+    window.addEventListener('save-my-ssd:stop-auto-v7', () => stops++);
+    const chrome = {
+      extension: { inIncognitoContext: false },
+      storage: {
+        local: { get: async key => ({ [key]: { monitoring: 'diagnose' } }) },
+        onChanged: { addListener(fn) { changed = fn; } },
+      },
+      runtime: { async sendMessage() {
+        calls++;
+        if (scenario === 'denied') return false;
+        if (scenario === 'empty') return calls === 1 ? undefined : true;
+        if (scenario === 'recover' && calls === 2) return true;
+        throw Error('message channel closed');
+      } },
+    };
+    runInNewContext(source, { chrome, location, window, top: window, Event, setTimeout: fn => timers.push(fn) });
+    await tick();
+    assert.equal(calls, 1, scenario);
+    if (scenario === 'denied') {
+      assert.equal(timers.length, 0);
+      continue;
+    }
+    assert.equal(timers.length, 1, scenario);
+    if (scenario === 'pause') changed({ ['paused:' + location.origin]: { newValue: true } }, 'local');
+    if (scenario === 'remove') changed({ [keyFor(location)]: { oldValue: { monitoring: 'diagnose' } } }, 'local');
+    if (scenario === 'pagehide' || scenario.endsWith('no-restart')) window.dispatchEvent(new Event(scenario));
+    timers.shift()();
+    await tick();
+    assert.equal(calls, ['recover', 'empty', 'offline'].includes(scenario) ? 2 : 1, scenario);
+    assert.equal(timers.length, 0, scenario);
+    if (scenario === 'recover' || scenario === 'empty') assert.equal(stops, 0);
+    if (scenario === 'offline') assert.equal(stops, 1);
+  }
+});
 
 test('generic origins are normalized without paths, wildcard access or special schemes', () => {
   const site = webSite('https://Notes.Example:9443/chat/private?q=secret#title');

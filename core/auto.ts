@@ -25,6 +25,9 @@ async function start() {
     }
   });
   // No page messages, URL parameters or user content cross this boundary.
+  const cancel = () => { cancelled = end; };
+  window.addEventListener(prefix+'no-restart', cancel);
+  window.addEventListener('pagehide', cancel);
   let busy = false, again = false;
   async function connect() {
     if (busy) { again = true; return; }
@@ -35,7 +38,14 @@ async function start() {
         await 0;
         if (cancelled) return;
         again = false;
-        await ext.runtime.sendMessage({ type: 'auto-start' });
+        // A worker can disappear between receiving the request and replying.
+        // Retry only a broken channel, never a denied start or a stale document.
+        const request = () => ext.runtime.sendMessage({ type: 'auto-start' });
+        const reply = await request().catch(() => undefined);
+        if (reply === undefined && !cancelled && !again) {
+          await new Promise(resolve => setTimeout(resolve, 200));
+          if (!cancelled && !again && await request() === undefined) stop();
+        }
         if (again || cancelled) stop();
       } while (again && !cancelled);
     } catch { stop(); }
@@ -44,7 +54,6 @@ async function start() {
   if (__NAV_ORIGINS__.includes(site.origin)) {
     const navigation = (window as Window & { navigation?: EventTarget }).navigation;
     let href = site.href;
-    window.addEventListener(prefix+'no-restart', () => { cancelled = end; });
     navigation?.addEventListener('currententrychange', event => {
       if (!event.isTrusted || cancelled || href === site.href) return;
       href = site.href;
