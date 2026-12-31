@@ -229,6 +229,7 @@ func connectFirefox(addr, portFile string, previous os.FileInfo, done <-chan err
 }
 
 func installFirefox(bin, profile, xpi string) error {
+	previousProfile := exists(filepath.Join(profile, "extensions.json"))
 	addr := "127.0.0.1:" + firefoxPort
 	if err := waitFirefoxPort(addr, time.Now().Add(15*time.Second)); err != nil {
 		return err
@@ -274,7 +275,14 @@ func installFirefox(bin, profile, xpi string) error {
 	} else if addon.Value != fid {
 		err = fmt.Errorf("wrong Firefox extension ID")
 	}
-	time.Sleep(time.Second)
+	// Addon:Install confirms our XPI, not completion of other extensions'
+	// startup work. Quitting after one second interrupts filter initialization
+	// in existing Windows profiles. Keep the clean shutdown budget separate.
+	grace := time.Second
+	if runtime.GOOS == "windows" && previousProfile && err == nil {
+		grace = 6 * time.Second
+	}
+	time.Sleep(grace)
 	return finishFirefox(m, done, err, 25*time.Second)
 }
 
