@@ -7,10 +7,29 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestFirefoxInstallArgs(t *testing.T) {
+	profile := t.TempDir()
+	normal := []string{"-headless", "-no-remote", "-profile", profile, "-marionette", "about:blank"}
+	if got := firefoxInstallArgs(profile, true); !slices.Equal(got, normal) {
+		t.Fatalf("fresh Windows profile: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(profile, "extensions.json"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := firefoxInstallArgs(profile, false); !slices.Equal(got, normal) {
+		t.Fatalf("Linux profile: %q", got)
+	}
+	want := []string{"-headless", "-no-remote", "-profile", profile, "-marionette", "-safe-mode", "about:blank"}
+	if got := firefoxInstallArgs(profile, true); !slices.Equal(got, want) {
+		t.Fatalf("existing Windows profile: %q", got)
+	}
+}
 
 func TestFirefoxQuitAfterInstallTimeout(t *testing.T) {
 	client, server := net.Pipe()
