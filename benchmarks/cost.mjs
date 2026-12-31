@@ -22,7 +22,9 @@ export async function measureCost(context, chromium, continuous = true) {
   const series = Object.fromEntries(modes.map(m => [m, { batchMs: [], cpuMs: [], individual: [] }]));
   const count = 1000;
   const batches = 15;
-  const trials = 3;
+  // Rotate through all three orders three times for Chromium threadTicks.
+  // A single rotation can exceed the CPU budget even with identical workloads.
+  const trials = chromium ? 9 : 3;
   // Keep the original reinstallation workload as a separate cold-start series.
   // Rotate the order in both workloads. In a continuous trial the same hooks
   // remain installed throughout warmup and all 15 measured batches.
