@@ -290,14 +290,26 @@ func installFirefox(bin, profile, xpi string) error {
 		return fmt.Errorf("unexpected Firefox profile")
 	}
 	var addon struct{ Value string }
+	diagnostics.setPhase("Addon:Install")
 	err = m.call("Addon:Install", map[string]any{"path": xpi, "temporary": false}, &addon)
+	diagnostics.setPhase("after Addon:Install")
 	if err != nil {
 		err = fmt.Errorf("Firefox Addon:Install: %w", err)
 	} else if addon.Value != fid {
 		err = fmt.Errorf("wrong Firefox extension ID")
 	}
-	time.Sleep(time.Second)
+	// Firefox 162 debounces the home cache for five seconds. Quitting
+	// earlier can start its module worker during teardown instead.
+	time.Sleep(firefoxSettleDelay(runtime.GOOS == "windows", err))
+	diagnostics.setPhase("shutdown")
 	return finishFirefox(m, done, err, 25*time.Second)
+}
+
+func firefoxSettleDelay(windows bool, installErr error) time.Duration {
+	if windows && installErr == nil {
+		return 6 * time.Second
+	}
+	return time.Second
 }
 
 func finishFirefox(m *marionette, done <-chan error, installErr error, timeout time.Duration) error {

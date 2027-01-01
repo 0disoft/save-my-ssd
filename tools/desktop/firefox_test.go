@@ -39,6 +39,45 @@ func TestFirefoxShortcutDiagnostics(t *testing.T) {
 	}
 }
 
+func TestFirefoxWindowsDiagnosticPhases(t *testing.T) {
+	var out strings.Builder
+	d := firefoxDiagnostics{out: &out}
+	write := func(data string) {
+		t.Helper()
+		for _, b := range []byte(data) {
+			if _, err := d.Write([]byte{b}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write(featureTokenFailure + "\r\n")
+	other := strings.Replace(featureTokenFailure, "NS_ERROR_FAILURE", "NS_ERROR_UNEXPECTED", 1) + "\n" +
+		workerOpenFailure + " unexpected detail\nFirefox rejected Addon:Install\n"
+	write(other)
+	want := "Firefox startup: Windows limited-access feature token unavailable (NS_ERROR_FAILURE)\n" + other
+	for _, phase := range []string{"Addon:Install", "after Addon:Install", "shutdown"} {
+		d.setPhase(phase)
+		write(workerOpenFailure + " \r\n")
+		want += "Firefox " + phase + " [worker module open]: " + workerOpenFailure + " \r\n"
+	}
+	write(featureTokenFailure)
+	if err := d.finish(); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != want+featureTokenFailure {
+		t.Fatalf("unexpected diagnostics: %q", out.String())
+	}
+}
+
+func TestFirefoxSettleDelay(t *testing.T) {
+	if firefoxSettleDelay(true, nil) != 6*time.Second {
+		t.Fatal("Windows install must cover the five-second cache debounce")
+	}
+	if firefoxSettleDelay(false, nil) != time.Second || firefoxSettleDelay(true, errors.New("rejected")) != time.Second {
+		t.Fatal("unexpected extra wait for Linux or failed install")
+	}
+}
+
 func TestFirefoxInstallArgs(t *testing.T) {
 	profile := t.TempDir()
 	normal := []string{"-headless", "-no-remote", "-profile", profile, "-marionette", "about:blank"}

@@ -191,7 +191,9 @@ Save My SSD는 GPL-3.0-only로 배포합니다. 확장과 DSH 패키지는 라�
 
 검증할 때는 Bitwarden이 설치된 시험 프로필에서 이전 서명본을 새 버전으로 업데이트하고 설치 로그에 연결 오류 및 Conduits 종료 경고가 없는지 확인합니다. 그다음 문제 해결 모드 없이 다시 시작해 두 확장의 활성화와 버전을 확인합니다. 일반 실행 중 다른 확장 자체에서 발생하는 메시지는 필터링하지 않습니다.
 
-Windows 설치 세션에서 Firefox가 작업 표시줄 고정 여부를 확인하며 출력한 `shell_windows::taskbar::shortcut`의 `Error matching shortcut` 중 `0x80004005`만 종료 시 코드와 횟수로 요약합니다. 이 진단은 확장 설치 결과와 별개입니다. 다른 오류는 원문을 유지하며, 작업 표시줄 바로가기와 Firefox 설정은 변경하지 않습니다.
+Windows 설치 세션에서 Firefox의 작업 표시줄 고정 검사 오류(`shell_windows::taskbar::shortcut`, `0x80004005`)는 종료 시 코드와 횟수로 요약합니다. Windows 제한 기능 토큰 생성 실패(`limited_access_features`, `NS_ERROR_FAILURE`)는 브라우저 진단으로 구분합니다. Firefox 내부 워커의 `require.js` 139행에서 상세 메시지 없이 모듈 열기 오류가 나오면 원문 앞에 설치기가 로그를 읽은 단계를 표시합니다. 이 단계만으로 원인 워커를 특정할 수 없습니다. 실제 설치 결과는 `Addon:Install` 응답과 종료 후 서명·활성화 검사로 판단합니다. Windows 레지스트리, 작업 표시줄 바로가기와 Firefox 설정은 변경하지 않습니다.
+
+Firefox 162의 새 탭 캐시는 마지막 변경 후 5초 동안 쓰기를 미룹니다. 종료 도중 워커가 처음 시작되는 경우를 줄이기 위해 Windows에서 서명된 확장의 설치 요청이 성공하면 6초 뒤에 종료를 요청합니다. 설치할 버전이 없으면 Firefox를 시작하지 않습니다. 설치 요청 실패와 Linux 설치는 기존 대기 시간을 유지합니다.
 
 ### Windows 일반 브라우저의 기존 PowerShell 설치본 전환
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sync/atomic"
 )
 
 // Firefox checks taskbar pins at startup, independently of Addon:Install.
@@ -12,11 +13,22 @@ import (
 // allow Windows to localize the message.
 var shortcutProbe = regexp.MustCompile(`^\[ERROR shell_windows::taskbar::shortcut\] Error matching shortcut: Error \{ code: HRESULT\(0x80004005\), message: "[^"\r\n]*" \}\r?\n$`)
 
+const featureTokenFailure = "[ERROR shell_windows::limited_access_features] Error generating feature token: NS_ERROR_FAILURE"
+const workerOpenFailure = "JavaScript error: resource://gre/modules/workers/require.js, line 139: Error: :"
+
 type firefoxDiagnostics struct {
 	out    io.Writer
 	line   []byte
 	long   bool
 	probes int
+	// The command and the stderr reader run on different goroutines.
+	phase atomic.Value
+}
+
+func (d *firefoxDiagnostics) setPhase(phase string) {
+	if d != nil {
+		d.phase.Store(phase)
+	}
 }
 
 // os/exec may split one line across writes or deliver several at once.
@@ -55,6 +67,23 @@ func (d *firefoxDiagnostics) Write(p []byte) (int, error) {
 func (d *firefoxDiagnostics) flush() error {
 	if len(d.line) == 0 {
 		return nil
+	}
+	if !d.long && d.line[len(d.line)-1] == '\n' {
+		phase, _ := d.phase.Load().(string)
+		if phase == "" {
+			phase = "startup"
+		}
+		switch string(bytes.TrimRight(d.line, " \r\n")) {
+		case featureTokenFailure:
+			d.line = d.line[:0]
+			_, err := fmt.Fprintf(d.out, "Firefox %s: Windows limited-access feature token unavailable (NS_ERROR_FAILURE)\n", phase)
+			return err
+		case workerOpenFailure:
+			// Keep the original error. The loader alone cannot identify the worker.
+			if _, err := fmt.Fprintf(d.out, "Firefox %s [worker module open]: ", phase); err != nil {
+				return err
+			}
+		}
 	}
 	_, err := d.out.Write(d.line)
 	d.line = d.line[:0]
