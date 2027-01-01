@@ -1,0 +1,71 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"regexp"
+)
+
+// Firefox checks taskbar pins at startup, independently of Addon:Install.
+// Match the entire Rust diagnostic, including its module and HRESULT, but
+// allow Windows to localize the message.
+var shortcutProbe = regexp.MustCompile(`^\[ERROR shell_windows::taskbar::shortcut\] Error matching shortcut: Error \{ code: HRESULT\(0x80004005\), message: "[^"\r\n]*" \}\r?\n$`)
+
+type firefoxDiagnostics struct {
+	out    io.Writer
+	line   []byte
+	long   bool
+	probes int
+}
+
+// os/exec may split one line across writes or deliver several at once.
+func (d *firefoxDiagnostics) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 {
+		end := bytes.IndexByte(p, '\n') + 1
+		size := end
+		if size == 0 {
+			size = len(p)
+		}
+		if d.long || len(d.line)+size > 4096 {
+			if err := d.flush(); err != nil {
+				return n - len(p), err
+			}
+			if _, err := d.out.Write(p[:size]); err != nil {
+				return n - len(p), err
+			}
+			d.long = end == 0
+		} else {
+			d.line = append(d.line, p[:size]...)
+			if end != 0 {
+				if shortcutProbe.Match(d.line) {
+					d.probes++
+					d.line = d.line[:0]
+				} else if err := d.flush(); err != nil {
+					return n - len(p), err
+				}
+			}
+		}
+		p = p[size:]
+	}
+	return n, nil
+}
+
+func (d *firefoxDiagnostics) flush() error {
+	if len(d.line) == 0 {
+		return nil
+	}
+	_, err := d.out.Write(d.line)
+	d.line = d.line[:0]
+	return err
+}
+
+func (d *firefoxDiagnostics) finish() error {
+	if d.probes > 0 {
+		if _, err := fmt.Fprintf(d.out, "Firefox startup: taskbar pin check returned 0x80004005 (%d occurrences, unrelated to extension installation)\n", d.probes); err != nil {
+			return err
+		}
+	}
+	return d.flush()
+}

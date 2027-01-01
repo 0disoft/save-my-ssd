@@ -254,11 +254,23 @@ func installFirefox(bin, profile, xpi string) error {
 	cmd := exec.CommandContext(ctx, bin, firefoxInstallArgs(profile, runtime.GOOS == "windows")...)
 	hide(cmd)
 	cmd.Stderr = os.Stderr
+	var diagnostics *firefoxDiagnostics
+	if runtime.GOOS == "windows" {
+		diagnostics = &firefoxDiagnostics{out: os.Stderr}
+		cmd.Stderr = diagnostics
+		cmd.WaitDelay = 3 * time.Second
+	}
 	if err = cmd.Start(); err != nil {
 		return err
 	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		if diagnostics != nil {
+			err = errors.Join(err, diagnostics.finish())
+		}
+		done <- err
+	}()
 	m, err := connectFirefox(addr, portFile, previous, done)
 	if err != nil {
 		return err

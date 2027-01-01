@@ -13,6 +13,32 @@ import (
 	"time"
 )
 
+func TestFirefoxShortcutDiagnostics(t *testing.T) {
+	const probe = "[ERROR shell_windows::taskbar::shortcut] Error matching shortcut: Error { code: HRESULT(0x80004005), message: \"지정되지 않은 오류입니다.\" }\r\n"
+	other := strings.Replace(probe, "80004005", "80070005", 1) +
+		strings.Replace(probe, "shortcut]", "other]", 1) +
+		"Firefox Addon:Install: failed\n" + strings.Repeat("x", 5000) + probe
+	for _, chunk := range []int{1, 127, 8192} {
+		var out strings.Builder
+		d := firefoxDiagnostics{out: &out}
+		data := []byte(probe + other + strings.Replace(probe, "\r\n", "\n", 1) + "partial")
+		for len(data) > 0 {
+			size := min(chunk, len(data))
+			if n, err := d.Write(data[:size]); err != nil || n != size {
+				t.Fatalf("write %d: %v", n, err)
+			}
+			data = data[size:]
+		}
+		if err := d.finish(); err != nil {
+			t.Fatal(err)
+		}
+		want := other + "Firefox startup: taskbar pin check returned 0x80004005 (2 occurrences, unrelated to extension installation)\npartial"
+		if out.String() != want {
+			t.Fatalf("unexpected Firefox diagnostics at chunk size %d", chunk)
+		}
+	}
+}
+
 func TestFirefoxInstallArgs(t *testing.T) {
 	profile := t.TempDir()
 	normal := []string{"-headless", "-no-remote", "-profile", profile, "-marionette", "about:blank"}
