@@ -136,7 +136,7 @@ func schedule(root, exe string, iso bool, action scheduleAction) error {
 	if err := put(service, "[Unit]\nDescription="+description+"\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart="+cmd+" "+arg+"\n"); err != nil {
 		return err
 	}
-	if err := put(timer, "[Unit]\nDescription="+description+" timer\n[Timer]\n"+first+"\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n"); err != nil {
+	if err := put(timer, "[Unit]\nDescription="+description+" timer\n[Timer]\n"+first+"\nAccuracySec=1s\nOnUnitActiveSec=30min\n[Install]\nWantedBy=timers.target\n"); err != nil {
 		return err
 	}
 	if err := system("daemon-reload"); err != nil {

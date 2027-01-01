@@ -112,6 +112,43 @@ func TestStopRespectsInstallLock(t *testing.T) {
 	}
 }
 
+func TestScheduledLockContention(t *testing.T) {
+	root := t.TempDir()
+	first, err := acquireInstallLock(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	acquire := func() (*os.File, error) { return acquireInstallLock(root) }
+	if f, err := waitForLock("installation", 0, acquire); f != nil || !errors.Is(err, errInstallBusy) {
+		t.Fatalf("expected busy timeout, got %v %v", f, err)
+	}
+	attempts := 0
+	next, err := waitForLock("installation", 3*time.Second, func() (*os.File, error) {
+		attempts++
+		f, err := acquire()
+		if attempts == 1 {
+			if !errors.Is(err, errInstallBusy) {
+				t.Fatalf("expected real contention, got %v", err)
+			}
+			if err := first.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return f, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if attempts != 2 {
+		t.Fatalf("expected exactly one retry, got %d attempts", attempts)
+	}
+	if f, err := acquire(); f != nil || !errors.Is(err, errInstallBusy) {
+		t.Fatalf("second owner lost exclusivity: %v %v", f, err)
+	}
+}
+
 func TestInstallLockPathError(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "install.lock"), []byte("unexpected"), 0600); err != nil {

@@ -62,15 +62,20 @@ func checkSchedule(root, exe string, isolated, enable bool) error {
 // Use separate locks for scheduling and updating, released by the OS on exit.
 func waitForPeer(root, action string, timeout time.Duration) (*os.File, error) {
 	path := filepath.Join(filepath.Dir(root), "public-"+action+".lock")
+	return waitForLock("peer "+action, timeout, func() (*os.File, error) { return lockFile(path) })
+}
+
+func waitForLock(name string, timeout time.Duration, acquire func() (*os.File, error)) (*os.File, error) {
 	deadline := time.Now().Add(timeout)
 	for {
-		f, err := lockFile(path)
+		f, err := acquire()
 		if !errors.Is(err, errInstallBusy) {
 			return f, err
 		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("waiting for peer %s: %w", action, err)
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, fmt.Errorf("waiting for %s: %w", name, err)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(min(250*time.Millisecond, remaining))
 	}
 }

@@ -303,7 +303,14 @@ func run() error {
 		}
 	}
 	if *unschedule || *open == "" {
-		lock, err = acquireInstallLock(root)
+		// systemd may dispatch both timers together, including on older installations.
+		if runtime.GOOS == "linux" && (*auto || *repair) && !*unschedule {
+			lock, err = waitForLock("installation", 10*time.Minute, func() (*os.File, error) {
+				return acquireInstallLock(root)
+			})
+		} else {
+			lock, err = acquireInstallLock(root)
+		}
 		if err != nil {
 			return err
 		}
