@@ -283,21 +283,30 @@ func run() error {
 		return err
 	}
 	exe := filepath.Join(root, "save-my-ssd"+suffix)
+	var guard, lock *os.File
+	unlock := func() {
+		if lock != nil {
+			lock.Close()
+			lock = nil
+		}
+		if guard != nil {
+			guard.Close()
+			guard = nil
+		}
+	}
+	defer unlock()
 	// Queue scheduled work before taking the per-install lock, including missed checks after resume.
 	if (*auto || *repair) && runtime.GOOS == "windows" {
-		guard, err := waitForPeer(root, "update", 10*time.Minute)
+		guard, err = waitForPeer(root, "update", 10*time.Minute)
 		if err != nil {
 			return err
 		}
-		defer guard.Close()
 	}
 	if *unschedule || *open == "" {
-		lock, err := acquireInstallLock(root)
+		lock, err = acquireInstallLock(root)
 		if err != nil {
 			return err
 		}
-		// Never unlink the file: contenders must all lock the same object.
-		defer lock.Close()
 	}
 	if *unschedule || *disable {
 		if err := disableRepair(root, exe, *iso); err != nil || *disable {
@@ -343,8 +352,14 @@ func run() error {
 	}
 	fmt.Println("Save My SSD", r.Tag, root)
 	if *auto {
-		if err = selfUpdate(exe, r); err != nil {
+		updated, err := selfUpdate(exe, r)
+		if err != nil {
 			return err
+		}
+		if updated {
+			// The child must reacquire both locks before touching either browser.
+			unlock()
+			return restartUpdate(exe, r.Tag, *iso)
 		}
 	}
 	if err = c.prepareBrowsers(home, root, *iso); err != nil {

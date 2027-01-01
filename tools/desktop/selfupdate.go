@@ -69,16 +69,29 @@ func probe(path, tag string) error {
 	return nil
 }
 
-func selfUpdate(exe string, r release) error {
+func selfUpdate(exe string, r release) (bool, error) {
+	// A restarted updater must not chain another restart or install assets
+	// from a release published while the old process was handing off.
+	if expected := os.Getenv(restartTag); expected != "" {
+		os.Unsetenv(restartTag)
+		if expected != buildTag || expected != r.Tag {
+			return false, fmt.Errorf("installer handoff expected %s, running %s, latest %s", expected, buildTag, r.Tag)
+		}
+	}
 	if buildTag == "dev" {
-		return nil
+		return false, nil
 	}
 	if !stable.MatchString(buildTag) || !stable.MatchString(r.Tag) || r.Draft || r.Prerelease {
-		return errors.New("invalid update version")
+		return false, errors.New("invalid update version")
 	}
 	if version.Compare("go"+r.Tag[1:], "go"+buildTag[1:]) <= 0 {
-		return nil
+		return false, nil
 	}
+	err := downloadInstaller(exe, r)
+	return err == nil, err
+}
+
+func downloadInstaller(exe string, r release) error {
 	name := "save-my-ssd-linux-amd64"
 	if runtime.GOOS == "windows" {
 		name = "SaveMySSD-Setup.exe"
@@ -132,5 +145,29 @@ func activateInstaller(exe, next, tag string) error {
 		return fmt.Errorf("installer rolled back: %w", err)
 	}
 	fmt.Println("Installed desktop update", buildTag, "->", tag)
+	return nil
+}
+
+const restartTag = "SMS_RESTARTED_INSTALLER"
+
+// Use the normal entry point so the new installer reads the current settings,
+// checks the release itself and takes the same locks as a scheduled update.
+func restartUpdate(exe, tag string, isolated bool) error {
+	args := []string{"-update"}
+	if isolated {
+		args = append(args, "-isolated")
+	}
+	cmd := exec.Command(exe, args...)
+	hide(cmd)
+	cmd.Env = append(os.Environ(), restartTag+"="+tag)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start updated installer %s: %w", tag, err)
+	}
+	fmt.Printf("Installer handoff %s: pid %d -> %d\n", tag, os.Getpid(), cmd.Process.Pid)
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("updated installer %s: %w", tag, err)
+	}
+	fmt.Println("Updated installer finished", tag)
 	return nil
 }

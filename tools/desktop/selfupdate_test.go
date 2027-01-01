@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,12 +47,12 @@ func TestInstallerVersionGate(t *testing.T) {
 	t.Cleanup(func() { buildTag = old })
 	buildTag = "v1.80.2"
 	for _, v := range []string{"v1.80.2", "v1.79.8"} {
-		if err := selfUpdate("unused", release{Tag: v}); err != nil {
-			t.Fatal(err)
+		if updated, err := selfUpdate("unused", release{Tag: v}); err != nil || updated {
+			t.Fatalf("unexpected update for %s: %v", v, err)
 		}
 	}
 	for _, r := range []release{{Tag: "v1.80.3"}, {Tag: "v1.81.0", Prerelease: true}, {Tag: "../invalid"}} {
-		if selfUpdate("unused", r) == nil {
+		if updated, err := selfUpdate("unused", r); err == nil || updated {
 			t.Fatal("accepted invalid release")
 		}
 	}
@@ -132,5 +133,55 @@ func TestInstallerRestore(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(dst); string(b) != "current" {
 		t.Fatal("rollback failed")
+	}
+}
+
+func TestRestartedVersionGate(t *testing.T) {
+	old := buildTag
+	t.Cleanup(func() { buildTag = old })
+	buildTag = "v1.80.2"
+	for _, tc := range []struct {
+		expected, latest string
+		ok               bool
+	}{
+		{"v1.80.2", "v1.80.2", true},
+		{"v1.80.1", "v1.80.2", false},
+		{"v1.80.2", "v1.80.3", false},
+		{"v1.80.2", "v1.80.1", false},
+	} {
+		t.Setenv(restartTag, tc.expected)
+		updated, err := selfUpdate("unused", release{Tag: tc.latest})
+		if updated || (err == nil) != tc.ok || os.Getenv(restartTag) != "" {
+			t.Fatalf("handoff %+v: updated=%v err=%v", tc, updated, err)
+		}
+	}
+}
+
+func TestRestartUpdate(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "installed updater"+suffix)
+	if err := restartUpdate(exe, "v1.80.2", false); err == nil {
+		t.Fatal("missing executable reported success")
+	}
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-o", exe, "./testdata/probe")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build probe: %v: %s", err, out)
+	}
+	t.Setenv("SMS_PROBE_FAIL", "0")
+	for _, isolated := range []bool{false, true} {
+		if err := restartUpdate(exe, "v1.80.2", isolated); err != nil {
+			t.Fatal(err)
+		}
+		want := "v1.80.2 -update"
+		if isolated {
+			want += " -isolated"
+		}
+		if got, err := os.ReadFile(exe + ".args"); err != nil || string(got) != want {
+			t.Fatalf("handoff %q, want %q: %v", got, want, err)
+		}
+	}
+	t.Setenv("SMS_PROBE_FAIL", "1")
+	var exit *exec.ExitError
+	if err := restartUpdate(exe, "v1.80.2", true); !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("lost child error: %v", err)
 	}
 }
