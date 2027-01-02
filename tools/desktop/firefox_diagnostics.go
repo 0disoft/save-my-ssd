@@ -13,7 +13,6 @@ import (
 // allow Windows to localize the message.
 var shortcutProbe = regexp.MustCompile(`^\[ERROR shell_windows::taskbar::shortcut\] Error matching shortcut: Error \{ code: HRESULT\(0x80004005\), message: "[^"\r\n]*" \}\r?\n$`)
 
-const featureTokenFailure = "[ERROR shell_windows::limited_access_features] Error generating feature token: NS_ERROR_FAILURE"
 const workerOpenFailure = "JavaScript error: resource://gre/modules/workers/require.js, line 139: Error: :"
 
 type firefoxDiagnostics struct {
@@ -73,12 +72,7 @@ func (d *firefoxDiagnostics) flush() error {
 		if phase == "" {
 			phase = "startup"
 		}
-		switch string(bytes.TrimRight(d.line, " \r\n")) {
-		case featureTokenFailure:
-			d.line = d.line[:0]
-			_, err := fmt.Fprintf(d.out, "Firefox %s: Windows limited-access feature token unavailable (NS_ERROR_FAILURE)\n", phase)
-			return err
-		case workerOpenFailure:
+		if string(bytes.TrimRight(d.line, " \r\n")) == workerOpenFailure {
 			// Keep the original error. The loader alone cannot identify the worker.
 			if _, err := fmt.Fprintf(d.out, "Firefox %s [worker module open]: ", phase); err != nil {
 				return err

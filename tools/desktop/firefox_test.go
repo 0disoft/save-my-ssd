@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -40,6 +41,7 @@ func TestFirefoxShortcutDiagnostics(t *testing.T) {
 }
 
 func TestFirefoxWindowsDiagnosticPhases(t *testing.T) {
+	const featureTokenFailure = "[ERROR shell_windows::limited_access_features] Error generating feature token: NS_ERROR_FAILURE"
 	var out strings.Builder
 	d := firefoxDiagnostics{out: &out}
 	write := func(data string) {
@@ -54,7 +56,7 @@ func TestFirefoxWindowsDiagnosticPhases(t *testing.T) {
 	other := strings.Replace(featureTokenFailure, "NS_ERROR_FAILURE", "NS_ERROR_UNEXPECTED", 1) + "\n" +
 		workerOpenFailure + " unexpected detail\nFirefox rejected Addon:Install\n"
 	write(other)
-	want := "Firefox startup: Windows limited-access feature token unavailable (NS_ERROR_FAILURE)\n" + other
+	want := featureTokenFailure + "\r\n" + other
 	for _, phase := range []string{"Addon:Install", "after Addon:Install", "shutdown"} {
 		d.setPhase(phase)
 		write(workerOpenFailure + " \r\n")
@@ -66,6 +68,28 @@ func TestFirefoxWindowsDiagnosticPhases(t *testing.T) {
 	}
 	if out.String() != want+featureTokenFailure {
 		t.Fatalf("unexpected diagnostics: %q", out.String())
+	}
+}
+
+func TestFirefoxInstallDefaults(t *testing.T) {
+	const inherited = `pref("example.keep", true);`
+	t.Setenv("MOZ_DEFAULT_PREFS", inherited)
+	for _, windows := range []bool{false, true} {
+		cmd := firefoxInstallCommand(context.Background(), "firefox", t.TempDir(), windows)
+		want := "MOZ_DEFAULT_PREFS=" + inherited
+		if windows {
+			want += "\n" + `pref("nimbus.telemetry.targetingContextEnabled", false);
+pref("browser.newtabpage.activity-stream.asrouter.providers.onboarding", "{\"id\":\"onboarding\",\"type\":\"local\",\"enabled\":false}");`
+		}
+		var prefs []string
+		for _, entry := range cmd.Environ() {
+			if strings.HasPrefix(entry, "MOZ_DEFAULT_PREFS=") {
+				prefs = append(prefs, entry)
+			}
+		}
+		if !slices.Equal(prefs, []string{want}) || os.Getenv("MOZ_DEFAULT_PREFS") != inherited {
+			t.Fatalf("Windows=%t: unexpected defaults %q", windows, prefs)
+		}
 	}
 }
 

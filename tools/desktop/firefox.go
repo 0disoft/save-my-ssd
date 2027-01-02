@@ -238,6 +238,18 @@ func firefoxInstallArgs(profile string, windows bool) []string {
 	return append(args, "about:blank")
 }
 
+// Both Nimbus targeting telemetry and onboarding evaluate doesAppNeedPin.
+// Only change defaults in the headless installer, never the user's prefs.js.
+func firefoxInstallCommand(ctx context.Context, bin, profile string, windows bool) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bin, firefoxInstallArgs(profile, windows)...)
+	if windows {
+		const defaults = `pref("nimbus.telemetry.targetingContextEnabled", false);
+pref("browser.newtabpage.activity-stream.asrouter.providers.onboarding", "{\"id\":\"onboarding\",\"type\":\"local\",\"enabled\":false}");`
+		cmd.Env = append(cmd.Environ(), "MOZ_DEFAULT_PREFS="+os.Getenv("MOZ_DEFAULT_PREFS")+"\n"+defaults)
+	}
+	return cmd
+}
+
 func installFirefox(bin, profile, xpi string) error {
 	addr := "127.0.0.1:" + firefoxPort
 	if err := waitFirefoxPort(addr, time.Now().Add(15*time.Second)); err != nil {
@@ -251,7 +263,7 @@ func installFirefox(bin, profile, xpi string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, firefoxInstallArgs(profile, runtime.GOOS == "windows")...)
+	cmd := firefoxInstallCommand(ctx, bin, profile, runtime.GOOS == "windows")
 	hide(cmd)
 	cmd.Stderr = os.Stderr
 	var diagnostics *firefoxDiagnostics
